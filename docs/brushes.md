@@ -35,8 +35,9 @@ A solid core, and around it a shoulder that falls off as `exp(-u)`, `u = ((d - c
 - `exp(-u)` is `(1 - u/64)^64`, six squarings, so that every compiler gives the same bits. The tip ends at `core + 2.6 shoulder`.
 - With a radius below 3 pixels, a pixel gets the mean of 4×4 places in it. Otherwise thin lines have beads.
 - A brush of size 1 has a square tip of one pixel instead, whatever its hardness. It is shared out by area over the pixels it lies on, so in the
-  middle of a pixel it fills that one alone. Its dabs are a pixel apart. A mouse means the middle of the pixel of the window it is on. (The
-  last is a choice.)
+  middle of a pixel it fills that one alone. Pressure does not make it smaller. Its dabs are a pixel apart, counted along the columns or the
+  rows, whichever the line crosses more of. A mouse means the middle of the pixel of the window it is on. (Only level lines were measured. How
+  sloping ones are counted, and the mouse, are a choice.)
 - The ring around the pointer is where the tip is half as strong as in its middle: `core + 0.83 shoulder`.
 
 ## Dabs along the way
@@ -45,8 +46,8 @@ A solid core, and around it a shoulder that falls off as `exp(-u)`, `u = ((d - c
   least half a pixel.
 - Large hard tips would leave bumps along the edge with that, as they do in Photoshop. At full flow ours are closer together where it would
   show: the gap is halved until it is at most `1.2 * sqrt(0.8 * R * shoulder)`. Each dab then leaves so much less that a stroke is no wider or
-  darker for it: `v` becomes `1 - sqrt(1 - v)` for each halving. A tip of 100 % hardness needs no such thing, as its shoulder only makes the
-  edge look smooth. (choice)
+  darker for it: `v` becomes `1 - sqrt(1 - v)` for each halving. A tip whose shoulder is only `edge` wide, as at 100 % hardness, needs no such
+  thing. (choice)
 - With less flow the dabs of a hard tip show as discs, as in Photoshop.
 - A line ends with a dab where the hand left. It is a half, a quarter ... of one, by how far the last one is away. (choice)
 - The way from the last dab is carried over from one piece of the way to the next.
@@ -56,8 +57,8 @@ A solid core, and around it a shoulder that falls off as `exp(-u)`, `u = ((d - c
 - A mouse and a finger press fully, always. The speed of the hand changes nothing.
 - A pen changes the width, the opacity or the flow of a dab, from the least of the tool's row at no pressure up to all of it.
 - A stroke begins when the pen touches, before it is pressed. As long as it stays within 3 pixels of the window and presses harder, the stroke
-  begins again with that pressure. So a dot is the one of the hardest press, however long that took, and a line is not thin at its start.
-  (choice)
+  begins again with that pressure, along the way it has gone. So a dot is the one of the hardest press, and a line is not thin at its start.
+  An airbrush does so until the first dab by the clock. Leaning the pen, or pressing less, changes nothing of what is there. (choice)
 
 | Tool | In Photoshop | Gap | Least width | Least opacity | Least flow | |
 | --- | --- | --- | --- | --- | --- | --- |

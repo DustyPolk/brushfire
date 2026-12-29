@@ -12,6 +12,7 @@ namespace {
 // An airbrush that has left no dab for so long leaves one where it is. So it goes on while it rests, or hardly moves,
 // and adds no spots to a line that is drawn faster.
 constexpr uint64_t SPRAY_NS = 100'000'000;
+constexpr size_t STILL = 1000;  // places after which a pen that only trembles is drawing
 
 uint32_t seed_of(const Touch& t) {
     uint64_t h = t.at_ns;
@@ -29,14 +30,12 @@ Stroke::Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const
     trace_ = {at_};
 }
 
-void Stroke::touch_down() { begin(); }
-
 // Sets the first dab, or two of an airbrush, as Photoshop does with a click.
-void Stroke::begin() {
+void Stroke::touch_down() {
     gone_ = 0;
     dab(at_, 0);
     if (feel_.builds) dab(at_, 0);
-    dot_ = nib(at_.pressure, at_.tilt);
+    dot_ = {at_.pressure, at_.tilt};
 }
 
 Stroke::Nib Stroke::nib(float pressure, float tilt) const {
@@ -52,17 +51,20 @@ void Stroke::follow(Touch t) {
     walk(t.at_ns);
     if (const Link tip = trail_.tip(); at_.x == tip.x && at_.y == tip.y) at_ = tip;  // it may be held differently now
     const Link hand = trail_.hand();
-    if (still_ && length(minus({hand.x, hand.y}, down_)) * zoom_ > 3) still_ = false;
-    if (!still_ || feel_.blends) return;
-    const Nib n = nib(hand.pressure, hand.tilt);
-    if (n.radius <= dot_.radius + 0.2f && n.opacity <= dot_.opacity + 0.04f && n.flow <= dot_.flow + 0.04f * brush_.flow) return;
-    // The stroke begins again as if the pen had pressed that hard from the start.
+    if (still_ && (length(minus({hand.x, hand.y}, down_)) * zoom_ > 3 || begun_.size() > STILL)) still_ = false;
+    // Leaning alone can make a dot wider but weaker, so only a harder press counts.
+    if (!still_ || feel_.blends || hand.pressure <= dot_.pressure) return;
+    const Nib n = nib(hand.pressure, hand.tilt), was = nib(dot_.pressure, dot_.tilt);
+    if (n.radius <= was.radius + 0.2f && n.opacity <= was.opacity + 0.04f && n.flow <= was.flow + 0.04f * brush_.flow) return;
+    // As if the pen had pressed that hard from the start.
     trail_.grip();
     wipe();
-    way_.push_back({at_.x, at_.y, hand.pressure, hand.tilt});
+    way_.swap(begun_);
+    begun_.clear();
+    for (Link& l : way_) l.pressure = hand.pressure, l.tilt = hand.tilt;
     at_ = {down_.x, down_.y, hand.pressure, hand.tilt};
     trace_ = {at_};
-    begin();
+    touch_down();
     walk(t.at_ns);
 }
 
@@ -81,18 +83,25 @@ void Stroke::run(uint64_t until) {
         } else {
             const Link tip = trail_.tip();
             dab(tip, 0);
-            gone_ = -std::hypot(tip.x - at_.x, tip.y - at_.y);  // the next one along the way is a gap from here
+            gone_ = -far(at_, tip);  // the next one along the way is a gap from here
             sprays_ns_ += SPRAY_NS;
             still_ = false;
         }
     }
 }
 
+// How far it is from one place to another, for the gap between dabs. Those of one pixel go by columns or rows, whichever
+// are more: so each gets one dab, and a line that slopes is as even as a level one.
+double Stroke::far(const Link& a, const Link& b) const {
+    const double dx = b.x - a.x, dy = b.y - a.y;
+    return square_ ? std::max(std::abs(dx), std::abs(dy)) : std::hypot(dx, dy);
+}
+
 // Sets dabs along the pieces of the way, a gap apart.
 void Stroke::walk(uint64_t now) {
     for (const Link& to : way_) {
         const Link from = at_;
-        const double len = std::hypot(to.x - from.x, to.y - from.y);
+        const double len = far(from, to);
         double done = 0;
         while (len - done >= std::max(gap_ - gone_, 0.0) && len > 0) {
             done += std::max(gap_ - gone_, 0.0);
@@ -105,6 +114,7 @@ void Stroke::walk(uint64_t now) {
         }
         gone_ += len - done;
         at_ = to;
+        if (still_) begun_.push_back(to);
         note(to);
     }
     way_.clear();
@@ -115,13 +125,15 @@ void Stroke::dab(Link l, int halvings) {
     const Tip tip = brush_.size <= 1 && n.radius <= 0.5f && !feel_.blends ? PIXEL : tip_of(n.radius, brush_.hard);
     const double least = feel_.blends || tip.square ? 1 : 0.5;
     gap_ = std::max(double(feel_.gap) * 2 * double(n.radius), least);
+    square_ = tip.square;
     halvings_ = 0;
     // Large hard tips would leave bumps along the edge with that. With less flow the dabs show anyway, as in Photoshop.
     if (!feel_.blends && n.flow >= 1)
-        for (const double even = 1.2 * std::sqrt(0.8 * double(n.radius) * double(tip.shoulder)); gap_ > even && gap_ >= 2 * least; gap_ /= 2) halvings_++;
+        for (const double even = 1.2 * std::sqrt(0.8 * double(n.radius) * double(tip.shoulder)); gap_ > even && gap_ >= 2 * least; gap_ /= 2)
+            if (!tip.crisp) halvings_++;  // the edge of a solid one would get too thin
     if (n.radius <= 0) return;
     if (feel_.blends) mix({l.x, l.y}, n, tip);
-    else lay({l.x, l.y}, n, tip, tip.crisp && n.flow >= 1 ? 0 : halvings);  // a part of a solid dab is solid
+    else lay({l.x, l.y}, n, tip, halvings);
 }
 
 void Stroke::lay(Point at, const Nib& n, const Tip& tip, int halvings) {
@@ -279,6 +291,7 @@ void Stroke::redraw(const std::vector<Point>& way, Held h) {
     rubs_.clear();
     loaded_ = false;
     at_ = {way[0].x, way[0].y, h.pressure, h.tilt};
+    still_ = false;
     dab(at_, 0);
     for (size_t i = 1; i < way.size(); i++) way_.push_back({way[i].x, way[i].y, h.pressure, h.tilt});
     walk(0);

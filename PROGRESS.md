@@ -53,7 +53,7 @@ it is the system handing out memory for 72 tiles. The present app takes 13.9 ms 
 
 What they do and where each number comes from is in `docs/brushes.md`. `tests/paint/photoshop_tests.cpp` holds them to it.
 
-- `./check.sh`: 318 test cases with GCC, Clang and the sanitizers. The recorded strokes are new, and the same with both compilers.
+- `./check.sh`: 325 test cases with GCC, Clang and the sanitizers. The recorded strokes are new, and the same with both compilers.
 - Strokes, shapes and fills look different from the present app on purpose. The rest has to be the same as before:
   `tools/compare.py --opened 0 400` runs scripts without painting on drawings of the present app. `tools/exchange.py out/compare/*`,
   `tools/rescue.py` and `tools/live.py` work as before.

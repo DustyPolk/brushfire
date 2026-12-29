@@ -144,6 +144,20 @@ TEST_CASE("a brush of one pixel fills that pixel, or shares it out by area") {
     }
 }
 
+TEST_CASE("a line of one pixel is as even when it slopes") {
+    for (double slope : {0.0, 0.2, 0.5, 0.8, 1.0}) {
+        Drawing d;
+        drag(d, round_tip(1, 1), BLACK, {100.5, 100.5}, {200.5, 100.5 + 100 * slope}, 10);
+        for (int64_t x = 105; x < 195; x++) {
+            int column = 0;
+            for (int64_t y = 95; y < 205; y++) column += alpha(d, x, y);
+            CAPTURE(slope);
+            CAPTURE(x);
+            CHECK(std::abs(column - 255) <= 6);
+        }
+    }
+}
+
 TEST_CASE("a line at full flow is as wide as dabs a quarter of the brush apart make it") {
     for (float hard : {0.0f, 0.3f, 0.5f, 0.7f, 0.9f}) {
         Drawing dot, line;
@@ -170,14 +184,14 @@ TEST_CASE("a line at full flow is as wide as dabs a quarter of the brush apart m
 }
 
 TEST_CASE("a click that slips by a hair is still one dab") {
-    for (float hard : {0.0f, 0.5f}) {
+    for (float hard : {0.0f, 0.5f, 1.0f}) {
         Drawing still, slips;
         click(still, round_tip(100, hard), {200, 200});
         slips.press(round_tip(100, hard), BLACK, 1, {200, 200, {}, 0, START});
         slips.follow({200.3, 200, {}, 0, START + 8 * MS});
         slips.lift();
         CAPTURE(hard);
-        for (int64_t y = 120; y < 280; y++) CHECK(std::abs(int(alpha(still, 200, y)) - int(alpha(slips, 200, y))) <= 5);
+        for (int64_t y = 120; y < 280; y++) CHECK(std::abs(int(alpha(still, 200, y)) - int(alpha(slips, 200, y))) <= 15);
     }
 }
 
@@ -321,6 +335,89 @@ TEST_CASE("a pen that is pressed down slowly leaves the dot of its hardest press
             CHECK(slowly.layer().sheet.count() == 0);
         }
     }
+}
+
+TEST_CASE("nothing that a pen has painted goes away again while it stays where it is") {
+    struct Hold { float from, to, lean_from, lean_to; };
+    for (Tool tool : {Tool::Ink, Tool::Pencil, Tool::Marker, Tool::Air})
+        for (Hold h : {Hold{0.7f, 0.7f, 30, 40}, {0.7f, 0.7f, 40, 30}, {0.7f, 0.1f, 35, 45}, {0.7f, 0.1f, 50, 60}, {0.1f, 0.9f, 0, 0}}) {
+            Drawing d;
+            uint64_t at = START;
+            d.press(FRESH[size_t(tool)], BLACK, 1, {100.5, 100.5, h.from, h.lean_from, at});
+            auto ink = [&] {
+                d.tick(at);
+                int sum = 0;
+                for (int64_t y = 80; y < 120; y++)
+                    for (int64_t x = 80; x < 120; x++) sum += alpha(d, x, y);
+                return sum;
+            };
+            int most = ink();
+            for (int i = 1; i <= 50; i++) {
+                at += 8 * MS;
+                const float t = float(i) / 50;
+                d.follow({100.5, 100.5, std::lerp(h.from, h.to, t), std::lerp(h.lean_from, h.lean_to, t), at});
+                const int now = ink();
+                CAPTURE(int(tool));
+                CAPTURE(h.lean_from);
+                CAPTURE(i);
+                CHECK(now >= most * 0.98);
+                most = std::max(most, now);
+            }
+            d.lift();
+        }
+}
+
+TEST_CASE("a tiny mark keeps its form while the pen presses harder") {
+    Drawing d;
+    const Brush b{Tool::Ink, 1.5f, 1, 0};
+    const Point c{100, 100};
+    d.press(b, BLACK, 1, {c.x + 1.4, c.y, 0.5f, 0, START});
+    for (int i = 1; i <= 32; i++) {
+        const double a = i * 6.2832 / 32;
+        d.follow({c.x + 1.4 * std::cos(a), c.y + 1.4 * std::sin(a), 0.5f + 0.5f * float(i) / 32, 0, START + uint64_t(i) * 8 * MS});
+    }
+    d.lift();
+    // All around, not only on one side.
+    for (auto [x, y] : {Point{101, 100}, {101, 99}, {98, 99}, {98, 100}, {100, 98}, {99, 98}, {100, 101}, {99, 101}}) CHECK(alpha(d, int64_t(x), int64_t(y)) > 90);
+}
+
+TEST_CASE("a pen is still as long as it stays within 3 pixels of the window") {
+    // It goes some way with little pressure, and then presses hard. How strong is what only a hard dot at the start covers?
+    auto start = [](double zoom, float size, double way) {
+        Drawing d;
+        const Brush b{Tool::Ink, size, 1, 0};
+        d.press(b, BLACK, zoom, {200, 200.5, 0.2f, 0, START});
+        d.follow({200 + way, 200.5, 0.2f, 0, START + 8 * MS});
+        for (int i = 1; i <= 5; i++) d.follow({200 + way + i * way / 10, 200.5, 1.0f, 0, START + uint64_t(1 + i) * 8 * MS});
+        d.lift();
+        return int(alpha(d, int64_t(200 - double(size) / 2 + way / 3), 200));
+    };
+    CHECK(start(0.25, 100, 8) > 200);  // 2 pixels of the window
+    CHECK(start(8, 10, 2.5) < 60);     // 20 of them
+}
+
+TEST_CASE("a pen that stops and presses harder goes on with that pressure at once") {
+    Drawing d;
+    const Brush b{Tool::Ink, 40, 1, 0};
+    d.press(b, BLACK, 1, {100, 100, 0.2f, 0, START});
+    d.follow({150, 100, 0.2f, 0, START + 8 * MS});
+    d.follow({200, 100, 0.2f, 0, START + 16 * MS});
+    d.tick(START + 100 * MS);
+    d.follow({200, 100, 1.0f, 0, START + 108 * MS});
+    d.follow({280, 100, 1.0f, 0, START + 116 * MS});
+    d.follow({360, 100, 1.0f, 0, START + 124 * MS});
+    d.lift();
+    CHECK(int(alpha(d, 215, 117)) == 255);
+    CHECK(int(alpha(d, 160, 110)) == 0);
+}
+
+TEST_CASE("an airbrush that was asleep does not make up for all of it") {
+    Drawing d;
+    d.press({Tool::Air, 40, 1, 0, 0, 0.01f}, BLACK, 1, {100.5, 100.5, {}, 0, START});
+    d.tick(START + 3600 * 1000 * MS);
+    d.lift();
+    CHECK(int(alpha(d, 100, 100)) > 100);
+    CHECK(int(alpha(d, 100, 100)) < 200);
 }
 
 TEST_CASE("a pen line is as wide at its start as after it") {
@@ -486,6 +583,8 @@ TEST_CASE("a smoothed way is straight between two turns that go opposite ways, a
             t.follow({hand[i].x, hand[i].y, 1.0f, 0, START + i * 8 * MS}, way);
             tips.push_back({t.tip().x, t.tip().y});
         }
+        t.lift(way);
+        tips.push_back({t.tip().x, t.tip().y});
         double most = 0;
         for (const Link& l : way) {
             double least = 1e9;

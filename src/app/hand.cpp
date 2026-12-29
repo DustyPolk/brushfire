@@ -14,7 +14,7 @@ namespace {
 
 constexpr double HANDY = 11;  // a handle can be taken hold of from this many units away
 constexpr double LEAST = 4;   // units that the hand has to go before it draws a shape and not just clicks
-constexpr uint64_t PRESS_NS = 60'000'000;  // that a pen has for pressing as hard as it is about to
+constexpr uint64_t PRESS_NS = 60'000'000;  // a pen that presses no harder for so long has pressed as hard as it is about to
 constexpr double SLIPS = 5;   // units that it may slip on a layer's row before the layer goes along
 
 double far(Point a, Point b) { return length(minus(a, b)); }
@@ -207,7 +207,7 @@ void App::follow(const Hand& hand) {
     tilt_ = hand.tilt;
     point();
     if (Ruling* r = std::get_if<Ruling>(&hold_)) {
-        r->to.pressure = std::max(r->to.pressure.value_or(1), hand.pressure.value_or(1));
+        if (hand.pressure.value_or(1) > r->to.pressure.value_or(1)) r->to.pressure = hand.pressure.value_or(1), r->until = hand.at_ns + PRESS_NS;
         if (far({hand.x, hand.y}, {r->to.x, r->to.y}) >= LEAST * scale) rule();
     }
     if (holds<Stroking>()) {

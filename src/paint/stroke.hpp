@@ -67,7 +67,7 @@ private:
     Nib nib(float pressure, float tilt) const;
     void run(uint64_t until);
     void walk(uint64_t now);
-    void begin();
+    double far(const Link& a, const Link& b) const;
     void dab(Link l, int halvings);
     void end();
     void wipe();
@@ -88,13 +88,15 @@ private:
     std::vector<Link> way_;  // the pieces that are settled and not walked yet
     Link at_;                // walked up to here
     double gap_ = 1;         // from the last dab to the next
+    bool square_ = false;    // the last dab was of one pixel
     double gone_ = 0;        // and how far of that is walked
     int halvings_ = 0;       // how often the tool's own gap was halved for it
     struct { Point at; double radius = 0, opacity = 0; } filled_;  // the core of the last dab at full flow
-    // A pen that is set down and presses harder where it is gets the dot of the hardest press.
+    // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder.
     Point down_;
     bool still_ = true;
-    Nib dot_{0, 0, 0};
+    Held dot_{};               // how it was held for that dot
+    std::vector<Link> begun_;  // the way so far
     uint64_t sprays_ns_;  // when an airbrush leaves a dab by itself, if there is none along the way before
     std::vector<Link> trace_;  // where the tip has been
     std::optional<Finger> finger_;

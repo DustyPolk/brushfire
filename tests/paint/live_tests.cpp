@@ -42,8 +42,8 @@ TEST_CASE("some shapes come out bit for bit as before") {
         return print_of(d.layer().sheet);
     };
     CHECK(print(Shape::formed(Form::Ellipse, {50, 50}, {250, 150}, false)) == Print{1787576346459729901u, 1, 755856, {46, 46, 254, 154}});
-    CHECK(print({Curve{{{40, 60}, {90, 10}, {160, 240}, {230, 120}}}}) == Print{13807212000924626925u, 1, 392014, {36, 49, 234, 159}});
-    CHECK(print(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false)) == Print{5401509466156929217u, 4, 2192014, {46, 46, 454, 354}});
+    CHECK(print({Curve{{{40, 60}, {90, 10}, {160, 240}, {230, 120}}}}) == Print{817400911241375725u, 1, 391562, {36, 49, 234, 159}});
+    CHECK(print(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false)) == Print{16785292833055674561u, 4, 2191822, {46, 46, 454, 354}});
 }
 
 TEST_CASE("a line that was made perfect comes back by undoing, pixel by pixel") {

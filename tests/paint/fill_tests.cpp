@@ -41,7 +41,7 @@ TEST_CASE("a filled shape comes out bit for bit as before") {
     Drawing d;
     d.begin_shape(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false), LINER, 0, 1);
     CHECK(d.fill(200, 200, 0x2040ff, {0, 0, 500, 400}) == Filled::Done);
-    CHECK(print_of(d.layer().sheet) == Print{16397930522431789029u, 4, 31704054, {46, 46, 454, 354}});
+    CHECK(print_of(d.layer().sheet) == Print{4023725673877411813u, 4, 31703862, {46, 46, 454, 354}});
 }
 
 TEST_CASE("a closed box is filled into its corners, and nothing around it") {
@@ -299,8 +299,10 @@ TEST_CASE("a fill with the color that is under the pointer still fills the rest 
     CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Same);
     draw(shaded, {Tool::Marker, 40, 0.1f, 0}, BLACK, 1.0f, {{200, 200}, {300, 200}});
     CHECK(shaded.pixel(250, 200) != solid(GREEN));
-    CHECK(shaded.fill(130, 280, GREEN, SIGHT) == Filled::Done);
+    CHECK(shaded.fill(130, 280, GREEN, SIGHT) == Filled::Same);
+    CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Done);
     CHECK(shaded.pixel(250, 200) == solid(GREEN));
+    CHECK(shaded.pixel(200, 215) == solid(GREEN));
 
     // The color is on the layer below, and a stroke of it on this one.
     Drawing below = boxed(0);
@@ -309,4 +311,20 @@ TEST_CASE("a fill with the color that is under the pointer still fills the rest 
     draw(below, {Tool::Marker, 40, 1, 0}, GREEN, 1.0f, {{200, 200}, {300, 200}});
     CHECK(below.fill(250, 200, GREEN, SIGHT) == Filled::Done);
     CHECK(below.layer().sheet.pixel(130, 280) == solid(GREEN));
+}
+
+TEST_CASE("a second click changes nothing, also if the lines look much like the paint") {
+    for (float hard : {0.0f, 0.5f, 1.0f}) for (float size : {3.0f, 8.0f, 30.0f}) for (uint32_t line : {0x000000u, 0x4888d8u, 0x808080u})
+        for (uint32_t paint : {0x60a0f0u, 0x101010u, 0x90a0b0u, 0xffffffu}) {
+            Drawing d;
+            d.begin_shape(Shape::formed(Form::Rectangle, {100, 100}, {400, 300}, false), {Tool::Ink, size, 1, 0, hard}, line, 1);
+            REQUIRE(d.fill(250, 200, paint, SIGHT) != Filled::Open);
+            const auto before = print_of(d.layer().sheet);
+            CAPTURE(hard);
+            CAPTURE(size);
+            CAPTURE(line);
+            CAPTURE(paint);
+            CHECK(d.fill(250, 200, paint, SIGHT) == Filled::Same);
+            CHECK(print_of(d.layer().sheet) == before);
+        }
 }

@@ -375,21 +375,27 @@ TEST_CASE("shift and the tip of the pen draw a line that has the pressure of the
 }
 
 TEST_CASE("a straight line has the hardest press of the tap that draws it") {
-    for (bool held : {false, true}) {
+    // However slowly it is pressed: from 5 to 30 ms between two reports.
+    for (bool held : {false, true}) for (uint64_t step : {5, 15, 30}) {
         CAPTURE(held);
+        CAPTURE(step);
         Tester t;
         set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
         t.pen_line(100, 300, 1);
         t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
         t.pen_moves_to(1000, 700, 300);
         t.pen_touches(true, 1000, 700, 300);
-        for (uint64_t k = 1; k <= 8; k++) t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.08f * float(k), 1000 + k * 5, 700, 300);
+        for (uint64_t k = 1; k <= 8; k++) {
+            t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.08f * float(k), 1000 + k * step, 700, 300);
+            t.a.tick(at(1000 + k * step));
+        }
+        const uint64_t pressed = 1000 + 8 * step;
         CHECK(t.a.is_busy());
         CHECK(t.width_at(500, 300) == 0);
         // It comes by itself, or when the pen leaves.
-        if (held) t.a.tick(at(1080));
-        else t.pen_touches(false, 1045, 700, 300);
-        t.a.tick(at(1090));
+        if (held) t.a.tick(at(pressed + 60));
+        else t.pen_touches(false, pressed + 5, 700, 300);
+        t.a.tick(at(pressed + 70));
         for (int64_t x : {350, 500, 650, 695}) CHECK(std::abs(t.width_at(x, 300) - 19) <= 1);
     }
 }

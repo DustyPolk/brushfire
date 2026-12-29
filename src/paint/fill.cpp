@@ -19,6 +19,7 @@ namespace {
 
 constexpr int SPOT = 8;                // the radius of the spot that has to fit through: gaps up to twice as wide are closed
 constexpr uint32_t ALIKE = 32;         // colors that differ by this much in any channel can still be one place
+constexpr uint32_t SAME = 1;           // the same if the place has the color of the paint already: a second click would take lines away
 constexpr int UNDER = 3, THROUGH = 6;  // pixels that paint goes under a line, and how many more under a thin one
 constexpr int64_t EDGE = 40;           // empty pixels around all paint that are enough to know that a place is open
 constexpr int64_t MOST_TILES = 1024, FIRST = 16;  // tiles to search at most, and along each side to begin with
@@ -41,13 +42,14 @@ struct Clicked {
     uint32_t own;    // on the marked layer
     uint32_t seen;   // on all layers together, on paper
     uint32_t under;  // on the layers below the marked one, on paper
+    uint32_t alike;  // how much other colors may differ from these
 };
 
 // Marks the pixels of a tile that do not look like `ground` on paper. The tile is the one at a column and row.
-void mark_unlike(Bits& b, const uint32_t* pixels, size_t col, size_t row, uint32_t ground) {
+void mark_unlike(Bits& b, const uint32_t* pixels, size_t col, size_t row, uint32_t ground, uint32_t alike) {
     // Most pixels are like the one before them.
     uint32_t last = 0;
-    bool unlike = apart(on_paper(0), ground) > ALIKE;
+    bool unlike = apart(on_paper(0), ground) > alike;
     for (size_t y = 0; y < SIDE; y++)
         for (size_t w = 0; w < WORDS; w++) {
             const uint32_t* px = pixels + y * SIDE + w * 64;
@@ -55,7 +57,7 @@ void mark_unlike(Bits& b, const uint32_t* pixels, size_t col, size_t row, uint32
             for (size_t i = 0; i < 64; i++) {
                 if (px[i] != last) {
                     last = px[i];
-                    unlike = apart(on_paper(last), ground) > ALIKE;
+                    unlike = apart(on_paper(last), ground) > alike;
                 }
                 word |= uint64_t(unlike) << i;
             }
@@ -64,7 +66,7 @@ void mark_unlike(Bits& b, const uint32_t* pixels, size_t col, size_t row, uint32
 }
 
 // Takes away the marks where the marked layer has a line of its own.
-void clear_own(Bits& b, const Sheet& s, Key key, size_t col, size_t row, uint32_t own) {
+void clear_own(Bits& b, const Sheet& s, Key key, size_t col, size_t row, uint32_t own, uint32_t alike) {
     const Tile* t = s.tile(0, key);
     if (!t) return;
     for (size_t y = 0; y < SIDE; y++)
@@ -72,7 +74,7 @@ void clear_own(Bits& b, const Sheet& s, Key key, size_t col, size_t row, uint32_
             uint64_t& word = b.words[(row * SIDE + y) * b.wide + col * WORDS + w];
             if (!word) continue;
             for (size_t i = 0; i < 64; i++)
-                if (apart(t->pixels[y * SIDE + w * 64 + i], own) > ALIKE) word &= ~(uint64_t(1) << i);
+                if (apart(t->pixels[y * SIDE + w * 64 + i], own) > alike) word &= ~(uint64_t(1) << i);
         }
 }
 
@@ -89,13 +91,13 @@ Walls walls_of(const Drawing& d, Plot on, Clicked c) {
             for (size_t i = 0; i < d.layers().size(); i++) {
                 const Layer& l = d.layers()[i];
                 if (i == d.at() && hides) {
-                    mark_unlike(out.below, sum.data(), col, row, c.under);
-                    clear_own(out.below, l.sheet, key, col, row, c.own);
+                    mark_unlike(out.below, sum.data(), col, row, c.under, c.alike);
+                    clear_own(out.below, l.sheet, key, col, row, c.own, c.alike);
                 }
                 if (!l.shows()) continue;
                 if (const Tile* t = l.sheet.tile(0, key)) lay(sum.data(), t->pixels.data(), l.opacity, l.mix);
             }
-            mark_unlike(out.all, sum.data(), col, row, c.seen);
+            mark_unlike(out.all, sum.data(), col, row, c.seen, c.alike);
         }
     return out;
 }
@@ -294,7 +296,7 @@ uint32_t poured(const Drawing& d, const Pour& f, size_t bx, size_t by, uint32_t 
     const int64_t x = f.on.x0 * SIDE + int64_t(bx), y = f.on.y0 * SIDE + int64_t(by);
     if (f.rim.has(bx, by)) return with_ground(p, p, paint, 1 - double(apart(on_paper(d.pixel(x, y)), f.was.seen)) / 255);
     const bool thin = f.thin.has(bx, by);
-    if (!thin && apart(p, own) <= ALIKE) {
+    if (!thin && apart(p, own) <= f.was.alike) {
         // The line is on another layer. Under the middle of a thick one, paint would only be seen if it is see-through.
         auto seen = [&](int64_t i, int64_t j) { return on_paper(d.pixel(i, j)); };
         return share_of_line(seen, x, y, f.was.seen) < 0.9 ? paint : p;
@@ -337,7 +339,7 @@ std::optional<Old> poured_tile(const Drawing& d, const Pour& f, size_t col, size
     return tile;
 }
 
-// Whether the pixels at all these places of the plot have one color.
+// Whether the pixels at all these places of the plot have the color already.
 bool is_all(const Sheet& sheet, const Plot& on, const Bits& places, uint32_t color) {
     for (int64_t ty = on.y0; ty < on.y1; ty++)
         for (int64_t tx = on.x0; tx < on.x1; tx++) {
@@ -345,7 +347,7 @@ bool is_all(const Sheet& sheet, const Plot& on, const Bits& places, uint32_t col
             for (size_t y = 0; y < size_t(SIDE); y++)
                 for (size_t x = 0; x < size_t(SIDE); x++) {
                     if (!places.has(size_t(tx - on.x0) * SIDE + x, size_t(ty - on.y0) * SIDE + y)) continue;
-                    if (!t || t->pixels[y * SIDE + x] != color) return false;
+                    if (!t || apart(t->pixels[y * SIDE + x], color) > SAME) return false;
                 }
         }
     return true;
@@ -362,7 +364,8 @@ Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area s
     const Plot whole = plot_of({b->x0 - EDGE, b->y0 - EDGE, b->x1 + EDGE, b->y1 + EDGE});
     const int64_t tx = x >> 8, ty = y >> 8;
     if (tx < whole.x0 || ty < whole.y0 || tx >= whole.x1 || ty >= whole.y1) return Filled::Open;
-    const Clicked clicked{own, on_paper(pixel(x, y)), on_paper(pixel_of(at_, x, y))};
+    const bool again = color && own == (0xff000000u | *color);
+    const Clicked clicked{own, on_paper(pixel(x, y)), on_paper(pixel_of(at_, x, y)), again ? SAME : ALIKE};
     const Plot s = plot_of(sight);
     Plot on{std::min(tx, std::max({s.x0, whole.x0, tx - FIRST / 2})), std::min(ty, std::max({s.y0, whole.y0, ty - FIRST / 2})),
             std::max(tx + 1, std::min({s.x1, whole.x1, tx + FIRST / 2})), std::max(ty + 1, std::min({s.y1, whole.y1, ty + FIRST / 2}))};
@@ -382,8 +385,7 @@ Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area s
             if (f.sides[3]) on.y1 = std::min(on.y1 + rows, whole.y1);
             continue;
         }
-        // Filling again would take the soft edges of the lines for a part of the place.
-        if (color && own == (0xff000000u | *color) && is_all(layer().sheet, on, f.place.without(walls.all.grown(UNDER)), own)) return Filled::Same;
+        if (again && is_all(layer().sheet, on, f.place, own)) return Filled::Same;
         Bits rim = (f.place.grown(1) & walls.below & walls.all).without(f.place);
         Lines lines = under_lines(f.place, walls);
         const Pour pour{on, std::move(lines.out) | rim, std::move(walls), std::move(rim), std::move(lines.thin),
