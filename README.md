@@ -2,6 +2,8 @@
 
 A small, fast drawing and painting app for Linux, on a canvas that has no edges.
 
+[![A burning hillside under a full moon, painted in Brushfire from the first stroke to the last](docs/trailer.webp)](docs/trailer.mp4)
+
 - **Brushes:** Ink, Pencil, Marker, Airbrush, Eraser and Blend, from 1 to 500 pixels wide. They follow the pressure and the tilt of a pen,
   and smooth the way of the hand as much as you like.
 - **Layers** with opacity, Normal and Multiply, alpha lock and clipping masks.
