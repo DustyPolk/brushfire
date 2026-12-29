@@ -1,5 +1,6 @@
 #include "paint/drawing.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "paint/grain.hpp"
@@ -35,6 +36,7 @@ Mark Drawing::mark() const {
     }
     for (const Reference& r : references_)
         if (!r.shown) m.hidden_refs.push_back(r.id);
+    m.shape = has_shape();
     return m;
 }
 
@@ -56,6 +58,7 @@ void Drawing::follow(Touch t) {
 }
 
 void Drawing::tick(uint64_t now_ns) {
+    show_shape();
     if (!stroke_) return;
     stroke_->rest(now_ns);
     stroke_->show();
@@ -63,18 +66,24 @@ void Drawing::tick(uint64_t now_ns) {
 
 void Drawing::lift() {
     end_stroke();
+    if (live_) live_->shape.let_go();
     history_.close(layers_, references_);
 }
 
-void Drawing::settle() { lift(); }
+void Drawing::settle() {
+    lift();
+    end_shape();
+}
 
 void Drawing::end_stroke() {
     if (!stroke_) return;
     auto s = std::move(stroke_);
     s->lift();
+    Way way = s->way();
     auto tiles = s->finish();
     if (tiles.empty()) return;
     add_tiles(std::move(tiles));
+    last_ = Last{history_.state(), layer().id, s->brush(), s->paint(), s->zoom(), std::move(way)};
 }
 
 void Drawing::add_tiles(std::vector<Old> tiles) {
@@ -82,8 +91,85 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
     history_.add(changes_of(TilesWere{id, std::move(tiles)}), id, id);
 }
 
+// Shapes
+
+void Drawing::go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line) {
+    // Where it goes is told by the shape alone.
+    Stroke stroke(brush, color, layer().locked, zoom, Touch{}, paper_grain(), layers_[at_].sheet);
+    live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});
+}
+
+void Drawing::begin_shape(Shape shape, Brush brush, uint32_t color, double zoom) {
+    settle();
+    go_live(std::move(shape), brush, color, zoom, {feel_of(brush.tool).mouse}, {});
+}
+
+void Drawing::reshape(Shape shape) {
+    if (!live_) return;
+    live_->shape.now = std::move(shape);
+    live_->stale = true;
+}
+
+void Drawing::pull(Grip g, Point from, Point to, bool alter) {
+    if (!live_) return;
+    live_->shape.pull([&](const Shape& was) { return was.pulled(g, from, to, alter); });
+    live_->stale = true;
+}
+
+std::vector<Handle> Drawing::grips(double unit) const {
+    if (live_) return live_->shape.now.grips(unit, live_->stroke.reach_of(live_->tool));
+    return {};
+}
+
+std::optional<std::array<Point, 4>> Drawing::frame(double unit) const {
+    if (live_) return live_->shape.now.frame(unit, live_->stroke.reach_of(live_->tool));
+    return {};
+}
+
+bool Drawing::perfect() {
+    lift();
+    if (live_) {
+        if (live_->shape.change(live_->shape.now.regular())) live_->stale = true;
+        return true;
+    }
+    if (!last_ || last_->state != history_.state() || last_->layer != layer().id) return false;
+    auto shape = Shape::meant(last_->way.places, 1 / last_->zoom);
+    if (!shape) return false;
+    auto line = history_.lift_last(layers_);
+    go_live(std::move(*shape), last_->brush, last_->color, last_->zoom, last_->way.tool, std::move(line));
+    return true;
+}
+
+void Drawing::show_shape() {
+    if (!live_ || !live_->stale) return;
+    live_->stroke.redraw(live_->shape.now.outline(), live_->tool);
+    live_->stale = false;
+    history_.note_change();
+}
+
+// From now on the shape is like any other stroke. The first undo brings back the line that it was made from.
+void Drawing::end_shape() {
+    show_shape();
+    if (!live_) return;
+    auto l = std::move(live_);
+    auto tiles = l->stroke.finish();
+    for (Old& old : l->line) {
+        auto same = std::find_if(tiles.begin(), tiles.end(), [&](const Old& t) { return t.key == old.key; });
+        if (same != tiles.end()) *same = std::move(old);
+        else tiles.push_back(std::move(old));
+    }
+    if (!tiles.empty()) add_tiles(std::move(tiles));
+}
+
+// The way back
+
 bool Drawing::undo() {
     lift();
+    if (live_ && live_->shape.turn(true)) {
+        live_->stale = true;
+        return true;
+    }
+    end_shape();
     auto id = history_.undo(layers_, references_);
     if (!id) return false;
     choose(*id);
@@ -93,14 +179,20 @@ bool Drawing::undo() {
 bool Drawing::redo() {
     if (is_drawing()) return false;
     lift();
+    if (live_) {
+        if (!live_->shape.turn(false)) return false;
+        live_->stale = true;
+        return true;
+    }
     auto id = history_.redo(layers_, references_);
     if (!id) return false;
     choose(*id);
     return true;
 }
 
-bool Drawing::can_undo() const { return history_.can_undo(); }
-bool Drawing::can_redo() const { return history_.can_redo(); }
+bool Drawing::can_undo() const { return has_handles() || history_.can_undo(); }
+
+bool Drawing::can_redo() const { return live_ ? live_->shape.can_redo() : history_.can_redo(); }
 
 // Layers
 
@@ -132,7 +224,7 @@ void Drawing::delete_layer(uint64_t id) {
     auto i = place_of(layers_, id);
     if (!i || layers_.size() == 1) return;
     uint64_t before = layer().id;
-    Layer gone = pull(layers_, *i);
+    Layer gone = take_out(layers_, *i);
     // Whoever painted on it goes on with the one below.
     if (at_ >= *i && at_ > 0) at_--;
     history_.add(changes_of(Removed{std::move(gone), *i}), before, layer().id);
@@ -140,6 +232,7 @@ void Drawing::delete_layer(uint64_t id) {
 
 void Drawing::move_layer(uint64_t id, size_t to) {
     end_stroke();
+    end_shape();
     auto i = place_of(layers_, id);
     if (!i) return;
     size_t goal = std::min(to, layers_.size() - 1);
@@ -152,6 +245,7 @@ void Drawing::move_layer(uint64_t id, size_t to) {
 
 void Drawing::fade_layer(float opacity) {
     end_stroke();
+    end_shape();
     float was = layer().opacity;
     if (was == opacity) return;
     uint64_t id = layer().id;
@@ -189,7 +283,7 @@ void Drawing::merge_down() {
     settle();
     if (!can_merge()) return;
     size_t i = at_;
-    Layer top = pull(layers_, i);
+    Layer top = take_out(layers_, i);
     at_ = i - 1;
     float was = layer().opacity;
     uint64_t low = layer().id, above = top.id;

@@ -425,6 +425,18 @@ TEST_CASE("on a locked layer every brush changes the colour of what is there, an
     }
 }
 
+TEST_CASE("shapes keep to a locked layer too, and full paint takes on the whole colour") {
+    Drawing d;
+    stripe(d, FULL, 0x0000ff, 60, 190, 100);
+    const auto before = alphas(d);
+    d.toggle_lock(d.layer().id);
+    d.begin_shape(Shape::line({0, 0}, {250, 200}, false), with(FULL, 12), 0xff0000, 1);
+    d.settle();
+    CHECK(d.pixel(125, 100) == 0xffff0000);
+    CHECK(d.pixel(125, 90) == 0xff0000ff);
+    CHECK((alphas(d) == before));
+}
+
 TEST_CASE("locking a layer is no step, but worth saving") {
     Drawing d = three();
     Mark before = d.mark();

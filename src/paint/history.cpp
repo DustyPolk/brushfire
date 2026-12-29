@@ -53,7 +53,7 @@ std::optional<Change> turned(std::vector<Layer>& layers, std::vector<Reference>&
         [&](Added& c) -> Out {
             auto i = place_of(layers, c.layer);
             if (!i) return {};
-            return Change{Removed{pull(layers, *i), *i}};
+            return Change{Removed{take_out(layers, *i), *i}};
         },
         [&](Removed& c) -> Out {
             uint64_t id = c.layer.id;
@@ -63,7 +63,7 @@ std::optional<Change> turned(std::vector<Layer>& layers, std::vector<Reference>&
         [&](RefAdded& c) -> Out {
             auto i = place_of(refs, c.id);
             if (!i) return {};
-            return Change{RefRemoved{pull(refs, *i), *i}};
+            return Change{RefRemoved{take_out(refs, *i), *i}};
         },
         [&](RefRemoved& c) -> Out {
             uint64_t id = c.reference.id;

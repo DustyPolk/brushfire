@@ -24,7 +24,7 @@ template <class T> void shift(std::vector<T>& all, size_t from, size_t to) {
 template <class T> void put(std::vector<T>& all, size_t i, T one) {
     all.insert(all.begin() + std::ptrdiff_t(std::min(i, all.size())), std::move(one));
 }
-template <class T> T pull(std::vector<T>& all, size_t i) {
+template <class T> T take_out(std::vector<T>& all, size_t i) {
     T out = std::move(all[i]);
     all.erase(all.begin() + std::ptrdiff_t(i));
     return out;

@@ -9,7 +9,9 @@
 #include "paint/history.hpp"
 #include "paint/layer.hpp"
 #include "paint/reference.hpp"
+#include "paint/shape.hpp"
 #include "paint/stroke.hpp"
+#include "paint/tries.hpp"
 
 namespace paint {
 
@@ -42,6 +44,21 @@ public:
     bool is_drawing() const { return stroke_ != nullptr; }
     std::optional<Point> tip() const;  // where the stroke that is being made has got to
 
+    // Shapes, which can be changed until something else is painted. `color` and `zoom` are as in `press`.
+    bool has_shape() const { return live_ != nullptr; }
+    bool has_handles() const { return has_shape(); }
+    void begin_shape(Shape shape, Brush brush, uint32_t color, double zoom);
+    void reshape(Shape shape);  // while it is first dragged out: there is no way back to what it was
+    // Pulls it by a handle, from where the hand took hold of it to where the hand is now. That is one change until
+    // `lift`, however often it goes on.
+    void pull(Grip g, Point from, Point to, bool alter);
+    // What it can be held by. `unit` is how many places a unit of the screen covers.
+    std::vector<Handle> grips(double unit) const;
+    std::optional<std::array<Point, 4>> frame(double unit) const;  // the box that the handles are on, if there is one
+    // Makes the last stroke into the shape it was meant to be, or a shape into a more regular one. Says whether there
+    // was anything to do that with.
+    bool perfect();
+
     bool undo();
     bool redo();
     bool can_undo() const;
@@ -71,7 +88,26 @@ public:
     std::optional<Area> bounds() const;  // all layers that show
 
 private:
+    struct Live {  // a shape that can still be changed
+        Tries<Shape> shape;
+        Stroke stroke;
+        Held tool;              // the same everywhere along the shape
+        std::vector<Old> line;  // the line drawn by hand that it was made from, as tiles
+        bool stale = true;      // it is not painted the way it is now
+    };
+    // What the last stroke was, to make a shape of it. Only good as long as the drawing is in that state.
+    struct Last {
+        uint64_t state, layer;
+        Brush brush;
+        uint32_t color;
+        double zoom;
+        Way way;
+    };
+
     void end_stroke();
+    void go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line);
+    void show_shape();
+    void end_shape();
     void add_tiles(std::vector<Old> tiles);
 
     std::vector<Layer> layers_;
@@ -81,6 +117,8 @@ private:
     uint64_t next_ = 0, next_ref_ = 0;  // ids for the next new layer and reference
     // It paints on the sheet of the marked layer, so it ends before the layers change.
     std::unique_ptr<Stroke> stroke_;
+    std::unique_ptr<Live> live_;  // so does this
+    std::optional<Last> last_;
 };
 
 }  // namespace paint
