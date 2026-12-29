@@ -16,3 +16,4 @@ The present app's script driver is `reference/drive-blood`, built with
 | 5 Shapes | done | `shape_tests`, `live_tests` and the last of `layer_tests`; the `Shape::meant` and `Pose` numbers of 24.1 to the last digit; ellipse, curve and rectangle hashes of 24.2 |
 | 6 Fill and pieces | done | `fill_tests`, `lift_tests`, and `smear_tests` for the blending brush of step 2; D and turned D of 24.2 |
 | 7 References, export | done | `reference_tests`, all 16 `files_tests` (in `format_tests` and `picture_tests`); the tour drawing exported by `repack` has the pixels of the present app's `tour.png` |
+| 8 Colors, icons, boards, panels | done | `look_tests`; all panels, the question and a note beside screenshots of the present app at scale 1, 1.5 and 2 with `tools/shots.py`: no block of 8×8 pixels differs by more than 3.5 of 255 on average, and by eye they are the same |

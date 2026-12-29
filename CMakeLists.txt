@@ -46,6 +46,16 @@ target_include_directories(files SYSTEM PRIVATE third_party/stb third_party/qoi)
 target_link_libraries(files PUBLIC paint PRIVATE PkgConfig::ZSTD PkgConfig::PNG PkgConfig::WEBP)
 set_source_files_properties(src/files/stb.cpp PROPERTIES COMPILE_OPTIONS "-w")
 
+# Pictures of the panels.
+file(GLOB LOOK_SOURCES CONFIGURE_DEPENDS src/look/*.cpp)
+add_library(look STATIC ${LOOK_SOURCES})
+target_link_libraries(look PUBLIC ours PRIVATE plutovg)
+
+# What the app is doing, and its panels. Only the files of the window, which come later, know SDL.
+file(GLOB APP_SOURCES CONFIGURE_DEPENDS src/app/*.cpp)
+add_library(app STATIC ${APP_SOURCES})
+target_link_libraries(app PUBLIC paint look)
+
 enable_testing()
 add_test(NAME borders COMMAND ${CMAKE_SOURCE_DIR}/tests/borders.sh ${CMAKE_SOURCE_DIR}/src)
 
@@ -68,6 +78,7 @@ endfunction()
 
 module_tests(paint paint)
 module_tests(files files)
+module_tests(look look plutovg)
 
 # Tools for comparing the two apps. The app itself does not need them.
 foreach(tool repack pixels fuzz)
