@@ -423,9 +423,9 @@ TEST_CASE("saving first goes on only when it is saved") {
     CHECK(a.wish == Wish::Nothing);
     CHECK(a.is_unsaved());
     with_ctrl(a, 's');
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     // A save that was not for quitting does not quit.
-    CHECK(a.name() == "x.bloodraw");
+    CHECK(a.name() == "x.brushfire");
     CHECK(!a.is_unsaved());
     CHECK(a.wish == Wish::Save);
     a.wish = Wish::Nothing;
@@ -433,7 +433,7 @@ TEST_CASE("saving first goes on only when it is saved") {
     with_ctrl(a, 'q');
     click_on(a, Panel::Question, {What::Answer, 0});
     CHECK(a.wish == Wish::Save);
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     CHECK(a.wish == Wish::Quit);
 }
 
@@ -483,7 +483,7 @@ TEST_CASE("not leaving after all also counts for the save that goes on") {
     plain(a, KEY_ESCAPE);
     a.wish = Wish::Nothing;
     a.go_away(false);
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     CHECK(a.wish == Wish::Nothing);
     CHECK(!a.is_unsaved());
 }
@@ -491,7 +491,7 @@ TEST_CASE("not leaving after all also counts for the save that goes on") {
 TEST_CASE("going back to what was saved leaves nothing to save") {
     App a = small();
     click(a, 300, 300);
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     click(a, 340, 300);
     CHECK(a.is_unsaved());
     with_ctrl(a, 'z');
@@ -992,7 +992,7 @@ TEST_CASE("M takes up what the hand draws a line around, and a drag inside moves
     drag(a, 200, 300, 400, 300);
     drag(a, 200, 500, 400, 500);
     const uint64_t was = state(a);
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     plain(a, 'm');
     CHECK(a.draws == Draws::Select);
     rope_around(a, 150, 250, 450, 350);
@@ -1309,7 +1309,7 @@ TEST_CASE("another layer that is marked while areas are selected gives what it h
     CHECK(!paints_at(a, 350, 300));
 }
 
-// Not in the present app.
+// Not in the old app.
 
 TEST_CASE("a wheel that is pushed to its side changes nothing on a slider") {
     App a = small();
@@ -1323,7 +1323,7 @@ TEST_CASE("a wheel that is pushed to its side changes nothing on a slider") {
 TEST_CASE("another drawing is shown without the line that the hand was drawing around the old one") {
     App a = small();
     click(a, 300, 300);
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     plain(a, 'm');
     a.press(Button::Left, hand(200, 200, 0));
     a.follow(hand(400, 200, 10));
@@ -1432,7 +1432,7 @@ TEST_CASE("without a stroke before it, shift and a click only click") {
     CHECK(paints_at(a, 500, 300));
     CHECK(a.drawing.bounds()->x0 > 480);
     // A new drawing has no last place, whatever was painted in the one before.
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     with_ctrl(a, 'n');
     shift_click(a, 200, 300);
     CHECK(paints_at(a, 200, 300));

@@ -22,19 +22,19 @@ key g
 to 400 400
 down
 up
-dump all.bloodraw
+dump all.brushfire
 key z ctrl
-dump back1.bloodraw
+dump back1.brushfire
 key z ctrl
-dump back2.bloodraw
+dump back2.brushfire
 key z ctrl
-dump back3.bloodraw
+dump back3.brushfire
 key z ctrl
-dump back4.bloodraw
+dump back4.brushfire
 clock
 key z ctrl shift
 key y ctrl
-dump forth2.bloodraw
+dump forth2.brushfire
 key b
 key b
 key n
@@ -45,7 +45,7 @@ down
 path 80 500 420
 up
 key y ctrl
-dump cut.bloodraw
+dump cut.brushfire
 key z ctrl
 key z ctrl
 key z ctrl
@@ -56,7 +56,7 @@ key y ctrl
 key y ctrl
 key y ctrl
 key y ctrl
-dump end.bloodraw
+dump end.brushfire
 export end.png
 shot shot-end.png
 clock

@@ -66,7 +66,7 @@ std::vector<std::string> picker_words(Picking what, const std::string& start) {
     if (!start.empty()) out.push_back("--filename=" + start);
     out.push_back(what == Picking::Export ? "--file-filter=PNG pictures | *.png"
                   : what == Picking::Ref  ? "--file-filter=Images | *.png *.jpg *.jpeg *.webp *.bmp *.gif *.qoi *.ppm"
-                                          : "--file-filter=Bloodraw drawings | *" + files::ENDING);
+                                          : "--file-filter=Brushfire drawings | *" + files::ENDING + " *" + files::OLD_ENDING);
     out.push_back("--file-filter=All files | *");
     return out;
 }

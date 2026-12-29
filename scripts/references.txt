@@ -1,14 +1,14 @@
 size 1280 800 1
 # Reference images: placed, moved, resized, turned, faded, above and below, picked from, removed.
 ref ../../shared/pic.png
-dump placed.bloodraw
+dump placed.brushfire
 shot shot-placed.png
 clock
 to 640 400
 down
 path 60 500 300
 up
-dump moved.bloodraw
+dump moved.brushfire
 ref ../../shared/small.bmp
 wheel 1
 wheel 1
@@ -17,7 +17,7 @@ to 640 420
 down
 path 60 720 500
 up
-dump two.bloodraw
+dump two.brushfire
 hold shift
 to 720 500
 down
@@ -46,11 +46,11 @@ to 520 300
 down
 up
 key delete
-dump gone.bloodraw
+dump gone.brushfire
 key z ctrl
-dump back.bloodraw
+dump back.brushfire
 ref ../../shared/photo.jpg
-dump photo.bloodraw
+dump photo.brushfire
 shot shot-photo.png
 export end.png
 shot shot-end.png

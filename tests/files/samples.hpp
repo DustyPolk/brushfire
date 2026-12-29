@@ -55,7 +55,7 @@ template <class F> std::string fault(F&& f) {
 struct Folder {
     std::string path;
     Folder() {
-        std::string name = (std::filesystem::temp_directory_path() / "bloodraw-test-XXXXXX").string();
+        std::string name = (std::filesystem::temp_directory_path() / "brushfire-test-XXXXXX").string();
         path = ::mkdtemp(name.data());
     }
     Folder(const Folder&) = delete;

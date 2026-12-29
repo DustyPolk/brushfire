@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Runs scripts through the present app's driver and through ours, and compares all that comes out.
+"""Runs scripts through the old app's driver and through ours, and compares all that comes out.
 
     compare.py [--drive PATH] [--keep] SCRIPT...
     compare.py [--drive PATH] [--keep] --random FROM TO       with scripts made up by random_script.py
     compare.py [--drive PATH] [--keep] --pieces FROM TO       the same, mostly about taking up parts of a layer
-    compare.py [--drive PATH] [--keep] --opened FROM TO       the same without any painting, on drawings of the present app
+    compare.py [--drive PATH] [--keep] --opened FROM TO       the same without any painting, on drawings of the old app
 
 Since the brushes work like those of Photoshop, only the last kind has to come out the same: strokes, shapes and fills look
 different on purpose, and the panels are at other places, so that clicks of the other scripts miss what they aimed at.
 
-Drawings and exported pictures have to hold the same pixels. The present app has math functions of its own, whose last bit
+Drawings and exported pictures have to hold the same pixels. The old app has math functions of its own, whose last bit
 is another one than glibc's for some numbers: so places may differ by a billionth, and pixels by 1 of 255. That is counted
 as "rounding", apart from what is the same. Screenshots (files named shot*) may differ a little at the
 edges of letters. What `clock` tells has to be the same, but for the times. The files go to out/compare/NAME/{blood,cpp};
@@ -29,7 +29,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
-import bloodraw_files  # noqa: E402
+import brushfire_files  # noqa: E402
 import random_script  # noqa: E402
 import shots  # noqa: E402
 
@@ -103,15 +103,15 @@ def compare_files(a, b, small):
     if a.suffix == ".png":
         x, y = picture(a), picture(b)
         small += [f"{a.name}: {t}" for t in rounding(x, y)]
-        return ([f"color type {x['color']} and {y['color']}"] if x["color"] != y["color"] else []) + list(bloodraw_files.differences(x, y))
-    if a.suffix == ".bloodraw":
-        x, y = bloodraw_files.read(a), bloodraw_files.read(b)
+        return ([f"color type {x['color']} and {y['color']}"] if x["color"] != y["color"] else []) + list(brushfire_files.differences(x, y))
+    if a.suffix == ".brushfire":
+        x, y = brushfire_files.read(a), brushfire_files.read(b)
         # An image from a file that is not compressed is kept as a PNG, which the apps pack in other ways.
         for i, j in zip(x["refs"], y["refs"]):
             if i["image"] != j["image"] and i["image"][:4] == j["image"][:4] == b"\x89PNG":
                 i["image"], j["image"] = unpacked(i["image"]), unpacked(j["image"])
         small += [f"{a.name}: {t}" for t in rounding(x, y)]
-        return list(bloodraw_files.differences(x, y))
+        return list(brushfire_files.differences(x, y))
     return []
 
 
@@ -141,9 +141,9 @@ def compare(name, script, driver, throwaway):
         problems.append(f"told line {at + 1}: {told[0][at:at + 1]} and {told[1][at:at + 1]}")
     files = [{p.relative_to(base / side) for p in (base / side).rglob("*") if p.is_file()} for side in ("blood", "cpp")]
     # Copies of what is not saved are named after the process.
-    files = [{p for p in f if p.suffix in (".png", ".bloodraw") and "rescue" not in p.parts} for f in files]
+    files = [{p for p in f if p.suffix in (".png", ".brushfire") and "rescue" not in p.parts} for f in files]
     for p in sorted(files[0] ^ files[1]):
-        problems.append(f"{p}: only from {'the present app' if p in files[0] else 'ours'}")
+        problems.append(f"{p}: only from {'the old app' if p in files[0] else 'ours'}")
     for p in sorted(files[0] & files[1]):
         problems += [f"{p}: {d}" for d in compare_files(base / "blood" / p, base / "cpp" / p, small)[:3]]
     if not problems and throwaway:
@@ -163,9 +163,9 @@ def main():
     if not (shared / "photo.jpg").exists():
         random_script.make_pictures(shared)
     for script, drawing in (("tour", "tour"), ("layers", "moved")):
-        if not (shared / f"{drawing}.bloodraw").exists():
+        if not (shared / f"{drawing}.brushfire").exists():
             told = run(BLOOD, ROOT / "scripts" / f"{script}.txt", OUT / "made" / script)
-            shutil.copy(OUT / "made" / script / f"{drawing}.bloodraw", shared)
+            shutil.copy(OUT / "made" / script / f"{drawing}.brushfire", shared)
     kinds = {"--random": random_script.script, "--pieces": random_script.piece_script, "--opened": random_script.opened_script}
     if args and args[0] in kinds:
         make = kinds[args[0]]

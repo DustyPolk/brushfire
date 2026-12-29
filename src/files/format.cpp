@@ -17,7 +17,9 @@ static_assert(std::endian::native == std::endian::little, "files hold numbers th
 
 namespace {
 
-constexpr char MAGIC[] = {'B', 'L', 'O', 'O', 'D', 'R', 'A', 'W'};
+constexpr char MAGIC[] = {'B', 'R', 'U', 'S', 'H', 'F', 'I', 'R'};
+constexpr char OLD_MAGIC[] = {'B', 'L', 'O', 'O', 'D', 'R', 'A', 'W'};  // all that is different in an old file
+static_assert(sizeof MAGIC == sizeof OLD_MAGIC);
 constexpr uint32_t VERSION = 5;
 constexpr size_t TILE_BYTES = size_t(AREA) * 4;
 constexpr int EFFORT = 3;  // of zstd
@@ -253,12 +255,13 @@ Bytes pack(const Drawing& d, const Camera& camera, Store& store) {
 }
 
 Opened unpack(std::span<const uint8_t> data) {
-    if (data.size() < sizeof MAGIC || std::memcmp(data.data(), MAGIC, sizeof MAGIC) != 0) throw BadFile("it is not a Bloodraw drawing");
+    const auto begins_with = [&](const char* magic) { return data.size() >= sizeof MAGIC && std::memcmp(data.data(), magic, sizeof MAGIC) == 0; };
+    if (!begins_with(MAGIC) && !begins_with(OLD_MAGIC)) throw BadFile("it is not a Brushfire drawing");
     Reader in(data.subspan(sizeof MAGIC));
     std::unique_ptr<ZSTD_DCtx, size_t (*)(ZSTD_DCtx*)> zstd{ZSTD_createDCtx(), ZSTD_freeDCtx};
     if (!zstd) throw std::bad_alloc();
     const uint32_t version = in.u32();
-    if (version > VERSION) throw BadFile("it is from a newer Bloodraw");
+    if (version > VERSION) throw BadFile("it is from a newer Brushfire");
     Camera camera;
     camera.x = in.number<double>();
     camera.y = in.number<double>();
@@ -293,6 +296,12 @@ std::string with_ending(const std::string& path, const std::string& ending) {
     const size_t slash = path.rfind('/'), from = slash == std::string::npos ? 0 : slash + 1;
     // The dot of a hidden file does not start an ending.
     return path.find('.', from + 1) != std::string::npos ? path : path + ending;
+}
+
+std::string without_ending(const std::string& path) {
+    for (const std::string& ending : {ENDING, OLD_ENDING})
+        if (path.ends_with(ending)) return path.substr(0, path.size() - ending.size());
+    return path;
 }
 
 }  // namespace files

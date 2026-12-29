@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APPS = {"present app": ROOT / "reference" / "drive-blood", "C++": ROOT / "build" / "release" / "drive"}
+APPS = {"old app": ROOT / "reference" / "drive-blood", "C++": ROOT / "build" / "release" / "drive"}
 WAY = "900 300 1300 1000 1700 400 2100 1100"
 PAINT = "key 4\nto 300 300\ndown\npath 200 900 900 1500 300 2100 1000\nup\nkey 3\nto 400 1100\ndown\npath 200 1200 200 2000 900\nup\n"
 WIDE = PAINT + "key 6\nto 262 17\ndown\nto 330 17\nup\n"  # the slider for the size, all the way

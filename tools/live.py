@@ -20,7 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-import bloodraw_files  # noqa: E402
+import brushfire_files  # noqa: E402
+
+NAME = "Brushfire"  # of the app, or that of the old one with --app
 
 ZENITY = """#!/bin/sh
 printf '%s\\n' "$@" -- >> "$HOME/calls"
@@ -75,7 +77,7 @@ class X11:
         self.x.XDefaultRootWindow.restype = ctypes.c_ulong
         self.x.XQueryTree(self.d, ctypes.c_ulong(self.x.XDefaultRootWindow(self.d)), ctypes.byref(root), ctypes.byref(parent), ctypes.byref(kids), ctypes.byref(n))
         for i in range(n.value):
-            if "Bloodraw" in self.ask("-id", str(kids[i]), "_NET_WM_NAME"):
+            if NAME in self.ask("-id", str(kids[i]), "_NET_WM_NAME"):
                 return kids[i]
 
     def ready(self):
@@ -208,7 +210,7 @@ class Wayland:
 
     def title(self):
         def find(n):
-            if n.get("pid") and "Bloodraw" in (n.get("name") or ""):
+            if n.get("pid") and NAME in (n.get("name") or ""):
                 return n["name"]
             return next((t for k in n.get("nodes", []) + n.get("floating_nodes", []) if (t := find(k))), None)
         return find(json.loads(self.say("-t", "get_tree"))) or ""
@@ -240,7 +242,7 @@ class Wayland:
 
 class Test:
     def __init__(self, app, kind, out):
-        self.home = Path(tempfile.mkdtemp(prefix="bloodraw-live-"))
+        self.home = Path(tempfile.mkdtemp(prefix="brushfire-live-"))
         (self.home / "Pictures").mkdir()
         (self.home / "bin").mkdir()
         fake = self.home / "bin" / "zenity"
@@ -253,7 +255,9 @@ class Test:
         self.p = None
 
     def tell(self, *what):
-        print(*(str(w).replace(str(self.home), "~") for w in what), flush=True)
+        # The names of the old app become the ones of now. Only this app offers drawings of the other one.
+        line = " ".join(map(str, what)).replace(str(self.home), "~").replace("*.brushfire *.bloodraw", "*.brushfire")
+        print(line.replace("bloodraw", "brushfire").replace("Bloodraw", "Brushfire"), flush=True)
 
     def start(self, *args):
         self.p = subprocess.Popen([self.app, *args], env=self.env, cwd=self.home, stderr=subprocess.PIPE, text=True)
@@ -266,7 +270,7 @@ class Test:
         self.tell(f"{how}: ended with {code}; {self.p.stderr.read().strip()!r}; copies left: {len(self.copies())}")
 
     def copies(self):
-        return list((self.home / ".local/state/bloodraw").glob("*.bloodraw"))
+        return list((self.home / ".local/state" / NAME.lower()).glob(f"*.{NAME.lower()}"))
 
     def stroke(self, *places):
         s = self.screen
@@ -302,18 +306,18 @@ class Test:
     def run(self):
         s = self.screen
         self.start()
-        self.titled("Untitled - Bloodraw")
+        self.titled(f"Untitled - {NAME}")
         self.stroke((200, 200), (400, 300), (600, 200))
-        self.titled("Untitled * - Bloodraw")
+        self.titled(f"Untitled * - {NAME}")
         until("a copy", self.copies)
         self.tell("a copy, readable by", oct(self.copies()[0].stat().st_mode & 0o777))
 
         self.answer(f"{self.home}/cat")
         s.key("s", ["ctrl"])
         self.tell("save:", self.calls())
-        self.titled("cat.bloodraw - Bloodraw")
+        self.titled(f"cat.{NAME.lower()} - {NAME}")
         until("no copy", lambda: not self.copies())
-        self.tell("no copy any more; the drawing has", len(bloodraw_files.read(self.home / "cat.bloodraw")["layers"][0]["tiles"]), "tiles")
+        self.tell("no copy any more; the drawing has", len(brushfire_files.read(self.home / f"cat.{NAME.lower()}")["layers"][0]["tiles"]), "tiles")
 
         self.answer(f"{self.home}/cat.png")
         s.key("e", ["ctrl"])
@@ -332,7 +336,7 @@ class Test:
         self.answer(f"{self.home}/cat.png")
         s.key("v", ["ctrl", "shift"])
         self.tell("reference:", self.calls())
-        self.titled("cat.bloodraw * - Bloodraw")
+        self.titled(f"cat.{NAME.lower()} * - {NAME}")
         self.shot("reference.png")
 
         # From a browser, and from a file manager.
@@ -356,8 +360,8 @@ class Test:
         self.shot("nothing.png")
         owner.kill()
         s.key("s", ["ctrl"])
-        self.titled("cat.bloodraw - Bloodraw")
-        refs = bloodraw_files.read(self.home / "cat.bloodraw")["refs"]
+        self.titled(f"cat.{NAME.lower()} - {NAME}")
+        refs = brushfire_files.read(self.home / f"cat.{NAME.lower()}")["refs"]
         self.tell("images:", [(r["name"], len(r["image"])) for r in refs if not r["name"].endswith(".png")], "and", sum(r["name"].endswith(".png") for r in refs))
 
         # Nothing happens, so nothing is done.
@@ -368,13 +372,13 @@ class Test:
 
         # A crash, and then another start.
         self.stroke((200, 500), (400, 600), (500, 450))
-        self.titled("cat.bloodraw * - Bloodraw")
+        self.titled(f"cat.{NAME.lower()} * - {NAME}")
         until("a copy", self.copies)
         time.sleep(0.5)
         self.p.kill()
         self.p.wait()
         self.start()
-        self.titled("cat.bloodraw * - Bloodraw")
+        self.titled(f"cat.{NAME.lower()} * - {NAME}")
         self.shot("back.png")
         # The terminal goes away, then the session ends.
         self.p.send_signal(signal.SIGHUP)
@@ -383,8 +387,8 @@ class Test:
         self.stroke((300, 650), (700, 700))
         self.p.send_signal(signal.SIGTERM)
         self.ended("the end of the session")
-        self.start(str(self.home / "cat.bloodraw"))
-        self.titled("cat.bloodraw * - Bloodraw")
+        self.start(str(self.home / f"cat.{NAME.lower()}"))
+        self.titled(f"cat.{NAME.lower()} * - {NAME}")
         self.shot("back-again.png")
         # Leaving asks first.
         s.key("q", ["ctrl"])
@@ -396,9 +400,9 @@ class Test:
         time.sleep(0.2)
         s.key("Return")
         self.ended("saved and left")
-        self.start(str(self.home / "cat.bloodraw"))
-        self.titled("cat.bloodraw - Bloodraw")
-        self.tell("tiles:", len(bloodraw_files.read(self.home / "cat.bloodraw")["layers"][0]["tiles"]))
+        self.start(str(self.home / f"cat.{NAME.lower()}"))
+        self.titled(f"cat.{NAME.lower()} - {NAME}")
+        self.tell("tiles:", len(brushfire_files.read(self.home / f"cat.{NAME.lower()}")["layers"][0]["tiles"]))
         s.key("q", ["ctrl"])
         self.ended("left")
         # No zenity.
@@ -419,9 +423,10 @@ class Test:
 
 
 args = sys.argv[1:]
-app = ROOT / "build" / "gcc" / "bloodraw"
+app = ROOT / "build" / "gcc" / "brushfire"
 if args[:1] == ["--app"]:
     app, args = Path(args[1]).resolve(), args[2:]
+    NAME = "Bloodraw" if "blood" in app.name else NAME
 if not args:
     sys.exit(__doc__)
 folder = Path(args[1]) if len(args) > 1 else None

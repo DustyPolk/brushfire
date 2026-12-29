@@ -22,7 +22,7 @@ Bytes read_file(const std::string& path);
 
 // What the name of a file begins with until all of it is written. The number of the process and one more come after it, and
 // the dot keeps it out of lists of drawings.
-inline const std::string UNDONE = ".bloodraw-";
+inline const std::string UNDONE = ".brushfire-";
 
 // All of these put the new file in place of the old one in one step, or leave the old one as it is.
 // `write_file` keeps the rights of the old file and follows a link to it. `durable` also waits for the disk.

@@ -67,9 +67,9 @@ TEST_CASE("an empty drawing can be kept too") {
     CHECK(back.drawing.layer().sheet.count() == 0);
 }
 
-TEST_CASE("the smallest files are the ones of the specification, byte for byte (14.4)") {
+TEST_CASE("the smallest files are the ones of the specification, byte for byte but for the name at their beginning (14.4)") {
     const Bytes empty = {
-        0x42, 0x4c, 0x4f, 0x4f, 0x44, 0x52, 0x41, 0x57, 2, 0, 0, 0,  //
+        'B', 'R', 'U', 'S', 'H', 'F', 'I', 'R', 2, 0, 0, 0,          //
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,              //
         0, 0, 0, 0, 0, 0, 0xf0, 0x3f,                                //
         1, 0, 0, 0, 0, 0, 0, 0,                                      //
@@ -104,14 +104,24 @@ TEST_CASE("a drawing from before there were layers opens with all of it on one")
     }
 }
 
+TEST_CASE("a drawing from when the app was called Bloodraw opens, and gets the new name when it is packed again") {
+    const Bytes now = files::pack(sample(), {});
+    Bytes old = now;
+    const std::string_view name = "BLOODRAW";
+    std::copy(name.begin(), name.end(), old.begin());
+    const files::Opened back = files::unpack(old);
+    check_same(sample(), back.drawing);
+    CHECK((files::pack(back.drawing, back.camera) == now));
+}
+
 TEST_CASE("saving and opening go through a file") {
     Folder folder;
     Drawing d = sample();
-    files::save(d, Camera(), folder / "a.bloodraw");
-    check_same(d, files::open(folder / "a.bloodraw").drawing);
-    CHECK(fault([&] { files::open(folder / "b.bloodraw"); }) == "No such file or directory");
+    files::save(d, Camera(), folder / "a.brushfire");
+    check_same(d, files::open(folder / "a.brushfire").drawing);
+    CHECK(fault([&] { files::open(folder / "b.brushfire"); }) == "No such file or directory");
     CHECK(fault([&] { files::open(folder.path); }) == "Is a directory");
-    CHECK(fault([&] { files::save(d, Camera(), folder / "no/a.bloodraw"); }) == "No such file or directory");
+    CHECK(fault([&] { files::save(d, Camera(), folder / "no/a.brushfire"); }) == "No such file or directory");
     // Nothing else is left in the folder.
     CHECK(std::distance(std::filesystem::directory_iterator(folder.path), {}) == 1);
 }
@@ -125,20 +135,20 @@ TEST_CASE("saving keeps the rights of a file, and links to it stay links") {
         return s.st_mode & 07777;
     };
     const mode_t mask = ::umask(022);
-    files::save(d, Camera(), folder / "a.bloodraw");
-    CHECK(rights(folder / "a.bloodraw") == 0644);
-    REQUIRE(::chmod((folder / "a.bloodraw").c_str(), 0600) == 0);
-    REQUIRE(::symlink("a.bloodraw", (folder / "link.bloodraw").c_str()) == 0);
+    files::save(d, Camera(), folder / "a.brushfire");
+    CHECK(rights(folder / "a.brushfire") == 0644);
+    REQUIRE(::chmod((folder / "a.brushfire").c_str(), 0600) == 0);
+    REQUIRE(::symlink("a.brushfire", (folder / "link.brushfire").c_str()) == 0);
     line(d, INK, 0, {0, 0}, {50, 0});
-    files::save(d, Camera(), folder / "link.bloodraw");
-    CHECK(std::filesystem::is_symlink(folder / "link.bloodraw"));
-    CHECK(rights(folder / "a.bloodraw") == 0600);
-    check_same(d, files::open(folder / "a.bloodraw").drawing);
+    files::save(d, Camera(), folder / "link.brushfire");
+    CHECK(std::filesystem::is_symlink(folder / "link.brushfire"));
+    CHECK(rights(folder / "a.brushfire") == 0600);
+    check_same(d, files::open(folder / "a.brushfire").drawing);
     // A link to a file that is not there yet makes that file.
-    REQUIRE(::symlink("new.bloodraw", (folder / "early.bloodraw").c_str()) == 0);
-    files::save(d, Camera(), folder / "early.bloodraw");
-    CHECK(std::filesystem::is_symlink(folder / "early.bloodraw"));
-    CHECK(rights(folder / "new.bloodraw") == 0644);
+    REQUIRE(::symlink("new.brushfire", (folder / "early.brushfire").c_str()) == 0);
+    files::save(d, Camera(), folder / "early.brushfire");
+    CHECK(std::filesystem::is_symlink(folder / "early.brushfire"));
+    CHECK(rights(folder / "new.brushfire") == 0644);
     ::umask(mask);
 }
 
@@ -153,11 +163,11 @@ TEST_CASE("a file that was cut short or changed is refused, and never crashes") 
         fault([&] { files::unpack(other); });
     }
     const std::string gif = "GIF89a, and so on and on and on";
-    CHECK(fault([&] { files::unpack(Bytes(gif.begin(), gif.end())); }) == "it is not a Bloodraw drawing");
-    CHECK(fault([&] { files::unpack({}); }) == "it is not a Bloodraw drawing");
+    CHECK(fault([&] { files::unpack(Bytes(gif.begin(), gif.end())); }) == "it is not a Brushfire drawing");
+    CHECK(fault([&] { files::unpack({}); }) == "it is not a Brushfire drawing");
     Bytes newer = whole;
     newer[8] = 6;
-    CHECK(fault([&] { files::unpack(newer); }) == "it is from a newer Bloodraw");
+    CHECK(fault([&] { files::unpack(newer); }) == "it is from a newer Brushfire");
     // Bytes after the end do not matter.
     Bytes longer = whole;
     longer.insert(longer.end(), 9, 0xff);
@@ -249,10 +259,17 @@ TEST_CASE("a drawing that would not fit into memory is refused before it fills i
 }
 
 TEST_CASE("names get an ending if they have none") {
-    CHECK(files::with_ending("/home/me/cat", files::ENDING) == "/home/me/cat.bloodraw");
+    CHECK(files::with_ending("/home/me/cat", files::ENDING) == "/home/me/cat.brushfire");
     CHECK(files::with_ending("/home/me.too/cat", ".png") == "/home/me.too/cat.png");
-    CHECK(files::with_ending("cat.bloodraw", files::ENDING) == "cat.bloodraw");
+    CHECK(files::with_ending("cat.brushfire", files::ENDING) == "cat.brushfire");
     CHECK(files::with_ending(".cat", ".png") == ".cat.png");
+    CHECK(files::with_ending("cat.bloodraw", files::ENDING) == "cat.bloodraw");
+}
+
+TEST_CASE("a picture of a drawing is named without the ending of the drawing, also the old one") {
+    CHECK(files::without_ending("/home/me/cat.brushfire") == "/home/me/cat");
+    CHECK(files::without_ending("/home/me/cat.bloodraw") == "/home/me/cat");
+    CHECK(files::without_ending("/home/me/cat.jpg") == "/home/me/cat.jpg");
 }
 
 TEST_CASE("a locked layer comes back locked, and needs a new file only while there is one") {

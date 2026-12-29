@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(bloodraw VERSION 0.1.0 LANGUAGES CXX C)
+project(brushfire VERSION 0.1.0 LANGUAGES CXX C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug" FORCE)
@@ -10,8 +10,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(BLOODRAW_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
-if(BLOODRAW_SANITIZE)
+option(BRUSHFIRE_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
+if(BRUSHFIRE_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g)
   # What is never set is filled with junk, so that a test fails instead of being lucky. The library checks each index.
   add_compile_options(-ftrivial-auto-var-init=pattern -D_GLIBCXX_ASSERTIONS)
@@ -63,8 +63,8 @@ find_package(SDL3 3.4 REQUIRED CONFIG)
 add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/desk.cpp)
 target_link_libraries(shell PUBLIC app files SDL3::SDL3)
 
-add_executable(bloodraw src/app/main.cpp)
-target_link_libraries(bloodraw PRIVATE shell)
+add_executable(brushfire src/app/main.cpp)
+target_link_libraries(brushfire PRIVATE shell)
 
 # The app without a screen and without a hand, see scripts/.
 add_executable(drive src/drive/main.cpp)
@@ -96,7 +96,7 @@ module_tests(look look plutovg)
 module_tests(app app)
 module_tests(shell shell)
 
-# Tools for comparing the two apps. The app itself does not need them.
+# Tools for checking the app, also beside the old one. The app itself does not need them.
 foreach(tool repack pixels fuzz)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} PRIVATE files)

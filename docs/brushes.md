@@ -1,7 +1,7 @@
 # Brushes
 
-The brushes behave like the ones of Photoshop. This is where they leave section 7 of the specification on purpose; `main` before
-this change has the brushes of the present app.
+The brushes behave like the ones of Photoshop. This is where they leave section 7 of the specification (`docs/spec.md`)
+on purpose.
 
 ## Where the numbers come from
 

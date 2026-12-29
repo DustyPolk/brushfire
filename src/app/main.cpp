@@ -1,4 +1,4 @@
-// Bloodraw: a few brushes, a palette, and a canvas without edges.
+// Brushfire: a few brushes, a palette, and a canvas without edges.
 #include <signal.h>
 #include <unistd.h>
 
@@ -77,8 +77,8 @@ int patience(const Desk& d, const Copier& copier, uint64_t next) {
 
 // The folder for what is not saved yet. Empty if there is no place for it.
 std::string state_folder() {
-    if (const char* s = std::getenv("XDG_STATE_HOME"); s && *s) return std::string(s) + "/bloodraw";
-    if (const char* s = std::getenv("HOME"); s && *s) return std::string(s) + "/.local/state/bloodraw";
+    if (const char* s = std::getenv("XDG_STATE_HOME"); s && *s) return std::string(s) + "/brushfire";
+    if (const char* s = std::getenv("HOME"); s && *s) return std::string(s) + "/.local/state/brushfire";
     return "";
 }
 
@@ -124,7 +124,7 @@ void run(const char* path) {
 }
 
 int complain(const std::string& what) {
-    std::fprintf(stderr, "bloodraw: %s\n", what.c_str());
+    std::fprintf(stderr, "brushfire: %s\n", what.c_str());
     return 1;
 }
 

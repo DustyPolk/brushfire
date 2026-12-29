@@ -82,7 +82,7 @@ to 500 650
 down
 path 150 560 600
 up
-dump tour.bloodraw
+dump tour.brushfire
 export tour.png
 export bare.png bare 0 0 600 400
 shot tour-window.png

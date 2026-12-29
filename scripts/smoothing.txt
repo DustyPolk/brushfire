@@ -25,7 +25,7 @@ down
 path 60 200 215 300 280 420 230 560 275 700 250
 up
 clock
-dump s0.bloodraw
+dump s0.brushfire
 pen off
 to 470 17
 down
@@ -49,7 +49,7 @@ path 80 200 335 300 400 420 350 560 395 700 370
 wait 120
 up
 clock
-dump s1.bloodraw
+dump s1.brushfire
 pen off
 to 494 17
 down
@@ -70,7 +70,7 @@ down
 path 100 200 455 300 520 420 470 560 515 700 490
 up
 clock
-dump s2.bloodraw
+dump s2.brushfire
 pen off
 to 516 17
 down
@@ -94,7 +94,7 @@ path 120 200 575 300 640 420 590 560 635 700 610
 wait 120
 up
 clock
-dump s3.bloodraw
+dump s3.brushfire
 pen off
 to 540 17
 down
@@ -115,7 +115,7 @@ down
 path 140 200 695 300 760 420 710 560 755 700 730
 up
 clock
-dump s4.bloodraw
+dump s4.brushfire
 pen off
 shot shot-end.png
 export end.png

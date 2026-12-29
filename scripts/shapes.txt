@@ -14,7 +14,7 @@ to 500 260
 down
 path 40 600 160
 up
-dump line.bloodraw
+dump line.brushfire
 key o
 to 200 350
 down
@@ -39,7 +39,7 @@ down
 path 60 900 640
 up
 let shift
-dump shapes.bloodraw
+dump shapes.brushfire
 key enter
 key t
 to 860 380
@@ -59,10 +59,10 @@ down
 path 60 420 420
 up
 shot shot-piece-moved.png
-dump piece.bloodraw
+dump piece.brushfire
 key enter
 key z ctrl
-dump back.bloodraw
+dump back.brushfire
 key y ctrl
 export end.png
 shot shot-end.png

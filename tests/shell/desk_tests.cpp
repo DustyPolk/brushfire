@@ -2,6 +2,7 @@
 #include <sys/resource.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <fstream>
 
 #include "app/acting.hpp"
@@ -52,10 +53,15 @@ struct Scarce {
 
 }  // namespace
 
+TEST_CASE("the picker shows the drawings of now and those from when the app was called Bloodraw") {
+    const auto words = picker_words(Picking::Open, "");
+    CHECK(std::find(words.begin(), words.end(), "--file-filter=Brushfire drawings | *.brushfire *.bloodraw") != words.end());
+}
+
 TEST_CASE("once it is saved, the app ends without waiting for the hand") {
     const Folder folder;
     Hidden d;
-    d.app.path = folder / "a.bloodraw";
+    d.app.path = folder / "a.brushfire";
     samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
     d.app.key('q', {.ctrl = true}, false);
     d.attend();
@@ -69,7 +75,7 @@ TEST_CASE("once it is saved, the app ends without waiting for the hand") {
 TEST_CASE("two things wished for before the next picture are both done") {
     const Folder folder;
     Hidden d;
-    d.app.path = folder / "a.bloodraw";
+    d.app.path = folder / "a.brushfire";
     samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
     d.presses(SDLK_S, SDL_KMOD_CTRL);
     d.presses(SDLK_V, SDL_KMOD_CTRL);
@@ -122,17 +128,17 @@ TEST_CASE("a reference image that is longer than the graphics card can take is s
 #ifndef __SANITIZE_ADDRESS__  // which needs all addresses for itself
 TEST_CASE("a file that memory is too small for leaves the drawing as it is") {
     const Folder folder;
-    const std::string big = folder / "big.bloodraw";
-    std::ofstream(big) << "BLOODRAW";
+    const std::string big = folder / "big.brushfire";
+    std::ofstream(big) << "BRUSHFIRE";
     REQUIRE(::truncate(big.c_str(), 1'000'000'000) == 0);
     Hidden d;
     samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
     {
         const Scarce memory(300'000'000);
         d.load(big);
-        CHECK(d.app.note == "Could not open big.bloodraw: there is not enough memory");
+        CHECK(d.app.note == "Could not open big.brushfire: there is not enough memory");
         d.add_ref_file(big);
-        CHECK(d.app.note == "Could not open big.bloodraw: there is not enough memory");
+        CHECK(d.app.note == "Could not open big.brushfire: there is not enough memory");
     }
     CHECK(d.app.is_unsaved());
     CHECK(d.app.drawing.pixel(50, 50) == 0xff000000);

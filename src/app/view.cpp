@@ -65,7 +65,7 @@ View::Session::Session() {
     SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
     // Closing the window must be told apart from the end of the session.
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
-    SDL_SetAppMetadata("Bloodraw", "0.1.0", "bloodraw");
+    SDL_SetAppMetadata("Brushfire", "0.1.0", "brushfire");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         NoWindow why("start");
         SDL_Quit();
@@ -74,7 +74,7 @@ View::Session::Session() {
 }
 
 View::View(look::Font font, int w, int h) : font_(std::move(font)), samples_(Samples::make(1)) {
-    window_.reset(SDL_CreateWindow("Bloodraw", w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
+    window_.reset(SDL_CreateWindow("Brushfire", w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
     if (!window_) throw NoWindow("open a window");
     renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
     if (!renderer_) throw NoWindow("draw in the window");
@@ -150,7 +150,7 @@ void View::set_writing(bool on) {
 }
 
 void View::set_title(const App& a) {
-    std::string title = a.name() + (a.is_unsaved() ? " *" : "") + " - Bloodraw";
+    std::string title = a.name() + (a.is_unsaved() ? " *" : "") + " - Brushfire";
     if (title == title_) return;
     SDL_SetWindowTitle(window_.get(), title.c_str());
     title_ = std::move(title);

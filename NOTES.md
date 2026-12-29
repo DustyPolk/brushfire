@@ -1,14 +1,20 @@
 # Notes
 
-Decisions, and places where the specification was unclear or differs from the present app. Numbers are sections of
-`docs/cpp-spec.md` in the present app's repository.
+Decisions, and places where the specification was unclear or differs from the old app, which was called Bloodraw and written in Blood. Numbers
+are sections of the specification, `docs/spec.md`.
+
+## The new name
+
+- **14.1, files.** A drawing begins with `BRUSHFIR` instead of `BLOODRAW`, and its name ends with `.brushfire`. The rest is the same, so
+  drawings of the old app open. The old app does not open new ones. A drawing keeps the name of its file when it is saved again.
+- **16.1, copies** of what is not saved are in a folder named `brushfire`. Those of the old app are not looked for.
 
 ## Decisions
 
 - **2, libraries.** PlutoVG 1.3.3, stb_image 2.34, qoi.h and doctest 2.5.3 are copies in `third_party/`, so that a build needs no
   network. The versions are in `third_party/VERSIONS.md`.
 - **3, borders.** Each module's tests link only what the module may use, and `tests/borders.sh` looks for includes that cross a border.
-- **4, whole numbers.** `whole_number<Int>` cuts off, turns NaN into 0 and stops at the ends of the type, as the present app's
+- **4, whole numbers.** `whole_number<Int>` cuts off, turns NaN into 0 and stops at the ends of the type, as the old app's
   conversions do.
 - **5.5, 7.3 and 7.4, loops.** The loops over pixels go eight at a time with the vector types of GCC and Clang (`paint/eight.hpp`),
   because the compilers did not do that by themselves: the largest value of a row stops them without `-ffast-math`. The same loops,
@@ -17,53 +23,53 @@ Decisions, and places where the specification was unclear or differs from the pr
 - **8.1, `Drawing`.** The fields can only be read from outside. The stroke is held by a pointer, since it refers to a sheet.
 - **12.3, the first pull at a piece.** What a tile held before is taken over instead of copied, and a tile that is left empty is not copied
   either. The results are the same; the first picture takes 8 ms instead of 14 with a piece of 2000×2000.
-- **14.2, saving.** The new file is written beside the old one as `.bloodraw-PID-N`, and renamed. For exports the disk is not waited for,
-  as in the present app.
-- **14.5, PPM.** Read by a port of the present app's reader instead of stb_image, which makes white darker in files whose largest value is
+- **14.2, saving.** The new file is written beside the old one as `.brushfire-PID-N`, and renamed. For exports the disk is not waited for,
+  as in the old app.
+- **14.5, PPM.** Read by a port of the old app's reader instead of stb_image, which makes white darker in files whose largest value is
   not 255 (252 instead of 255 at 100, 238 at 15).
-- **14.5, GIF.** Pictures smaller than their canvas were compared with the present app and are the same.
+- **14.5, GIF.** Pictures smaller than their canvas were compared with the old app and are the same.
 - **17.2, colors on boards.** PlutoVG keeps red and blue the other way round than the textures, so it is given swapped colors. Translucent
-  ones may differ by 1 of 255 from the present app.
-- **17.3, font.** Letters come from a port of the present app's own font reader. The one inside PlutoVG does not check the bounds of the file.
+  ones may differ by 1 of 255 from the old app.
+- **17.3, font.** Letters come from a port of the old app's own font reader. The one inside PlutoVG does not check the bounds of the file.
 - **17.3, text that is not UTF-8** is shown with a box or question mark for each wrong byte (U+FFFD).
-- **16.5, a copy's file.** As in the present app, a path at the end of a copy that is not UTF-8 is dropped. The drawing then comes back without
+- **16.5, a copy's file.** As in the old app, a path at the end of a copy that is not UTF-8 is dropped. The drawing then comes back without
   a file.
 - **16, tests.** `Rescue` can be told where the system lists its processes, so that its tests can make up some. The test of the long pause after
   a big copy is one of its own, with a copy that is really big.
 - **19 and 21, tests.** The 18 tests of `app_tests` that need a pen, fingers or SDL's key events are in `tests/shell/input_tests.cpp`. `Input`
   reads SDL's event structures but calls none of its functions. `App` and its tests build without SDL.
-- **19.10, another drawing.** `show` also drops a lasso that is being drawn. The present app would leave its line on the screen.
-- **22.3, the picker** is ended by SIGKILL, as in the present app, so the app never waits for it.
+- **19.10, another drawing.** `show` also drops a lasso that is being drawn. The old app would leave its line on the screen.
+- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it.
 - **22.5, links.** The bytes of a decoded path are kept as they are, so names that are not UTF-8 can be opened too.
 - **Sanitizers.** On Wayland, the leak sanitizer reports 112 bytes from the graphics driver, below SDL's calls. They are the same after every
   run. On X11 there are none.
-- **Tools.** `tools/bloodraw_files.py` reads drawings and PNG files without any code of the app, for comparisons. `repack`, `pixels` and
+- **Tools.** `tools/brushfire_files.py` reads drawings and PNG files without any code of the app, for comparisons. `repack`, `pixels` and
   `fuzz` are small programs for tests; the app does not need them.
 
-## The brushes are not those of the present app
+## The brushes are not those of the old app
 
-They were, up to commit `2f03753`. Since then they work like the ones of Photoshop, because the user asked for that. `docs/brushes.md` says
+They were, up to commit `1298a47`. Since then they work like the ones of Photoshop, because the user asked for that. `docs/brushes.md` says
 how, and takes the place of section 7 of the specification. What follows from it elsewhere:
 
 - **Strokes and shapes** have other pixels, so the hashes of 24.2 for them no longer hold. The numbers in `stroke_tests`, `live_tests`,
   `fill_tests` and `lift_tests` are now those of this app. They only tell when something changes by accident.
 - **11.5, fill.** The edge of a hard line now fades over about 3 pixels instead of 1. So paint goes 3 pixels under a line instead of 2, or
   clearing a place would leave a faint rim. Where the clicked pixel has the color of the paint already, only the same color counts as the
-  same place, not one that differs by up to 32. In the present app a second click paints over an outline that looks much like the paint.
+  same place, not one that differs by up to 32. In the old app a second click paints over an outline that looks much like the paint.
 - **18.1, panels.** The Brush panel has a row more, for hardness and flow. In a window 800 high, the Layers panel shows 3 layers before it
   scrolls instead of 4.
 - **19.7, keys.** Shift with `[` and `]` changes the hardness, as in Photoshop. The smoothing went to Alt with `[` and `]`.
 - **21.2, pens.** Ink without pressure is a hair now, no longer a quarter of its width. So a pen that never tells a pressure is taken for one
   that cannot, and presses fully.
-- **Drawings** are the same kind of file as before, and both apps open those of the other one.
+- **Drawings** are the same kind of file as before.
 - **Comparisons.** Scripts that paint or click on panels cannot come out the same any more. `tools/compare.py --opened` compares the rest.
 
 ## Clipped layers, selected areas and a quicker pen
 
-The present app has none of these. They work much like in Procreate, because the user asked for that.
+The old app has none of these. They work much like in Procreate, because the user asked for that.
 
-- **14.1, files.** A clipped layer has flag 8, and a drawing with one is written as version 5, which the present app refuses to open. Without
-  a clipped layer a drawing is written as before, and both apps open it.
+- **14.1, files.** A clipped layer has flag 8, and a drawing with one is written as version 5. Without a clipped layer a drawing is written
+  as before.
 - **Clipping** is only about how layers are shown. A clipped layer keeps all of its paint. A group is put together first: what is clipped goes
   atop its base, by its own opacity and way of mixing, and then the group goes on the rest with those of the base. If the base is hidden, all of
   the group is.
@@ -71,9 +77,9 @@ The present app has none of these. They work much like in Procreate, because the
   not clipped into one that is.
 - **A selected area** is kept as the lines that were drawn around it, not as pixels, so it can be as large as it likes. It is no part of the
   drawing: it is not saved, and there is no way back to an earlier one. It holds for all layers.
-- **An area and a piece.** `M` still takes up what is inside of the line. Taking a brush sets that down first, and in the present app only the
+- **An area and a piece.** `M` still takes up what is inside of the line. Taking a brush sets that down first, and in the old app only the
   next stroke does. If it was not moved, the area stays.
-- **An area can be selected where nothing is**, or on a locked layer. The present app says that there is nothing in there.
+- **An area can be selected where nothing is**, or on a locked layer. The old app says that there is nothing in there.
 - **19.7, keys.** `J`, `Shift+M`, `Ctrl+D` and `Ctrl+I` are new. While areas are selected, Alt takes away from the area and does not pick a
   color; the switch of the pen and `I` still do.
 - **11.5, fill.** The edge of the area closes a place off like a line, so an empty area can be filled.
@@ -81,11 +87,11 @@ The present app has none of these. They work much like in Procreate, because the
 - **21, pictures.** On Wayland the app no longer waits for the screen after each picture, since that made a line up to two pictures old. It
   counts the time itself, and draws at most about two pictures for each one of the screen. On X11 it waits as before.
 
-## Better than the present app, as the specification asks
+## Better than the old app, as the specification asks
 
-- **14.2.** Saving keeps the access rights of a file, and its owner where that is allowed. The present app makes a new file with the usual rights.
-- **14.2.** Saving through a link changes the file behind it. The present app replaces the link by a file.
-- **19.6.** A wheel that is only pushed to its side changes nothing on a slider. The present app makes the brush smaller by 1.
+- **14.2.** Saving keeps the access rights of a file, and its owner where that is allowed. The old app makes a new file with the usual rights.
+- **14.2.** Saving through a link changes the file behind it. The old app replaces the link by a file.
+- **19.6.** A wheel that is only pushed to its side changes nothing on a slider. The old app makes the brush smaller by 1.
 - **14.3, names.** An image is called like its file, whose name may be any bytes. The specification calls a drawing with such a name damaged,
   so an app that saved one could never open it again. Here wrong bytes are written and read as U+FFFD.
 - **14.3, places.** A camera or an image that is more than 1e10 places away, which is as far as the app itself goes, comes back to that.
@@ -95,7 +101,7 @@ The present app has none of these. They work much like in Procreate, because the
 - **14.2, a full disk.** What closing a new file tells counts as well, before it takes the place of the old one.
 - **8.3, a change that comes to nothing.** A slider that is moved and put back takes away neither what was undone nor the oldest steps. The
   specification clears both as soon as the slider moves. It is no step either if another slider is moved next without letting go, as with the
-  wheel. The specification keeps an empty step then, and one test of the present app expects that.
+  wheel. The specification keeps an empty step then, and one test of the old app expects that.
 - **12, a piece stops growing** where it would have more pixels than can be taken up at once, 64 million. Zoomed out, one pull at a corner
   could fill the memory of the computer.
 - **19, leaving.** After "Save" on the way out the app ends at once, and not with the next move of the hand.
@@ -111,18 +117,18 @@ The present app has none of these. They work much like in Procreate, because the
 
 ## Where the specification was unclear or wrong
 
-- **14.5, JPEG.** The decoders differ: with stb_image some pixels are up to 4 of 255 levels away from the present app's. Drawings keep the
+- **14.5, JPEG.** The decoders differ: with stb_image some pixels are up to 4 of 255 levels away from the old app's. Drawings keep the
   JPEG file itself, so files stay the same; only the pixels on the screen and in exports differ by that much.
-- **14.3.** The compressed bytes of a tile are not those of the present app, as the zstd versions differ. Unpacked they are equal.
+- **14.3.** The compressed bytes of a tile are not those of the old app, as the zstd versions differ. Unpacked they are equal.
 - **25, step 9.** It asks for all `app` tests "without SDL", but 18 of them feed SDL events to `Input` (section 21, step 10). They were done
   with step 9, in a module of their own.
-- **24.2 and 26, math functions.** Section 26 says that the numbers were made with glibc. The present app does not use glibc for `sin`, `cos`
+- **24.2 and 26, math functions.** Section 26 says that the numbers were made with glibc. The old app does not use glibc for `sin`, `cos`
   and the like: Blood brings its own (its driver imports none), and for 1 to 7 of 100 numbers the last bit is another one. All hashes of 24
   come out equal all the same. In 2 of 500 made-up scripts the last digit of the camera or of an image's place
   differs, after the view was turned. `tools/compare.py` counts these as "rounding" and allows, as section 26 does, 1 of 255 in a pixel.
 - **14.5, JPEG again.** A color picked from a JPEG image can differ by a level or two, and so does what is then painted with it.
 - **1.4, the goals.** The table does not say which strokes and pulls were measured, so `tools/speed.py` has cases of its own and measures the
-  present app beside this one. The present app misses some of its own goals in them.
+  old app beside this one. The old app misses some of its own goals in them.
 - **14.5, JPEG in the comparisons.** The made-up scripts use PNG and BMP images only, because of the JPEG decoders. `references.txt` has a JPEG.
 
 ## Only a hand can try these

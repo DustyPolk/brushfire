@@ -32,7 +32,7 @@ template <class T> T meant(const std::vector<Point>& path) {
 
 }  // namespace
 
-TEST_CASE("the reference shapes come out as in the present app (24.1)") {
+TEST_CASE("the reference shapes come out as in the old app (24.1)") {
     Straight line = meant<Straight>({{0, 0}, {50, 1}, {100, -1}, {200, 3}});
     CHECK(line == Straight{{{0, 0}, {200, 3}}, false});
     Formed box = meant<Formed>({{0, 0}, {100, 3}, {201, 0}, {203, 60}, {200, 121}, {90, 118}, {-2, 120}, {1, 60}, {2, 4}});
@@ -58,7 +58,7 @@ TEST_CASE("the reference shapes come out as in the present app (24.1)") {
     CHECK(ring.pose.h == 95.34026053901637);
 }
 
-TEST_CASE("the reference pose is pulled as in the present app (24.1)") {
+TEST_CASE("the reference pose is pulled as in the old app (24.1)") {
     const Pose p{{100, 50}, 40, 20, 0.3};
     const Grip corner{GripKind::Edge, 0, 1, 1};
     Pose a = p.pulled(corner, p.at(40, 20), {170, 90}, false, Sides::Stop);

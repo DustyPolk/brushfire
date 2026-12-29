@@ -1,24 +1,51 @@
-# Bloodraw in C++
+# Brushfire
 
-A small drawing app for Linux: a few brushes, a palette, and a canvas without edges. This is the app of `bloodraw`, which is
-written in Blood, built again in C++ after its specification (`docs/cpp-spec.md` over there). Both open each other's drawings.
+A small, fast drawing and painting app for Linux, on a canvas that has no edges.
+
+- **Brushes:** Ink, Pencil, Marker, Airbrush, Eraser and Blend, from 1 to 500 pixels wide. They follow the pressure and the tilt of a pen,
+  and smooth the way of the hand as much as you like.
+- **Layers** with opacity, Normal and Multiply, alpha lock and clipping masks.
+- **Areas:** draw around something, and paint only goes in there. What is inside can be moved, resized and turned.
+- **Shapes and fill:** lines, rectangles, ellipses and triangles that can still be changed, a stroke that turns into a clean shape, and a fill
+  that does not leak through small gaps.
+- **Reference images** beside, behind or above the drawing. They are never part of the exported picture.
+- **Nothing gets lost:** what was not saved comes back after a crash.
+
+Brushfire is young (version 0.1). It runs on Wayland and X11.
 
 ## Build and start
 
-It needs a C++20 compiler, CMake 3.25, Ninja, SDL 3.4, libpng, libwebp and zstd. `zenity` picks files, and Noto Sans gives the letters.
+It needs a processor with AVX2 (most since 2013), GCC or Clang with C++20, CMake 3.25, Ninja, SDL 3.4, libpng, libwebp and zstd. While it runs,
+`zenity` picks the files, and the letters come from Noto Sans or another usual font. On Arch Linux:
+
+    sudo pacman -S --needed base-devel cmake ninja sdl3 libpng libwebp zstd zenity noto-fonts
+
+Then:
 
     cmake --preset release
     cmake --build --preset release
-    build/release/bloodraw [FILE]
+    build/release/brushfire [FILE]
 
-## Brushes
+## Keys
 
-Each tool keeps its own settings.
-
-- **Size** and **Opacity:** the sliders on the toolbar. `[` and `]` change the size.
-- **Smoothing:** the third slider on the toolbar, or Alt+`[` and Alt+`]`.
-- **Hardness** and **Flow:** the sliders on the Brush panel. Shift+`[` and Shift+`]` change the hardness. Blend has no flow.
-- **Straight line:** Shift+click draws from where the last stroke ended.
+| Key | What it does |
+| --- | --- |
+| `1` to `6` | Ink, Pencil, Marker, Airbrush, Eraser, Blend |
+| `[` and `]` | size; with Shift the hardness, with Alt the smoothing |
+| `E` | to the eraser and back |
+| `I` | pick a color from the canvas |
+| Shift + click | a straight line from where the last stroke ended |
+| `S` | turn the last stroke into a clean shape |
+| `N`, `R`, `O`, `T` | line, rectangle, ellipse, triangle |
+| `G` | fill |
+| `M` | select an area; Shift + `M` changes between a free line, a rectangle and an ellipse |
+| `K`, `J` | alpha lock and clipping mask of the marked layer |
+| `B`, `C`, `L`, `V` | the panels: brush, colors, layers, references |
+| `+`, `-`, `,`, `.`, `H` | zoom, turn and mirror the view |
+| `F`, Ctrl + `0` | show all of the drawing; zoom to 100 % |
+| Ctrl + `Z`, Ctrl + Shift + `Z` | undo and redo |
+| Ctrl + `S`, Ctrl + `O`, Ctrl + `N`, Ctrl + `E` | save, open, new, export as PNG |
+| Ctrl + `V`, Ctrl + Shift + `V` | paste an image, or pick one, as a reference |
 
 ## Where paint may go
 
@@ -27,12 +54,30 @@ Each tool keeps its own settings.
   clipped to the same one. The layer that they are clipped to can still be changed.
 - **Selected area** (`M`): draw a line around something, then take a brush. Paint only goes in there, on any layer. What is outside has
   stripes over it.
-  - `Shift+M` changes between a free line, a rectangle and an ellipse. Shift adds to the area, and Alt takes away from it.
-  - `Ctrl+I` turns it inside out. `Ctrl+D` or Escape ends it. Delete empties it on the marked layer.
+  - Shift adds to the area, and Alt takes away from it.
+  - Ctrl + `I` turns it inside out. Ctrl + `D` or Escape ends it. Delete empties it on the marked layer.
   - As long as `M` is on, what the marked layer has in the area can be moved, resized and turned. Once it was moved, the area is gone.
 
-## Check
+## Files
+
+Drawings are kept in files that end with `.brushfire`. Those from when the app was called Bloodraw (`.bloodraw`) open as well. Copies of what is
+not saved yet are in `~/.local/state/brushfire`.
+
+## Working on it
 
     ./check.sh          all tests with GCC, Clang and the sanitizers
 
-`PROGRESS.md` says how it was compared with the present app, and `NOTES.md` where the two differ.
+`src/paint` is the engine and depends on nothing. `src/files` reads and writes, `src/look` draws the panels, and `src/app` is the app with its
+window. `src/drive` runs the app by a script, without a screen: see `scripts/`.
+
+- `docs/spec.md` says in full how the app works, and `NOTES.md` where it does something else by now.
+- `docs/brushes.md` explains the brushes.
+- `PROGRESS.md` tells what was checked and how, and what is open.
+
+## License
+
+Copyright (C) 2026 DustyPolk
+
+Brushfire is free software under the GNU General Public License, version 3. See `LICENSE`. It comes without any warranty.
+
+The folders in `third_party/` hold work of other people under licenses of their own, which are beside it. `third_party/VERSIONS.md` lists them.

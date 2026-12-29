@@ -70,22 +70,22 @@ def piece_script(seed):
             say("let shift")
             if r.random() < 0.25:
                 say(r.choice(["key z ctrl", "key y ctrl", "key z ctrl", "key delete", "wait 50"]))
-        say(r.choice(["key enter", "key enter", "key escape", "key 1", "key z ctrl", f"dump piece{n}.bloodraw"]))
+        say(r.choice(["key enter", "key enter", "key escape", "key 1", "key z ctrl", f"dump piece{n}.brushfire"]))
     say("shot shot-end.png")
-    say("dump end.bloodraw")
+    say("dump end.brushfire")
     say("export end.png")
     say("clock")
     for i in range(6):
         say("key z ctrl")
-    say("dump undone.bloodraw")
+    say("dump undone.brushfire")
     return "\n".join(lines) + "\n"
 
 
 def opened_script(seed):
     """Opens a drawing and does all but paint: takes up pieces, moves the view and references, takes back and exports."""
     r = random.Random(seed)
-    LOWEST = 740  # below that is the bar for areas, which the present app does not have
-    lines = ["size 1280 800 1", f"open ../../shared/{r.choice(['tour', 'moved'])}.bloodraw", "key m"]
+    LOWEST = 740  # below that is the bar for areas, which the old app does not have
+    lines = ["size 1280 800 1", f"open ../../shared/{r.choice(['tour', 'moved'])}.brushfire", "key m"]
     say = lines.append
 
     def place():
@@ -128,14 +128,14 @@ def opened_script(seed):
                 # The panels are not at the same places in both apps.
                 drag((min(x, 1050), min(max(y, 60), LOWEST)), r.choice([20, 90]), place())
             say(r.choice(["key enter", "key enter", "key delete"]))  # after Escape the next pull could paint
-            say(f"dump piece{n}.bloodraw")
-    say("dump end.bloodraw")
+            say(f"dump piece{n}.brushfire")
+    say("dump end.brushfire")
     say("export end.png")
     say("export bare.png bare")
     say("clock")
     for _ in range(5):
         say("key z ctrl")
-    say("dump undone.bloodraw")
+    say("dump undone.brushfire")
     return "\n".join(lines) + "\n"
 
 
@@ -229,7 +229,7 @@ def script(seed):
             say(f"key {r.choice(['escape', 'escape', 'enter'])}")
         elif k < 0.975:
             dumps += 1
-            say(f"dump d{dumps}.bloodraw")
+            say(f"dump d{dumps}.brushfire")
         elif k < 0.98:
             x, y = place()
             say(f"export part{dumps}.png {r.choice(['', 'bare '])}{x - 100} {y - 100} {x + 57} {y + 80}")
@@ -239,7 +239,7 @@ def script(seed):
             say("clock")
     say("clock")
     say("shot shot-end.png")
-    say("dump end.bloodraw")
+    say("dump end.brushfire")
     say("export end.png")
     say("clock")
     return "\n".join(lines) + "\n"

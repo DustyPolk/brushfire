@@ -3,7 +3,7 @@
 //
 // Each app has a copy of its own, named after its process. Once that process is gone, the copy is what it left behind, and
 // the next app brings the drawing back. Until that app has made a copy of its own, the old one bears both names, as in
-// `7-100.8-200.bloodraw`. If the app is gone before that, it may have ended over this very drawing. So a copy with two names
+// `7-100.8-200.brushfire`. If the app is gone before that, it may have ended over this very drawing. So a copy with two names
 // is only tried again when somebody opens it by hand. Otherwise no app could be started any more.
 #pragma once
 

@@ -147,8 +147,7 @@ void Desk::pick(Picking what) {
 std::string Desk::suggestion(Picking what) const {
     if (what == Picking::Ref) return pictures();
     if (what == Picking::Export) {
-        if (app.path.empty()) return pictures() + "Untitled.png";
-        return (app.path.ends_with(files::ENDING) ? app.path.substr(0, app.path.size() - files::ENDING.size()) : app.path) + ".png";
+        return (app.path.empty() ? pictures() + "Untitled" : files::without_ending(app.path)) + ".png";
     }
     if (!app.path.empty()) return app.path;
     return pictures() + (what == Picking::Save ? "Untitled" + files::ENDING : "");

@@ -27,7 +27,7 @@ to 1213 623
 down
 path 40 1150 623
 up
-dump faded.bloodraw
+dump faded.brushfire
 shot shot-faded.png
 # A third one
 to 1086 594
@@ -42,7 +42,7 @@ down
 path 40 820 500
 up
 key enter
-dump three.bloodraw
+dump three.brushfire
 # Its eye, twice
 to 1090 653
 down
@@ -52,7 +52,7 @@ to 900 300
 down
 path 40 950 400
 up
-dump hidden.bloodraw
+dump hidden.brushfire
 clock
 to 1090 653
 down
@@ -66,14 +66,14 @@ to 350 160
 down
 path 60 850 460
 up
-dump locked.bloodraw
+dump locked.brushfire
 shot shot-locked.png
 # Pulled below the others
 to 1160 653
 down
 path 60 1160 712
 up
-dump moved.bloodraw
+dump moved.brushfire
 shot shot-moved.png
 # A new name
 to 1130 683
@@ -84,24 +84,24 @@ up
 text Himmel über Berlin
 shot shot-naming.png
 key enter
-dump named.bloodraw
+dump named.brushfire
 # Merged, removed, and all of that taken back
 to 1222 743
 down
 up
-dump merged.bloodraw
+dump merged.brushfire
 to 1256 653
 down
 up
-dump removed.bloodraw
+dump removed.brushfire
 key z ctrl
 key z ctrl
 key z ctrl
 key z ctrl
-dump back.bloodraw
+dump back.brushfire
 key y ctrl
 key y ctrl
-dump forth.bloodraw
+dump forth.brushfire
 export end.png
 export bare.png bare
 shot shot-end.png

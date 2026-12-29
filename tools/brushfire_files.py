@@ -1,7 +1,7 @@
 """Reads drawings and PNG files without any code of the app, to compare what two apps wrote.
 
-    bloodraw_files.py show FILE...      what is in them, with the hashes of section 24.2
-    bloodraw_files.py same A B          whether two files hold the same pixels; ends with 1 and tells where if not
+    brushfire_files.py show FILE...      what is in them, with the hashes of section 24.2
+    brushfire_files.py same A B          whether two files hold the same pixels; ends with 1 and tells where if not
 """
 import struct
 import sys
@@ -33,9 +33,12 @@ class Reader:
         return self.data[self.at - n:self.at]
 
 
+NAMES = (b"BRUSHFIR", b"BLOODRAW")  # what a drawing begins with, and what one of the old app does
+
+
 def drawing(path):
     data = open(path, "rb").read()
-    assert data[:8] == b"BLOODRAW", "no drawing"
+    assert data[:8] in NAMES, "no drawing"
     r = Reader(data)
     r.at = 8
     out = {"kind": "drawing", "version": r.take("I"), "camera": r.take("ddd"), "at": 0, "layers": [], "refs": []}
@@ -108,7 +111,7 @@ def png(path):
 
 
 def read(path):
-    return drawing(path) if open(path, "rb").read(8) == b"BLOODRAW" else png(path)
+    return drawing(path) if open(path, "rb").read(8) in NAMES else png(path)
 
 
 def layer_hash(tiles):

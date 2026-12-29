@@ -69,7 +69,7 @@ struct World {
         Rescue r = rescue(pid);
         REQUIRE(copy(r, d, 0, path, 0) == 1);
         end(pid);
-        set_age(state + "/" + std::to_string(pid) + "-1.bloodraw", age);
+        set_age(state + "/" + std::to_string(pid) + "-1.brushfire", age);
     }
     size_t count() const { return size_t(std::distance(std::filesystem::directory_iterator(state), {})); }
 };
@@ -81,18 +81,18 @@ TEST_CASE("a copy is what a saved file would be, and knows where the drawing bel
     w.begin(7, 100);
     Rescue r = w.rescue(7);
     const Drawing d = sample();
-    const std::string path = w.home + "/cat.bloodraw";
+    const std::string path = w.home + "/cat.brushfire";
     CHECK(copy(r, d, 0, path, 0) == 1);
-    const Bytes whole = files::pack(d, VIEW), made = files::read_file(w.state + "/7-100.bloodraw");
+    const Bytes whole = files::pack(d, VIEW), made = files::read_file(w.state + "/7-100.brushfire");
     REQUIRE(made.size() == whole.size() + path.size() + 4);
     CHECK(std::equal(whole.begin(), whole.end(), made.begin()));
     CHECK(std::string(made.begin() + std::ptrdiff_t(whole.size()), made.end() - 4) == path);
     // So it can be opened by hand as well.
-    check_same(d, files::open(w.state + "/7-100.bloodraw").drawing);
+    check_same(d, files::open(w.state + "/7-100.brushfire").drawing);
     CHECK(w.count() == 1);
     // And nobody else can read it.
     struct stat s;
-    REQUIRE(::stat((w.state + "/7-100.bloodraw").c_str(), &s) == 0);
+    REQUIRE(::stat((w.state + "/7-100.brushfire").c_str(), &s) == 0);
     CHECK((s.st_mode & 0777) == 0600);
 }
 
@@ -167,14 +167,14 @@ TEST_CASE("a copy that is still being made when another drawing is shown and sav
     CHECK(!r.take(std::move(*j)));
     CHECK((files::pack(two, VIEW, r.packed(2)) == files::pack(two, VIEW)));
     copy(r, two, 2, "", 20 * SECOND);
-    check_same(two, files::open(w.state + "/7-100.bloodraw").drawing);
+    check_same(two, files::open(w.state + "/7-100.brushfire").drawing);
 }
 
 TEST_CASE("a big drawing is handed over bit by bit, and then only what changed") {
     World w;
     w.begin(7, 100);
     Rescue r = w.rescue(7);
-    const std::string own = w.state + "/7-100.bloodraw";
+    const std::string own = w.state + "/7-100.brushfire";
     Drawing d;
     for (int i = 0; i < 40; i++) dot(d, 100 + 256.0 * i, 100);
     CHECK(copy(r, d, 0, "", 0) == 3);
@@ -221,7 +221,7 @@ TEST_CASE("copies are made only when something is new, and not too often") {
         d.fade_layer(opacity);
         r.hurry();
         CHECK(copy(r, d, 0, "", 16 * SECOND) == 1);
-        CHECK(files::open(w.state + "/7-100.bloodraw").drawing.layer().opacity == opacity);
+        CHECK(files::open(w.state + "/7-100.brushfire").drawing.layer().opacity == opacity);
     }
     d.undo();
     CHECK(r.due(d, 0, VIEW));
@@ -245,7 +245,7 @@ TEST_CASE("a big copy is not made again right away") {
     }
     Drawing d(std::move(layers));
     CHECK(copy(r, d, 0, "", 100 * SECOND) == 3);
-    const uint64_t size = std::filesystem::file_size(w.state + "/7-100.bloodraw");
+    const uint64_t size = std::filesystem::file_size(w.state + "/7-100.brushfire");
     CHECK(size > 10'000'000);
     dot(d, 500, 500);
     // A microsecond for each byte.
@@ -256,7 +256,7 @@ TEST_CASE("a copy goes when nobody needs it") {
     World w;
     w.begin(7, 100);
     Rescue r = w.rescue(7);
-    const std::string own = w.state + "/7-100.bloodraw";
+    const std::string own = w.state + "/7-100.brushfire";
     r.forget();
     Drawing d = dotted(100, 100);
     CHECK(copy(r, d, 0, "", 0) == 1);
@@ -284,7 +284,7 @@ TEST_CASE("a drawing is brought back only when its app is gone") {
     check_same(d, f->drawing);
     CHECK((f->camera == VIEW));
     CHECK(f->path == "");
-    CHECK(f->copy == w.state + "/7-100.8-200.bloodraw");
+    CHECK(f->copy == w.state + "/7-100.8-200.brushfire");
     // It belongs to that app now, so two that are started at once do not both show it.
     w.begin(9, 300);
     CHECK(!w.rescue(9).find(""));
@@ -300,13 +300,13 @@ TEST_CASE("no app tries a drawing again that another one ended over") {
     w.begin(8, 1);
     w.begin(9, 1);
     const Drawing d = sample();
-    const std::string cat = w.home + "/cat.bloodraw", left = w.state + "/4-1.8-1.bloodraw";
+    const std::string cat = w.home + "/cat.brushfire", left = w.state + "/4-1.8-1.brushfire";
     w.leave(4, d, cat, 1000);
     CHECK(w.rescue(8).find(""));
     w.end(8);
     const Rescue r = w.rescue(9);
     for (const std::string& path : {std::string(), cat}) CHECK(fault([&] { r.find(path); }) == "the last try failed. It is still in " + w.state);
-    CHECK(!r.find(w.home + "/dog.bloodraw"));
+    CHECK(!r.find(w.home + "/dog.brushfire"));
     CHECK(there(left));
     // The others still come back.
     w.leave(5, dotted(1, 1), "", 500);
@@ -316,7 +316,7 @@ TEST_CASE("no app tries a drawing again that another one ended over") {
     REQUIRE(f);
     check_same(d, f->drawing);
     CHECK(f->path == cat);
-    CHECK(f->copy == w.state + "/4-1.8-1.9-1.bloodraw");
+    CHECK(f->copy == w.state + "/4-1.8-1.9-1.brushfire");
 }
 
 TEST_CASE("files of other names in the folder are not copies") {
@@ -325,7 +325,7 @@ TEST_CASE("files of other names in the folder are not copies") {
     std::filesystem::create_directory(w.state);
     const Rescue r = w.rescue(9);
     for (const char* name : {"cat", "my-cat", "7", "7-", "7-1-2", "7-1.cat", ".7-1"}) {
-        const std::string file = w.state + "/" + name + ".bloodraw";
+        const std::string file = w.state + "/" + name + ".brushfire";
         files::save(dotted(1, 1), VIEW, file);
         CHECK(!r.find(""));
         CHECK(!r.find(files::real_path(file)));
@@ -338,14 +338,14 @@ TEST_CASE("half a copy goes when the app that wrote it is gone") {
     w.begin(7, 1);
     w.begin(8, 1);
     std::filesystem::create_directory(w.state);
-    const auto half = [&](int pid) { return w.state + "/.bloodraw-" + std::to_string(pid) + "-0"; };
-    for (int pid : {7, 8, 9}) write(half(pid), "BLOO");
-    write(w.state + "/.bloodraw-mine", "");
+    const auto half = [&](int pid) { return w.state + "/.brushfire-" + std::to_string(pid) + "-0"; };
+    for (int pid : {7, 8, 9}) write(half(pid), "BRUS");
+    write(w.state + "/.brushfire-mine", "");
     CHECK(!w.rescue(7).find(""));
     CHECK(there(half(7)));
     CHECK(there(half(8)));
     CHECK(!there(half(9)));  // there is no such process
-    CHECK(there(w.state + "/.bloodraw-mine"));
+    CHECK(there(w.state + "/.brushfire-mine"));
 }
 
 TEST_CASE("a clock that is centuries ahead does no harm") {
@@ -362,9 +362,9 @@ TEST_CASE("the copy that a drawing came from stays until there is a new one") {
     World w;
     std::filesystem::create_directory(w.state);
     w.begin(8, 200);
-    const std::string own = w.state + "/8-200.bloodraw", fifth = w.state + "/5-1.bloodraw", sixth = w.state + "/6-1.bloodraw";
+    const std::string own = w.state + "/8-200.brushfire", fifth = w.state + "/5-1.brushfire", sixth = w.state + "/6-1.brushfire";
     const Drawing d = dotted(100, 100);
-    files::save(d, VIEW, w.state + "/7-100.bloodraw");
+    files::save(d, VIEW, w.state + "/7-100.brushfire");
     Rescue r = w.rescue(8);
     const auto f = r.find("");
     REQUIRE(f);
@@ -396,23 +396,23 @@ TEST_CASE("the latest drawing comes back first, and the one of a file when that 
     w.begin(9, 1);
     const Rescue r = w.rescue(9);
     w.leave(3, dotted(100, 100), "", 1000);
-    w.leave(4, dotted(200, 100), w.home + "/cat.bloodraw", 3000);
-    w.leave(5, dotted(300, 100), w.home + "/dog.bloodraw", 2000);
-    const auto any = r.find(""), dog = r.find(w.home + "/dog.bloodraw");
+    w.leave(4, dotted(200, 100), w.home + "/cat.brushfire", 3000);
+    w.leave(5, dotted(300, 100), w.home + "/dog.brushfire", 2000);
+    const auto any = r.find(""), dog = r.find(w.home + "/dog.brushfire");
     REQUIRE(any);
     REQUIRE(dog);
-    CHECK(any->path == w.home + "/cat.bloodraw");
-    CHECK(any->copy == w.state + "/4-1.9-1.bloodraw");
-    CHECK(dog->path == w.home + "/dog.bloodraw");
+    CHECK(any->path == w.home + "/cat.brushfire");
+    CHECK(any->copy == w.state + "/4-1.9-1.brushfire");
+    CHECK(dog->path == w.home + "/dog.brushfire");
     CHECK((dog->drawing.pixel(300, 100) >> 24) == 255);
-    CHECK(!r.find(w.home + "/cow.bloodraw"));
+    CHECK(!r.find(w.home + "/cow.brushfire"));
 }
 
 TEST_CASE("a file that was saved once more since then is not overwritten by accident") {
     World w;
     w.begin(9, 1);
     const Rescue r = w.rescue(9);
-    const std::string cat = w.home + "/cat.bloodraw";
+    const std::string cat = w.home + "/cat.brushfire";
     files::save(dotted(1, 1), VIEW, cat);
     set_age(cat, 1000);
     w.leave(4, dotted(200, 100), cat, 2000);
@@ -431,14 +431,14 @@ TEST_CASE("a damaged copy is told about, and never in the way") {
     w.begin(9, 1);
     const Rescue r = w.rescue(9);
     CHECK(!r.find(""));
-    const std::string bad = w.state + "/2-2.bloodraw";
+    const std::string bad = w.state + "/2-2.brushfire";
     write(bad, "oh no");
     write(w.state + "/notes.txt", "not a drawing");
     for (const std::string& path : {std::string(), files::real_path(bad)}) {
-        CHECK(fault([&] { r.find(path); }) == "it is not a Bloodraw drawing");
+        CHECK(fault([&] { r.find(path); }) == "it is not a Brushfire drawing");
         CHECK(there(bad));
     }
-    CHECK(!r.find(w.home + "/cat.bloodraw"));
+    CHECK(!r.find(w.home + "/cat.brushfire"));
     w.leave(4, dotted(200, 100), "", 0);
     CHECK(r.find(""));
 }
@@ -462,7 +462,7 @@ TEST_CASE("when no copy can be made, that is said once") {
     CHECK(!said[0].empty());
     std::filesystem::remove(w.state);
     CHECK(copy(r, d, 0, "", 90 * SECOND) == 1);
-    CHECK(there(w.state + "/7-100.bloodraw"));
+    CHECK(there(w.state + "/7-100.brushfire"));
 }
 
 TEST_CASE("without a folder or a name there are no copies") {
@@ -485,7 +485,7 @@ TEST_CASE("unsaved rescue copies preserve reference images and drop deleted ones
     const uint64_t id = d.add_reference("ref.png", Pose{{240, 180}, 60, 45, 0.5}, dec.image.w, dec.image.h, std::move(dec.image.pixels), std::move(dec.raw));
     d.fade_reference(id, 0.4f);
     d.set_reference_above(id, false);
-    const std::string art = w.home + "/art.bloodraw";
+    const std::string art = w.home + "/art.brushfire";
     CHECK(copy(r, d, 0, art, 0) == 1);
     CHECK(r.store().images.size() == 1);
     w.end(7);
@@ -510,7 +510,7 @@ TEST_CASE("a copy has a held piece where it is now, and does not set it down") {
     World w;
     w.begin(7, 100);
     Rescue r = w.rescue(7);
-    const std::string own = w.state + "/7-100.bloodraw";
+    const std::string own = w.state + "/7-100.brushfire";
     Drawing d = dotted(20, 20);
     dot(d, 900, 40);
     CHECK(copy(r, d, 0, "", 0) > 0);

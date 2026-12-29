@@ -78,7 +78,7 @@ TEST_CASE("a hidden layer is not painted on, and the app says why") {
 
 TEST_CASE("hiding a layer has to be saved, until it is shown again") {
     App a = stacked(2);
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     click_on(a, Panel::Layers, {What::Eye, id_of(a, 0)});
     CHECK(a.is_unsaved());
     click_on(a, Panel::Layers, {What::Eye, id_of(a, 0)});
@@ -268,7 +268,7 @@ TEST_CASE("a name that is being typed can be kept in many ways, or given up") {
     CHECK(all_names(a) == "Layer 1;ink;");
     CHECK(a.wish == Wish::Save);
     a.wish = Wish::Nothing;
-    a.has_saved("/tmp/x.bloodraw");
+    a.has_saved("/tmp/x.brushfire");
     press_twice(a, id);
     a.write("last");
     a.leave_for(Next::Quit);

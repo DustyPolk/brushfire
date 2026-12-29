@@ -16,7 +16,8 @@
 
 namespace files {
 
-inline const std::string ENDING = ".bloodraw";
+inline const std::string ENDING = ".brushfire";
+inline const std::string OLD_ENDING = ".bloodraw";  // of the app that this one grew out of
 
 struct Opened {
     paint::Drawing drawing;
@@ -30,6 +31,7 @@ Opened open(const std::string& path);
 
 // A path with an ending, if its name has none yet.
 std::string with_ending(const std::string& path, const std::string& ending);
+std::string without_ending(const std::string& path);  // without that of a drawing, if it has it
 
 bool is_utf8(std::span<const uint8_t> text);
 std::string as_utf8(std::span<const uint8_t> text);  // with U+FFFD for each byte that is wrong

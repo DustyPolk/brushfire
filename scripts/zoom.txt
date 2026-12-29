@@ -19,7 +19,7 @@ to 500 300
 down
 path 120 700 500
 up
-dump close.bloodraw
+dump close.brushfire
 key 0 ctrl
 wheel -4
 shot shot-far.png
@@ -36,7 +36,7 @@ to 640 400
 down
 path 60 700 420
 up
-dump far.bloodraw
+dump far.brushfire
 key 0 ctrl
 key .
 key .
@@ -71,7 +71,7 @@ let space
 shot shot-moved.png
 key home
 shot shot-home.png
-dump end.bloodraw
+dump end.brushfire
 export end.png
 shot shot-end.png
 clock

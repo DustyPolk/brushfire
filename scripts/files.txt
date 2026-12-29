@@ -14,7 +14,7 @@ path 60 600 400
 up
 save one
 clock
-save one.bloodraw
+save one.brushfire
 clock
 key n ctrl
 shot shot-new.png
@@ -26,11 +26,11 @@ key n ctrl
 shot shot-question.png
 key escape
 shot shot-no.png
-open one.bloodraw
+open one.brushfire
 clock
-dump reopened.bloodraw
+dump reopened.brushfire
 shot shot-opened.png
-open none.bloodraw
+open none.brushfire
 clock
 open ../../shared/pic.png
 clock
