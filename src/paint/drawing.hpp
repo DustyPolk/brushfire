@@ -8,6 +8,7 @@
 
 #include "paint/history.hpp"
 #include "paint/layer.hpp"
+#include "paint/lift.hpp"
 #include "paint/reference.hpp"
 #include "paint/shape.hpp"
 #include "paint/stroke.hpp"
@@ -21,6 +22,20 @@ struct Mark {
     std::vector<uint64_t> hidden, locked, hidden_refs;
     bool shape = false;
     bool operator==(const Mark&) const = default;
+};
+
+// What became of filling a place. `Same` means that it was that way already.
+enum class Filled {
+    Done,
+    Same,
+    Open,  // the place goes on without an end
+    Vast,  // it may have an end, but too far away
+};
+// What became of taking up a piece of a layer.
+enum class Picked {
+    Done,
+    Nothing,  // there is nothing in that place
+    Vast,     // it has more pixels than can be dealt with
 };
 
 class Drawing {
@@ -44,20 +59,32 @@ public:
     bool is_drawing() const { return stroke_ != nullptr; }
     std::optional<Point> tip() const;  // where the stroke that is being made has got to
 
-    // Shapes, which can be changed until something else is painted. `color` and `zoom` are as in `press`.
-    bool has_shape() const { return live_ != nullptr; }
-    bool has_handles() const { return has_shape(); }
-    void begin_shape(Shape shape, Brush brush, uint32_t color, double zoom);
-    void reshape(Shape shape);  // while it is first dragged out: there is no way back to what it was
+    // Fills the place around a pixel on the marked layer, up to where the layers look different, or clears it if there
+    // is no color. `sight` is where the lines around it are looked for first.
+    Filled fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area sight);
+
+    // Shapes and pieces both have handles, and can be changed until something else is painted.
+    bool has_handles() const { return live_ || lifted_; }
     // Pulls it by a handle, from where the hand took hold of it to where the hand is now. That is one change until
     // `lift`, however often it goes on.
     void pull(Grip g, Point from, Point to, bool alter);
     // What it can be held by. `unit` is how many places a unit of the screen covers.
     std::vector<Handle> grips(double unit) const;
     std::optional<std::array<Point, 4>> frame(double unit) const;  // the box that the handles are on, if there is one
+
+    // `color` and `zoom` are as in `press`.
+    bool has_shape() const { return live_ != nullptr; }
+    void begin_shape(Shape shape, Brush brush, uint32_t color, double zoom);
+    void reshape(Shape shape);  // while it is first dragged out: there is no way back to what it was
     // Makes the last stroke into the shape it was meant to be, or a shape into a more regular one. Says whether there
     // was anything to do that with.
     bool perfect();
+    // Takes up all of the marked layer, or only what is inside of a line through some places.
+    Picked take_up(const std::optional<std::vector<Point>>& around = {});
+    bool has_moved_piece() const { return lifted_ && lifted_->has_moved(); }
+    // Whether a place is in the box around the piece, which is wide enough to take hold of a thin one.
+    bool holds(Point p, double unit) const;
+    void delete_piece();
 
     bool undo();
     bool redo();
@@ -108,6 +135,10 @@ private:
     void go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line);
     void show_shape();
     void end_shape();
+    void let_piece_go();
+    void show_piece();
+    void end_piece();
+    void finish_piece();
     void add_tiles(std::vector<Old> tiles);
 
     std::vector<Layer> layers_;
@@ -119,6 +150,7 @@ private:
     std::unique_ptr<Stroke> stroke_;
     std::unique_ptr<Live> live_;  // so does this
     std::optional<Last> last_;
+    std::unique_ptr<Lifted> lifted_;  // from the marked layer; never beside a shape
 };
 
 }  // namespace paint

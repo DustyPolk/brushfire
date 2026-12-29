@@ -19,6 +19,16 @@ inline uint32_t straight(uint32_t p) {  // premultiplied to straight alpha
     return out;
 }
 
+// How far apart two pixels are in the channel that differs most.
+inline uint32_t apart(uint32_t a, uint32_t b) {
+    uint32_t most = 0;
+    for (int s : {0, 8, 16, 24}) {
+        const uint32_t x = (a >> s) & 255, y = (b >> s) & 255;
+        most = std::max(most, x > y ? x - y : y - x);
+    }
+    return most;
+}
+
 inline float channel(uint32_t p, int shift) { return float((p >> shift) & 255); }
 inline uint32_t whole(float r, float g, float b, float a) {
     return uint32_t(r + 0.5f) | uint32_t(g + 0.5f) << 8 | uint32_t(b + 0.5f) << 16 | uint32_t(a + 0.5f) << 24;

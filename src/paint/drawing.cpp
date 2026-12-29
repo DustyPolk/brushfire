@@ -4,12 +4,15 @@
 #include <utility>
 
 #include "paint/grain.hpp"
+#include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
 #include "paint/places.hpp"
 
 namespace paint {
 
 namespace {
+
+constexpr int64_t MOST_PIXELS = 64'000'000;  // to take up at once: as many as the biggest picture has
 
 template <class... C> std::vector<Change> changes_of(C... c) {
     std::vector<Change> out;
@@ -36,7 +39,7 @@ Mark Drawing::mark() const {
     }
     for (const Reference& r : references_)
         if (!r.shown) m.hidden_refs.push_back(r.id);
-    m.shape = has_shape();
+    m.shape = has_shape() || has_moved_piece();
     return m;
 }
 
@@ -59,6 +62,7 @@ void Drawing::follow(Touch t) {
 
 void Drawing::tick(uint64_t now_ns) {
     show_shape();
+    show_piece();
     if (!stroke_) return;
     stroke_->rest(now_ns);
     stroke_->show();
@@ -67,6 +71,7 @@ void Drawing::tick(uint64_t now_ns) {
 void Drawing::lift() {
     end_stroke();
     if (live_) live_->shape.let_go();
+    let_piece_go();
     history_.close(layers_, references_);
 }
 
@@ -111,17 +116,26 @@ void Drawing::reshape(Shape shape) {
 }
 
 void Drawing::pull(Grip g, Point from, Point to, bool alter) {
+    if (lifted_) {
+        // It moves by whole pixels, so that it stays as sharp as it is.
+        const Point way = minus(to, from);
+        const Point goal = g.kind == GripKind::Whole ? plus(from, {std::round(way.x), std::round(way.y)}) : to;
+        lifted_->poses.pull([&](const Pose& was) { return goal == from ? was : was.pulled(g, from, goal, alter, Sides::Stop); });
+        lifted_->stale = true;
+    }
     if (!live_) return;
     live_->shape.pull([&](const Shape& was) { return was.pulled(g, from, to, alter); });
     live_->stale = true;
 }
 
 std::vector<Handle> Drawing::grips(double unit) const {
+    if (lifted_) return lifted_->poses.now.grips(unit, BESIDE * unit);
     if (live_) return live_->shape.now.grips(unit, live_->stroke.reach_of(live_->tool));
     return {};
 }
 
 std::optional<std::array<Point, 4>> Drawing::frame(double unit) const {
+    if (lifted_) return lifted_->poses.now.wider(BESIDE * unit).corners();
     if (live_) return live_->shape.now.frame(unit, live_->stroke.reach_of(live_->tool));
     return {};
 }
@@ -132,6 +146,7 @@ bool Drawing::perfect() {
         if (live_->shape.change(live_->shape.now.regular())) live_->stale = true;
         return true;
     }
+    end_piece();
     if (!last_ || last_->state != history_.state() || last_->layer != layer().id) return false;
     auto shape = Shape::meant(last_->way.places, 1 / last_->zoom);
     if (!shape) return false;
@@ -149,6 +164,7 @@ void Drawing::show_shape() {
 
 // From now on the shape is like any other stroke. The first undo brings back the line that it was made from.
 void Drawing::end_shape() {
+    end_piece();
     show_shape();
     if (!live_) return;
     auto l = std::move(live_);
@@ -161,12 +177,90 @@ void Drawing::end_shape() {
     if (!tiles.empty()) add_tiles(std::move(tiles));
 }
 
+// Pieces
+
+Picked Drawing::take_up(const std::optional<std::vector<Point>>& around) {
+    settle();
+    const Sheet& sheet = layer().sheet;
+    auto bounds = sheet.bounds();
+    if (!bounds) return Picked::Nothing;
+    Area all = *bounds;
+    if (around) {
+        if (around->size() < 3) return Picked::Nothing;
+        double x0 = (*around)[0].x, x1 = x0, y0 = (*around)[0].y, y1 = y0;
+        for (Point p : *around) {
+            x0 = std::min(x0, p.x);
+            y0 = std::min(y0, p.y);
+            x1 = std::max(x1, p.x);
+            y1 = std::max(y1, p.y);
+        }
+        all = {std::max(all.x0, whole_number<int64_t>(std::floor(x0))), std::max(all.y0, whole_number<int64_t>(std::floor(y0))),
+               std::min(all.x1, whole_number<int64_t>(std::ceil(x1))), std::min(all.y1, whole_number<int64_t>(std::ceil(y1)))};
+        if (all.x0 >= all.x1 || all.y0 >= all.y1) return Picked::Nothing;
+    }
+    if ((all.x1 - all.x0) * (all.y1 - all.y0) > MOST_PIXELS) return Picked::Vast;
+    std::optional<Bits> marked;
+    if (around) marked = inside(*around, all);
+    auto piece = Lifted::from(sheet, all, marked ? &*marked : nullptr);
+    if (!piece) return Picked::Nothing;
+    lifted_ = std::make_unique<Lifted>(std::move(*piece));
+    return Picked::Done;
+}
+
+bool Drawing::holds(Point p, double unit) const { return lifted_ && lifted_->poses.now.wider(BESIDE * unit).holds(p); }
+
+void Drawing::let_piece_go() {
+    if (!lifted_) return;
+    lifted_->poses.let_go();
+    if (lifted_->rough) lifted_->stale = true;
+}
+
+void Drawing::show_piece() {
+    if (!lifted_) return;
+    // The layer stays as it is until the piece is pulled for the first time.
+    if (lifted_->stale && (lifted_->has_moved() || !lifted_->before.empty())) {
+        lifted_->show(layers_[at_].sheet, true);
+        history_.note_change();
+    }
+    lifted_->stale = false;
+}
+
+void Drawing::end_piece() {
+    let_piece_go();
+    show_piece();
+    finish_piece();
+}
+
+void Drawing::delete_piece() {
+    if (!lifted_) return;
+    lifted_->show(layers_[at_].sheet, false);
+    finish_piece();
+}
+
+// From now on it is paint like any other. That is a step, if it changed anything.
+void Drawing::finish_piece() {
+    if (!lifted_) return;
+    auto l = std::move(lifted_);
+    std::vector<Old> tiles;
+    for (auto& [key, pixels] : l->before) {
+        const Tile* t = layer().sheet.tile(0, key);
+        if (!(t ? t->pixels == pixels : pixels.empty())) tiles.push_back({key, std::move(pixels)});
+    }
+    if (!tiles.empty()) add_tiles(std::move(tiles));
+}
+
 // The way back
 
 bool Drawing::undo() {
     lift();
     if (live_ && live_->shape.turn(true)) {
         live_->stale = true;
+        return true;
+    }
+    if (lifted_) {
+        if (lifted_->poses.turn(true)) lifted_->stale = true;
+        // If it is where it was taken from, all there is to undo is that it was taken up.
+        else end_piece();
         return true;
     }
     end_shape();
@@ -184,6 +278,14 @@ bool Drawing::redo() {
         live_->stale = true;
         return true;
     }
+    if (lifted_) {
+        if (lifted_->poses.turn(false)) {
+            lifted_->stale = true;
+            return true;
+        }
+        if (has_moved_piece()) return false;
+        end_piece();
+    }
     auto id = history_.redo(layers_, references_);
     if (!id) return false;
     choose(*id);
@@ -192,7 +294,11 @@ bool Drawing::redo() {
 
 bool Drawing::can_undo() const { return has_handles() || history_.can_undo(); }
 
-bool Drawing::can_redo() const { return live_ ? live_->shape.can_redo() : history_.can_redo(); }
+bool Drawing::can_redo() const {
+    if (live_) return live_->shape.can_redo();
+    if (lifted_ && lifted_->poses.can_redo()) return true;
+    return !has_moved_piece() && history_.can_redo();
+}
 
 // Layers
 

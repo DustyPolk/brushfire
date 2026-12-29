@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "paint/drawing.hpp"
+#include "paint/pixels.hpp"
 #include "prints.hpp"
 
 namespace hands {
@@ -49,13 +50,6 @@ inline int thickness(const Drawing& d, int64_t x, int64_t y0, int64_t y1) {
     int n = 0;
     for (int64_t y = y0; y < y1; y++) n += alpha(d, x, y) >= 128;
     return n;
-}
-
-// The largest difference between the channels of two pixels.
-inline int apart(uint32_t a, uint32_t b) {
-    int most = 0;
-    for (int s : {0, 8, 16, 24}) most = std::max(most, std::abs(int((a >> s) & 255) - int((b >> s) & 255)));
-    return most;
 }
 
 inline uint64_t hash_of(const Drawing& d) { return print_of(d.layer().sheet).hash; }

@@ -241,7 +241,7 @@ TEST_CASE("merging two layers leaves the picture as it was") {
         CHECK(d.at() == 1);
         CHECK(d.layer().opacity == 1);
         auto merged = look();
-        int most = 0;
+        uint32_t most = 0;
         for (size_t i = 0; i < before.size(); i++) most = std::max(most, apart(before[i], merged[i]));
         CHECK(most <= 1);
         // Nothing is kept that nobody sees.
@@ -501,7 +501,7 @@ TEST_CASE("a tile, a pixel and merged layers agree where a layer multiplies") {
         d.merge_down();
         CHECK(d.layers().size() == 2);
         CHECK(d.layer().mix == w.low);
-        int most = 0;
+        uint32_t most = 0;
         for (int y = 90; y < 150; y++)
             for (int x = 80; x < 200; x++) most = std::max(most, apart(out[size_t(y * SIDE + x)], d.pixel(x, y)));
         CHECK(most <= 2);
