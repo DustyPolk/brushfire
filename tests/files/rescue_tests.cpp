@@ -414,7 +414,8 @@ TEST_CASE("a copy has a held piece where it is now, and does not set it down") {
     Drawing d = dotted(20, 20);
     dot(d, 900, 40);
     CHECK(copy(r, d, 0, "", 0) > 0);
-    CHECK(d.take_up(std::vector<Point>{{0, 0}, {60, 0}, {60, 60}, {0, 60}}) == Picked::Done);
+    d.select({{0, 0}, {60, 0}, {60, 60}, {0, 60}}, Joins::New);
+    CHECK(d.take_up() == Picked::Done);
     d.pull({GripKind::Whole}, {20, 20}, {420, 320}, false);
     d.lift();
     d.tick(0);

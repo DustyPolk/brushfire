@@ -1,6 +1,7 @@
 // What the hand does on the canvas, and what is shown of it.
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "app/app.hpp"
 #include "paint/numbers.hpp"
@@ -16,6 +17,7 @@ constexpr double HANDY = 11;  // a handle can be taken hold of from this many un
 constexpr double LEAST = 4;   // units that the hand has to go before it draws a shape and not just clicks
 constexpr uint64_t PRESS_NS = 60'000'000;  // a pen that presses no harder for so long has pressed as hard as it is about to
 constexpr double SLIPS = 5;   // units that it may slip on a layer's row before the layer goes along
+constexpr const char* BESIDE_AREA = "That is beside the selected area, so nothing is painted. Ctrl+D ends the selection.";
 
 double far(Point a, Point b) { return length(minus(a, b)); }
 
@@ -24,8 +26,14 @@ double far(Point a, Point b) { return length(minus(a, b)); }
 // The brush in the hand. The other end of the pen always rubs out.
 Brush App::held_brush() const { return turned_ ? brushes[size_t(Tool::Eraser)] : brush(); }
 
+// Whether the next press takes up a color. Alt has another meaning while areas are selected.
+bool App::drops() const { return picking || (mods_.alt && (draws != Draws::Select || turned_)); }
+
 // Whether the next press on the canvas is for something else than painting on it or pulling at what is there.
-bool App::takes_aim() const { return space_ || mods_.alt || picking || cutting; }
+bool App::takes_aim() const { return space_ || drops() || cutting; }
+
+// Shift adds to the area that is selected, and Alt takes away from it.
+Joins App::joins_now() const { return mods_.alt ? Joins::Take : mods_.shift ? Joins::Add : joins; }
 
 Touch App::touch(const Hand& hand) const {
     // With a brush of one pixel a mouse means the pixel it is on, not the corner of it, where four of them meet.
@@ -73,7 +81,7 @@ void App::press(Button button, const Hand& hand) {
         hold_ = Cutting{at};
         return;
     }
-    if (button == Button::Pick || mods_.alt || picking) {
+    if (button == Button::Pick || drops()) {
         hold_ = Dropping{};
         return take_color(hand);
     }
@@ -103,15 +111,14 @@ void App::press(Button button, const Hand& hand) {
     }
     // The other end of the pen is for rubbing, whatever is drawn.
     const Draws now = turned_ ? Draws::Free : draws;
-    if (now == Draws::Select && drawing.holds(at, scale / camera.zoom)) {
+    if (now == Draws::Select && joins_now() == Joins::New && drawing.holds(at, scale / camera.zoom)) {
         hold_ = Pulling{{GripKind::Whole}, at};
         return;
     }
     drawing.settle();
     if (now == Draws::Select) {
-        if (!can_select()) return;
         lasso_ = {at};
-        hold_ = Roping{};
+        hold_ = Roping{at, outline, joins_now()};
         return;
     }
     if (!layer_takes_paint()) return;
@@ -152,8 +159,13 @@ bool App::layer_takes_paint() {
         say(name + " is " + (l.shown ? "at 0% opacity. Turn it up" : "hidden. Show it") + " in the Layers panel to paint on it");
         return false;
     }
+    const Layer& base = drawing.base_of(drawing.at());
+    if (!base.shows()) {
+        say(name + " is clipped to “" + base.name + "”, which cannot be seen. Show that in the Layers panel to paint here");
+        return false;
+    }
     if (l.locked && (empty || held == Tool::Eraser)) {
-        say(name + " is locked, so " + (empty ? "there is nothing on it to paint over" : "nothing on it can be erased") + ". K unlocks it.");
+        say(name + " has its alpha locked, so " + (empty ? "there is nothing on it to paint over" : "nothing on it can be erased") + ". K unlocks it.");
         return false;
     }
     const bool fills = draws == Draws::Fill && !turned_;
@@ -161,6 +173,8 @@ bool App::layer_takes_paint() {
         say("There is nothing on " + name + " to blend. The brush only mixes paint that is on one layer.");
         return false;
     }
+    // It is painted all the same, and shows once there is something below.
+    if (base.id != l.id && base.sheet.count() == 0) say("There is nothing on “" + base.name + "” yet, so what you paint on " + name + " does not show. J unclips it.");
     return true;
 }
 
@@ -177,9 +191,10 @@ void App::fill_at(const Hand& hand) {
             break;
         case Filled::Open: say("This place is not closed off. Close the line around it, and then fill it."); break;
         case Filled::Vast: say("This place is too big to fill at once"); break;
+        case Filled::Beside: say(BESIDE_AREA); break;
         case Filled::Same:
             if (clears) say("There is nothing of " + name + " here to clear");
-            else if (drawing.layer().locked) say(name + " is locked, and there is nothing on it here to paint over. K unlocks it.");
+            else if (drawing.layer().locked) say(name + " has its alpha locked, and there is nothing on it here to paint over. K unlocks it.");
             break;
     }
 }
@@ -243,8 +258,13 @@ void App::release(Button button, const Hand& hand) {
     if (holds<Cutting>()) end_cut();
     if (holds<Roping>()) close_rope();
     const Hold held = std::exchange(hold_, Nothing{});
+    const uint64_t was = drawing.history().state();
     drawing.lift();
+    if (std::holds_alternative<Stroking>(held) && drawing.area() && drawing.history().state() == was && left_off_ &&
+        !drawing.area()->has(whole_number<int64_t>(std::floor(left_off_->x)), whole_number<int64_t>(std::floor(left_off_->y)))) say(BESIDE_AREA);
     if (std::holds_alternative<Dropping>(held)) picking = false;
+    // The layer whose row was pressed is the marked one now.
+    if (std::holds_alternative<Carrying>(held)) take_up();
     // A button counts if it is let go where it was pressed.
     if (const Pressing* p = std::get_if<Pressing>(&held); p && hover == p->spot) click(p->spot);
 }
@@ -290,14 +310,14 @@ void App::perfect() {
     if (!drawing.perfect()) say("Draw a line or a shape first. Then S makes it perfect.");
 }
 
-// Pieces of a layer
+// Areas, and pieces of a layer
 
 // Whether something of the layer can be taken up. If not, it says why.
 bool App::can_select() {
     const Layer& l = drawing.layer();
     const std::string name = "“" + l.name + "”";
-    if (!l.shows()) say(name + " cannot be seen. Show it in the Layers panel to move something on it.");
-    else if (l.locked) say(name + " is locked, so nothing on it can be moved. K unlocks it.");
+    if (!drawing.shows(drawing.at())) say(name + " cannot be seen. Show it in the Layers panel to move something on it.");
+    else if (l.locked) say(name + " has its alpha locked, so nothing on it can be moved. K unlocks it.");
     else if (l.sheet.count() == 0) say("There is nothing on " + name + " to select");
     else return true;
     return false;
@@ -309,32 +329,101 @@ void App::select_all() {
     selected_ref.reset();
     drawing.settle();
     if (!can_select()) return;
+    drawing.drop_area();
     // The next press is to move it, and not to paint over it.
     draws = Draws::Select;
-    take_up({});
+    if (drawing.take_up() == Picked::Vast) say("This is too big to move at once");
 }
 
-// Takes up what is inside of a line, and says so if that did not work.
-bool App::take_up(const std::optional<std::vector<Point>>& around) {
-    const std::string name = drawing.layer().name;
-    switch (drawing.take_up(around)) {
-        case Picked::Done: return true;
-        case Picked::Nothing: say("There is nothing of “" + name + "” in there. Only what is on the marked layer can be selected."); break;
-        case Picked::Vast: say("This is too big to move at once"); break;
+// The hand draws something else from now on. What was taken up is set down before that, or its handles would be in the way.
+void App::draw_as(Draws d) {
+    const Draws was = std::exchange(draws, d);
+    if (was == d) return;
+    if (was == Draws::Select) {
+        drawing.settle();
+        joins = Joins::New;
     }
-    return false;
+    take_up();
+}
+
+// Takes up what the marked layer has in the area, so that it can be moved, if the hand is there for that. If there is
+// nothing, the area is good for painting all the same.
+void App::take_up() {
+    // A button that is still pressed is in nobody's way.
+    if (draws != Draws::Select || !drawing.area() || drawing.has_handles() || (is_holding() && !holds<Pressing>())) return;
+    const Layer& l = drawing.layer();
+    if (!drawing.shows(drawing.at()) || l.locked || l.sheet.count() == 0) return;
+    if (drawing.take_up() == Picked::Vast) say("There is too much in there to move at once, but you can paint in there");
 }
 
 // The hand goes on with the line around something.
 void App::throw_rope(const Hand& hand) {
+    const Roping* const r = std::get_if<Roping>(&hold_);
+    if (!r) return;
     const Point p = place_at(hand.x, hand.y);
-    if (lasso_.empty() || far(p, lasso_.back()) * camera.zoom >= 1.5) lasso_.push_back(p);
+    if (r->outline == Outline::Freehand) {
+        if (lasso_.empty() || far(p, lasso_.back()) * camera.zoom >= 1.5) lasso_.push_back(p);
+        return;
+    }
+    // Its sides go up and across on the screen, however the canvas is turned.
+    const double lean = camera.lean();
+    const Point a = rotate(r->from, -lean), b = rotate(p, -lean), mid = times(plus(a, b), 0.5), half = times(minus(b, a), 0.5);
+    lasso_.clear();
+    if (r->outline == Outline::Rectangle) lasso_ = {a, {b.x, a.y}, b, {a.x, b.y}};
+    else {
+        // So many corners that they are off from the round line by less than a tenth of a pixel.
+        const int n = int(clamp(9 * std::sqrt(std::max(std::abs(half.x), std::abs(half.y))), 32.0, 1000.0));
+        for (int i = 0; i < n; i++) {
+            const Point on = rotate({1, 0}, i * 2 * std::numbers::pi / n);
+            lasso_.push_back({mid.x + half.x * on.x, mid.y + half.y * on.y});
+        }
+    }
+    for (Point& q : lasso_) q = rotate(q, lean);
 }
 
-// The line around something is closed. A mere click is none.
+// The line around something is closed. A mere click is none, and lets go of the area.
 void App::close_rope() {
+    const Roping r = std::get<Roping>(hold_);
     const std::vector<Point> places = std::exchange(lasso_, {});
-    if (std::any_of(places.begin(), places.end(), [&](Point p) { return far(p, places[0]) * camera.zoom >= LEAST * scale; })) take_up(places);
+    hold_ = Nothing{};
+    if (std::none_of(places.begin(), places.end(), [&](Point p) { return far(p, places[0]) * camera.zoom >= LEAST * scale; })) {
+        if (r.joins == Joins::New) drawing.drop_area();
+        return;
+    }
+    if (r.joins == Joins::Take && !drawing.area()) return say("There is no selected area to take that away from");
+    drawing.select(places, r.joins);
+    if (!drawing.area()) return say(r.joins == Joins::New ? "There is no room inside of that line. Draw it around something." : "Nothing is left of the selected area");
+    take_up();
+    if (r.joins != Joins::New) return;
+    say(drawing.has_handles() ? "Drag it to move it, or take a brush: paint only goes in there now. Ctrl+D ends that."
+                              : "Paint only goes in there now, on every layer. Take a brush, or Ctrl+D to end it.");
+}
+
+void App::next_outline() {
+    if (is_holding()) return;
+    if (draws == Draws::Select) outline = Outline((int(outline) + 1) % 3);
+    draw_as(Draws::Select);
+}
+
+// What was beside the area is in it now, and the other way round.
+void App::invert_area() {
+    if (is_holding()) return;
+    if (!drawing.area()) return say("Select an area first: press M, and draw a line around it");
+    drawing.invert_area();
+    take_up();
+}
+
+// Deletes what was taken up, or what the layer has in the area while a brush is in the hand.
+void App::delete_piece() {
+    if (!drawing.has_handles()) {
+        if (!drawing.area() || !can_select()) return;
+        switch (drawing.take_up()) {
+            case Picked::Done: break;
+            case Picked::Nothing: return say("There is nothing of “" + drawing.layer().name + "” in the selected area");
+            case Picked::Vast: return say("There is too much in there to delete at once");
+        }
+    }
+    drawing.delete_piece();
 }
 
 std::vector<Point> App::rope() const {
@@ -386,7 +475,7 @@ bool App::over_ref() const {
 
 // Whether the hand would move the piece that is taken up.
 bool App::over_piece() const {
-    return pointer && draws == Draws::Select && !turned_ && !is_holding() && !hover && !takes_aim() &&
+    return pointer && draws == Draws::Select && joins_now() == Joins::New && !turned_ && !is_holding() && !hover && !takes_aim() &&
            drawing.holds(place_at(pointer->x, pointer->y), scale / camera.zoom);
 }
 
@@ -407,7 +496,7 @@ std::optional<App::Ring> App::ring() const {
 }
 
 std::optional<App::Tether> App::tether() const {
-    const auto tip = drawing.tip();
+    const auto tip = drawing.reached();
     if (!pointer || !tip) return {};
     const Point to = camera.to_window(tip->x, tip->y);
     const Brush b = held_brush();

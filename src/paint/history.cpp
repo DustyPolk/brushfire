@@ -43,6 +43,7 @@ std::optional<Change> turned(std::vector<Layer>& layers, std::vector<Reference>&
         },
         [&](OpacityWas& c) -> Out { return swapped(layers, c.layer, c, &Layer::opacity); },
         [&](MixWas& c) -> Out { return swapped(layers, c.layer, c, &Layer::mix); },
+        [&](ClipWas& c) -> Out { return swapped(layers, c.layer, c, &Layer::clipped); },
         [&](NameWas& c) -> Out { return swapped(layers, c.layer, std::move(c), &Layer::name); },
         [&](PlaceWas& c) -> Out {
             auto i = place_of(layers, c.layer);

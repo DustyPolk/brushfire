@@ -116,6 +116,26 @@ chord at its place. With smoothing the way is only round where it goes on turnin
 straight, and so is the first one. At 0 % every stretch is round. A stretch is drawn once the next place is known, or after 50 ms of rest, or at the end, so what is painted does not
 depend on when pictures are made.
 
+## The line keeps up with the hand (choice)
+
+A stretch that waits for the next place, and a tip that trails, make a line that ends behind the pen. So for each picture the line is also
+drawn on toward the hand, and that part is taken back before the next one. When the hand leaves, nothing of it is left: the stroke has
+the same pixels as without it.
+
+- Up to 25 % smoothing it goes all the way to the hand. From there on it goes less far, and from 50 % on not at all: whoever wants that
+  much smoothing steers by the trailing tip.
+- Blend does not do this, because what it carries along cannot be taken back.
+
+How far the end of the line is behind the pen, in milliseconds, with made-up pens that report 133, 200 and 266 times a second:
+
+| Smoothing | Before | Now |
+| --- | --- | --- |
+| 0 % | 11.8, 7.4, 6.9 | 4.3, 2.4, 2.4 |
+| 10 % | 37.6, 32.4, 30.6 | 4.3, 2.4, 2.4 |
+| 25 % | 55 to 62 | 4.3, 2.4, 2.4 |
+| 40 % | about 88 | about 51 |
+| 60 % | about 122 | about 117 |
+
 ## Blending (measured)
 
 It is the Smudge tool. A dab every 5 % of the width, at least one pixel. The first dab only takes up what is under it. For each later one, with

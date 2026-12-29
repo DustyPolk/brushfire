@@ -38,8 +38,9 @@ struct Paper {  // none if `grain` is null
 struct Noise { uint32_t x, y, seed; };  // where the tile is on the canvas, and another seed for each stroke
 
 // Paints a patch. `before` is empty if there was no tile. `paint` 0 rubs out. A locked layer `keeps` its alpha.
-// With `noise`, a pixel between two levels goes to one or the other by a pattern, so that soft paint has no bands.
+// With `noise`, a pixel between two levels goes to one or the other by a pattern, so that soft paint has no bands. The
+// alpha of `beside` holds paint off, all of it at 255.
 void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps,
-           Paper paper = {}, const Noise* noise = nullptr);
+           Paper paper = {}, const Noise* noise = nullptr, const uint32_t* beside = nullptr);
 
 }  // namespace paint

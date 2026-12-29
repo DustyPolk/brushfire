@@ -63,6 +63,23 @@ What they do and where each number comes from is in `docs/brushes.md`. `tests/pa
 - `tools/speed.py 5`, C++, milliseconds a picture and the longest one: ink 0.06 and 0.6, airbrush 0.17 and 0.6, blend 500 px wide 0.58 and
   3.4, fast 2.41 and 3.8. All are within their goals. Other programs were running meanwhile.
 
+## Clipped layers, selected areas and a quicker pen
+
+What they do is in `README.md`, and how they differ from the present app in `NOTES.md`.
+
+- `./check.sh`: 357 test cases with GCC, Clang and the sanitizers. The recorded strokes are the same as before, so running ahead to the hand
+  leaves nothing behind.
+- The window beside the exported picture, with clipped layers that multiply and are see-through: no pixel differs by more than 2 of 255.
+- `tools/compare.py --opened 0 300`: all the same to the last bit. Its made-up hand now stays off the bar for areas, and it lets the notes
+  differ that say why nothing could be taken up. `tools/rescue.py` has no differences, and `tools/live.py` tells the same on X11 and Wayland
+  as before the change.
+- From an event of the hand to the picture on a screen with 144 Hz, in sway without a monitor: 2.7 ms instead of 14.4 with 200 events a second,
+  and 2.5 instead of 12.4 with 1000.
+- Speed, before and now, milliseconds a picture: ink 0.06 and 0.08, airbrush 0.17 and 0.50. The airbrush is over its goal of 0.3, because the
+  dabs on the way to the hand are laid again for each picture. With 500 px, 25 % smoothing and a very fast hand it takes 4.9 on average and
+  7.1 at most, which is about what a screen with 144 Hz allows. The rest is as fast as before. An area or a clipped layer adds
+  less than 0.1.
+
 ## Open
 
 - On a locked layer with see-through paint, each further click with the fill changes a few pixels at the edges of lines again.

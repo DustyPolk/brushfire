@@ -35,7 +35,8 @@ public:
     void follow(const Touch& t, std::vector<Link>& way);
     uint64_t due() const;                  // when something happens though the hand reports nothing, NEVER if not
     void go_on(std::vector<Link>& way);    // what happens then: the tip catches up, or the way is drawn to it
-    void lift(std::vector<Link>& way);     // the hand leaves: the way goes on to where it was
+    void lift(std::vector<Link>& way) { run_ahead(1, way); }  // the hand leaves: the way goes on to where it was
+    void run_ahead(double part, std::vector<Link>& way);      // the same, but only for a part of what is left
 
 private:
     bool behind() const;

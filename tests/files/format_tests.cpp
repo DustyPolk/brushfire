@@ -156,7 +156,7 @@ TEST_CASE("a file that was cut short or changed is refused, and never crashes") 
     CHECK(fault([&] { files::unpack(Bytes(gif.begin(), gif.end())); }) == "it is not a Bloodraw drawing");
     CHECK(fault([&] { files::unpack({}); }) == "it is not a Bloodraw drawing");
     Bytes newer = whole;
-    newer[8] = 5;
+    newer[8] = 6;
     CHECK(fault([&] { files::unpack(newer); }) == "it is from a newer Bloodraw");
     // Bytes after the end do not matter.
     Bytes longer = whole;
@@ -228,4 +228,19 @@ TEST_CASE("a locked layer comes back locked, and needs a new file only while the
     d.toggle_lock(a);
     d.toggle_lock(b);
     CHECK(version_of(files::pack(d, {})) == 3);
+}
+
+TEST_CASE("a clipped layer comes back clipped, and an older app refuses the file instead of showing too much") {
+    Drawing d = sample();
+    d.choose(d.layers()[1].id);
+    d.clip_layer(true);
+    d.toggle_lock(d.layer().id);
+    const Bytes packed = files::pack(d, {});
+    CHECK(version_of(packed) == 5);
+    Drawing back = files::unpack(packed).drawing;
+    check_same(d, back);
+    for (size_t i = 0; i < d.layers().size(); i++) CHECK(back.layers()[i].clipped == (i == 1));
+    CHECK(back.layers()[1].locked);
+    d.clip_layer(false);
+    CHECK(version_of(files::pack(d, {})) == 4);
 }

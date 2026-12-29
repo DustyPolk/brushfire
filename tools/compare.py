@@ -115,6 +115,17 @@ def compare_files(a, b, small):
     return []
 
 
+# Here an area can be selected where nothing can be taken up, so what is said then is not the same.
+NOTHING_UP = re.compile("“[^”]*” is locked, so nothing on it can be moved|There is nothing of “[^”]*” in there")
+
+
+def without_notes(blood, cpp):
+    if len(blood) != len(cpp):
+        return blood, cpp
+    bare = [[re.sub('note ".*"', "note", x) for x in pair] if NOTHING_UP.search(pair[0]) else pair for pair in zip(blood, cpp)]
+    return [a for a, _ in bare], [b for _, b in bare]
+
+
 def compare(name, script, driver, throwaway):
     base = OUT / name
     shutil.rmtree(base, ignore_errors=True)
@@ -122,6 +133,7 @@ def compare(name, script, driver, throwaway):
     kept = base / "script.txt"
     kept.write_text(script)
     told = [run(d, kept, base / side) for d, side in ((BLOOD, "blood"), (driver, "cpp"))]
+    told = without_notes(*told)
     problems, small = [], []
     problems += [f"stopped: {t[-2:]}" for t in told if t and (t[-1].startswith("ended with") or t[-1] == "it did not end")]
     if told[0] != told[1]:

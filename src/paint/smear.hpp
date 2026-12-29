@@ -14,7 +14,8 @@
 namespace paint {
 
 void refine(float* fine, const Pixels& from, Patch on);
-void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bool keeps);
+// The alpha of `beside` holds it off, as in `blend`.
+void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bool keeps, const uint32_t* beside = nullptr);
 
 // The tip as a square of side * side pixels around the middle of a dab, and what the brush carries along with it.
 struct Finger {

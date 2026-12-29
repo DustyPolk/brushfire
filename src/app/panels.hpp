@@ -17,12 +17,15 @@ struct Frame {
     bool has(double px, double py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
-enum class Panel { Bar, Brushes, Colors, Layers, Refs, Question };
+enum class Panel { Bar, Brushes, Colors, Layers, Refs, Question, Area };
 
 // What the hand draws with the brush: whatever it does, or a shape from one corner to the other. Or it fills places with
 // the color, or takes up what it draws a line around. In the order that they are on the panel.
 enum class Draws { Free, Line, Rectangle, Ellipse, Triangle, Fill, Select };
 constexpr int DRAWS = 7;
+
+// The line around an area that is selected: as the hand goes, or from one corner to the other.
+enum class Outline { Freehand, Rectangle, Ellipse };
 
 enum class What {
     // On the bar.
@@ -37,11 +40,13 @@ enum class What {
     Ring, Triangle, Swatch, Recent, Eraser, Dropper,
     // On the Layers panel. `Fade` is how well a layer hides what is under it. The last three are parts of a layer's row, by
     // its id.
-    NewLayer, Fade, Lock, Multiply, Merge, Layer, Eye, Delete,
+    NewLayer, Fade, Lock, Clip, Multiply, Merge, Layer, Eye, Delete,
     // The same on the References panel.
     AddRef, RefFade, PasteRef, RefOrder, Ref, RefEye, RefDelete,
     // An answer to the app's question, counted from the left, and whether a picture is without the white paper.
     Answer, Bare,
+    // On the bar at the bottom, while areas are selected.
+    Outline, Add, Take, Invert, Drop,
 };
 
 // Something that can be pointed at.
@@ -71,8 +76,10 @@ constexpr double TOOL_H = 25, DRAWS_H = 28, BRUSHES_H = 240;
 constexpr double TIPS_H = 34;  // of the sliders between the tools and the draw modes
 constexpr double COLORS_H = 302;
 constexpr double LIST_HEAD = 58, LIST_FOOT = 32;  // the panels of layers and references above and below their rows
+constexpr double LAYERS_FOOT = LIST_FOOT + 26;    // which is two rows of buttons there
 constexpr double REFS_EMPTY_H = 44;               // instead of the rows while there is no image
 constexpr double QUESTION_W = 384, QUESTION_H = 148;
+constexpr double AREA_W = 382, AREA_H = 40, AREA_LIFT = 12;  // and how far it is above the lower side of the window
 
 constexpr look::Wheel WHEEL{100, 122, 86, 73, 69};
 
@@ -89,6 +96,7 @@ std::vector<Part> color_parts();  // without the wheel, because it is round
 std::vector<Part> layer_parts(const std::vector<uint64_t>& rows, bool only);
 std::vector<Part> ref_parts(const std::vector<uint64_t>& rows);
 std::vector<Part> question_parts(bool exports);
+std::vector<Part> area_parts();
 
 // What of a panel is at a place on it, if these are its parts.
 Spot spot_on(Panel p, const std::vector<Part>& parts, double x, double y);

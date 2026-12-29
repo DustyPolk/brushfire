@@ -42,7 +42,9 @@ public:
     double density() const;  // pixels to one of the units that the pointer's place is told in
     void turn_fullscreen();  // on or off
     void draw(App& a);
-    void present();  // waits for the screen to take the picture
+    void present();  // gives the picture to the screen
+    // How long the screen shows a picture before it takes the next one. 0 if `present` waits for that.
+    uint64_t beat_ns() const;
     SDL_Renderer* renderer() { return renderer_.get(); }
 
 private:
@@ -85,9 +87,12 @@ private:
     };
 
     void draw_canvas(App& a);
-    void draw_layer(paint::Drawing& d, size_t i, const Sight& s);
+    void draw_layers(paint::Drawing& d, const Sight& s, SDL_Texture* sheet);
+    void draw_layer(paint::Drawing& d, size_t i, const Sight& s, float opacity, paint::Mix mix, bool atop);
+    void put(SDL_Texture* t, const SDL_FRect* from, const SDL_FRect& to, float opacity, paint::Mix mix);
     void draw_flat(paint::Drawing& d, const Sight& s);
     void draw_refs(const App& a, bool above);
+    void draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const SDL_FRect& to);
     void draw_lines(const App& a);
     void draw_handles(const App& a, Mesh& mesh);
     void draw_panels(const App& a);
@@ -100,7 +105,12 @@ private:
     void set_writing(bool on);
 
     Texture texture(SDL_TextureAccess access, int w, int h);
-    SDL_Texture* sheet_for(int w, int h);
+    // Something as big as the part of the canvas that is in sight, to put that together on.
+    struct Ground {
+        Texture texture;
+        int w = 0, h = 0;
+    };
+    SDL_Texture* ground_for(Ground& g, int64_t w, int64_t h);
     SDL_Texture* upload(const Site& at, const paint::Pixels& pixels, uint64_t rev);
     SDL_Texture* upload_ref(const paint::Reference& r);
     Texture blank_tile();
@@ -121,19 +131,23 @@ private:
     uint64_t now_ = 0;                            // counts the pictures
     // The tiles in sight are put together on this one, which then goes to the window as a whole. Tiles that are stretched
     // one by one show their edges.
-    Texture sheet_;
-    int sheet_w_ = 0, sheet_h_ = 0;
-    // The way of blending that only paints where there is nothing yet, if the graphics card has it.
-    std::optional<SDL_BlendMode> under_;
+    // On the second one is a layer with what is clipped to it before that, or what is beside the selected area, and the
+    // last one is as big as the window.
+    Ground sheet_, group_, veil_;
+    // The ways of blending that only paint where there is nothing yet, or only where there is something, if the graphics
+    // card has them.
+    std::optional<SDL_BlendMode> under_, atop_;
     Pane<BarFace> bar_;
     Pane<BrushesFace> brushes_;
     Pane<ColorsFace> colors_;
     Pane<LayersFace> layers_;
     Pane<RefsFace> refs_panel_;
     Pane<QuestionFace> question_;
+    Pane<AreaFace> area_;
     Pane<NoteFace> note_;
     std::optional<Cursor> cursor_;
     std::string title_;
+    bool waits_ = true;     // for the screen, with every picture
     bool writing_ = false;  // SDL tells what is typed
 };
 

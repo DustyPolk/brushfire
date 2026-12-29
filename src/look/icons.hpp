@@ -44,6 +44,9 @@ constexpr const char* TICK =
     "M5 12.6 L10 17.6 L19 7";
 constexpr const char* LOCK =
     "M5.6 11 H18.4 V20.2 H5.6 Z M8.2 10.8 V7.8 A3.8 3.8 0 0 1 15.8 7.8 V10.8";
+// From a layer down to the one that it is clipped to.
+constexpr const char* CLIPPED =
+    "M17.6 5 H9.4 V18.4 M4.8 13.8 L9.4 18.6 L14 13.8";
 constexpr const char* LAYERS =
     "M3.6 12.4 L12 16.8 L20.4 12.4 M3.6 16.4 L12 20.8 L20.4 16.4";
 // Filled, on Layers.

@@ -20,7 +20,7 @@ std::string all_names(const App& a) {
 
 // An app with some layers, and a line on each of them that is lower than the one before.
 App stacked(int n) {
-    App a = small();
+    App a(1280, 830, 1);  // there is room for three rows
     for (int i = 0; i < n; i++) {
         if (i > 0) click_on(a, Panel::Layers, {What::NewLayer});
         drag(a, 200, 100 + i * 50, 400, 100 + i * 50);
@@ -353,7 +353,7 @@ TEST_CASE("K and the button lock the layer, and the app says why nothing can be 
     plain(a, 'k');
     CHECK(a.drawing.layers()[1].locked);
     CHECK(!a.drawing.layers()[0].locked);
-    CHECK(says(a, "“Layer 2” is locked"));
+    CHECK(says(a, "“Layer 2”: alpha lock is on"));
     const uint64_t was = state(a);
     drag(a, 300, 100, 300, 200);
     CHECK(a.drawing.layer().sheet.pixel(300, 130) == 0);
@@ -402,4 +402,54 @@ TEST_CASE("the button makes the layer multiply, and the dropper finds what is se
     a.drawing.choose(id_of(a, 1));
     click_on(a, Panel::Layers, {What::Multiply});
     CHECK(a.drawing.layer().mix == paint::Mix::Normal);
+}
+
+TEST_CASE("J and the button clip the layer to the one below, and the app says what that means") {
+    App a = stacked(2);
+    click_on(a, Panel::Layers, {What::NewLayer});
+    drag(a, 200, 150, 600, 150);
+    CHECK((a.drawing.pixel(500, 150) >> 24) == 255);
+    plain(a, 'j');
+    CHECK(a.drawing.is_clipped(2));
+    CHECK(says(a, "only shows where there is paint on “Layer 2”"));
+    CHECK(a.drawing.pixel(500, 150) == 0);
+    CHECK((a.drawing.pixel(300, 150) >> 24) == 255);
+    click_on(a, Panel::Layers, {What::Clip});
+    CHECK(!a.drawing.is_clipped(2));
+    CHECK(says(a, "no longer clipped"));
+    with_ctrl(a, 'z');
+    CHECK(a.drawing.is_clipped(2));
+    // The lowest layer has none below it.
+    a.drawing.choose(id_of(a, 0));
+    const uint64_t was = state(a);
+    plain(a, 'j');
+    CHECK(says(a, "is the lowest layer"));
+    CHECK(state(a) == was);
+}
+
+TEST_CASE("the app says why paint on a clipped layer does not show") {
+    App a = small();
+    click_on(a, Panel::Layers, {What::NewLayer});
+    plain(a, 'j');
+    drag(a, 200, 300, 400, 300);
+    // It is there once something is below it.
+    CHECK(says(a, "nothing on “Layer 1” yet"));
+    CHECK(paints_at(a, 300, 300));
+    a.drawing.choose(id_of(a, 0));
+    drag(a, 200, 300, 400, 300);
+    a.drawing.toggle_layer(id_of(a, 0));
+    a.drawing.choose(id_of(a, 1));
+    const uint64_t was = state(a);
+    drag(a, 200, 300, 400, 300);
+    CHECK(says(a, "“Layer 2” is clipped to “Layer 1”, which cannot be seen"));
+    CHECK(state(a) == was);
+}
+
+TEST_CASE("in a window that is just high enough, two layers are in sight") {
+    App a = small();
+    for (int i = 0; i < 4; i++) a.drawing.add_layer();
+    const Frame f = *a.frame(Panel::Layers);
+    CHECK(a.rows().size() == 2);
+    CHECK(f.x == a.w - PANEL_W - GAP);
+    CHECK(f.y + f.h <= a.h);
 }

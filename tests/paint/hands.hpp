@@ -52,6 +52,12 @@ inline int thickness(const Drawing& d, int64_t x, int64_t y0, int64_t y1) {
     return n;
 }
 
+// Selects what is inside of a line, and takes that up.
+inline Picked take_up(Drawing& d, const std::vector<Point>& around) {
+    d.select(around, Joins::New);
+    return d.take_up();
+}
+
 inline uint64_t hash_of(const Drawing& d) { return print_of(d.layer().sheet).hash; }
 
 }  // namespace hands

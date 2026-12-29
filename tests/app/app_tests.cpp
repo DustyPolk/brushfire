@@ -982,7 +982,7 @@ TEST_CASE("M takes up what the hand draws a line around, and a drag inside moves
     CHECK(!a.is_unsaved());
 }
 
-TEST_CASE("a piece is set down by a click beside it, by escape and by painting") {
+TEST_CASE("a piece is set down by a click beside it, by escape and by taking a brush") {
     App a = small();
     drag(a, 200, 300, 400, 300);
     const uint64_t was = state(a);
@@ -1004,9 +1004,8 @@ TEST_CASE("a piece is set down by a click beside it, by escape and by painting")
     // Whoever takes a brush wants to paint, and what was moved stays where it is.
     plain(a, '1');
     CHECK(a.draws == Draws::Free);
-    CHECK(a.drawing.has_handles());
-    drag(a, 300, 600, 500, 600);
     CHECK(!a.drawing.has_handles());
+    drag(a, 300, 600, 500, 600);
     CHECK(paints_at(a, 300, 400));
     CHECK(paints_at(a, 400, 600));
     CHECK(state(a) == was + 2);
@@ -1026,7 +1025,7 @@ TEST_CASE("delete takes a piece away, and undoing brings it back") {
     CHECK(paints_at(a, 300, 300));
 }
 
-TEST_CASE("it says why nothing can be selected") {
+TEST_CASE("it says why nothing can be taken up, and what is around there can be selected all the same") {
     App a = small();
     with_ctrl(a, 'a');
     CHECK(says(a, "nothing on"));
@@ -1034,14 +1033,241 @@ TEST_CASE("it says why nothing can be selected") {
     drag(a, 200, 300, 400, 300);
     plain(a, 'm');
     rope_around(a, 600, 300, 700, 400);
-    CHECK(says(a, "in there"));
+    CHECK(says(a, "Paint only goes in there"));
     CHECK(a.handles().empty());
+    CHECK(a.drawing.area());
     plain(a, 'k');
     with_ctrl(a, 'a');
-    CHECK(says(a, "is locked"));
+    CHECK(says(a, "alpha locked"));
     CHECK(a.handles().empty());
-    a.press(Button::Left, hand(100, 200, 0));
-    CHECK(!a.is_holding());
+    rope_around(a, 150, 250, 450, 350);
+    CHECK(a.handles().empty());
+    CHECK(a.drawing.area());
+}
+
+// Areas that paint keeps to
+
+TEST_CASE("after M and a line around it, paint only goes in there, until Ctrl+D") {
+    App a = small();
+    plain(a, 'm');
+    rope_around(a, 300, 200, 500, 600);
+    plain(a, '3');
+    CHECK(a.draws == Draws::Free);
+    CHECK(a.drawing.area());
+    drag(a, 200, 300, 700, 300);
+    CHECK(paints_at(a, 400, 300));
+    CHECK(!paints_at(a, 250, 300));
+    CHECK(!paints_at(a, 600, 300));
+    CHECK(a.note.find("beside") == std::string::npos);
+    // Also on another layer, and with the eraser.
+    a.drawing.add_layer();
+    drag(a, 200, 400, 700, 400);
+    CHECK(paints_at(a, 400, 400));
+    CHECK(!paints_at(a, 600, 400));
+    const uint64_t was = state(a);
+    drag(a, 600, 500, 700, 500);
+    CHECK(says(a, "beside the selected area"));
+    CHECK(state(a) == was);
+    with_ctrl(a, 'd');
+    CHECK(!a.drawing.area());
+    drag(a, 600, 500, 700, 500);
+    CHECK(paints_at(a, 650, 500));
+    // Within it the eraser leaves what is beside it.
+    plain(a, 'm');
+    rope_around(a, 630, 450, 660, 550);
+    a.use_tool(Tool::Eraser);
+    drag(a, 600, 500, 700, 500);
+    CHECK(!paints_at(a, 645, 500));
+    CHECK(paints_at(a, 610, 500));
+    CHECK(paints_at(a, 690, 500));
+}
+
+TEST_CASE("the paint in an area goes back where it was when a brush is taken, and the area stays") {
+    App a = small();
+    drag(a, 200, 300, 600, 300);
+    const uint64_t was = state(a);
+    plain(a, 'm');
+    rope_around(a, 300, 250, 400, 350);
+    CHECK(!a.handles().empty());
+    plain(a, '1');
+    CHECK(a.handles().empty());
+    CHECK(a.drawing.area());
+    CHECK(state(a) == was);
+    // It is taken up again by whoever wants to move it.
+    plain(a, 'm');
+    CHECK(!a.handles().empty());
+    drag(a, 350, 300, 350, 500);
+    plain(a, '1');
+    CHECK(!a.drawing.area());
+    CHECK(!paints_at(a, 350, 300));
+    CHECK(paints_at(a, 350, 500));
+    CHECK(paints_at(a, 250, 300));
+}
+
+TEST_CASE("the button for areas takes up what is in there, as M does") {
+    App a = small();
+    drag(a, 200, 300, 600, 300);
+    click_on(a, Panel::Brushes, {What::Draws, uint64_t(Draws::Select)});
+    CHECK(a.draws == Draws::Select);
+    rope_around(a, 300, 250, 400, 350);
+    click_on(a, Panel::Brushes, {What::Draws, uint64_t(Draws::Free)});
+    CHECK(a.handles().empty());
+    CHECK(a.drawing.area());
+    click_on(a, Panel::Brushes, {What::Draws, uint64_t(Draws::Select)});
+    CHECK(!a.handles().empty());
+}
+
+TEST_CASE("shift adds to an area and alt takes away from it, and so do the buttons") {
+    App a = small();
+    auto in = [&](double x, double y) {
+        const paint::Point p = a.camera.to_canvas(x, y);
+        return a.drawing.area() && a.drawing.area()->has(int64_t(std::floor(p.x)), int64_t(std::floor(p.y)));
+    };
+    plain(a, 'm');
+    rope_around(a, 200, 200, 300, 300);
+    CHECK(in(250, 250));
+    a.key(KEY_SHIFT, {.shift = true}, false);
+    rope_around(a, 400, 200, 500, 300);
+    a.key_up(KEY_SHIFT, {});
+    CHECK(in(250, 250));
+    CHECK(in(450, 250));
+    a.key(KEY_ALT, {.alt = true}, false);
+    rope_around(a, 190, 190, 260, 310);
+    a.key_up(KEY_ALT, {});
+    CHECK(!in(250, 250));
+    CHECK(in(280, 250));
+    CHECK(in(450, 250));
+    click_on(a, Panel::Area, {What::Add});
+    CHECK(a.joins == paint::Joins::Add);
+    rope_around(a, 600, 200, 700, 300);
+    click_on(a, Panel::Area, {What::Take});
+    rope_around(a, 390, 190, 510, 310);
+    CHECK(in(280, 250));
+    CHECK(!in(450, 250));
+    CHECK(in(650, 250));
+    // The same button once more, and the next one is a new area.
+    click_on(a, Panel::Area, {What::Take});
+    CHECK(a.joins == paint::Joins::New);
+    rope_around(a, 600, 400, 700, 500);
+    CHECK(!in(650, 250));
+    CHECK(in(650, 450));
+    click_on(a, Panel::Area, {What::Invert});
+    CHECK(in(650, 250));
+    CHECK(!in(650, 450));
+    with_ctrl(a, 'i');
+    CHECK(!in(650, 250));
+    click_on(a, Panel::Area, {What::Drop});
+    CHECK(!a.drawing.area());
+    a.key(KEY_ALT, {.alt = true}, false);
+    rope_around(a, 200, 200, 300, 300);
+    a.key_up(KEY_ALT, {});
+    CHECK(says(a, "no selected area"));
+    CHECK(!a.drawing.area());
+    drag(a, 200, 200, 300, 200);
+    CHECK(says(a, "no room"));
+    rope_around(a, 200, 200, 300, 300);
+    a.key(KEY_ALT, {.alt = true}, false);
+    rope_around(a, 190, 190, 310, 310);
+    a.key_up(KEY_ALT, {});
+    CHECK(says(a, "Nothing is left"));
+    CHECK(!a.drawing.area());
+}
+
+TEST_CASE("an area can be a rectangle or an ellipse, which stand upright on a turned canvas") {
+    App a = small();
+    auto in = [&](double x, double y) {
+        const paint::Point p = a.camera.to_canvas(x, y);
+        return a.drawing.area()->has(int64_t(std::floor(p.x)), int64_t(std::floor(p.y)));
+    };
+    a.camera.turn_to(640, 400, 0.6);
+    plain(a, 'm');
+    auto next = [&] {
+        a.key('m', {.shift = true}, false);
+        a.key_up('m', {});
+    };
+    next();
+    CHECK(a.outline == Outline::Rectangle);
+    drag(a, 300, 200, 500, 400);
+    REQUIRE(a.drawing.area());
+    CHECK(in(303, 203));
+    CHECK(in(497, 203));
+    CHECK(in(303, 397));
+    CHECK(!in(297, 300));
+    CHECK(!in(400, 403));
+    next();
+    CHECK(a.outline == Outline::Ellipse);
+    drag(a, 500, 400, 300, 200);
+    CHECK(in(400, 300));
+    CHECK(in(400, 203));
+    CHECK(in(497, 300));
+    CHECK(!in(310, 210));
+    CHECK(!in(490, 390));
+    next();
+    CHECK(a.outline == Outline::Freehand);
+}
+
+TEST_CASE("a click beside an area, escape and undoing let go of it, and the dropper goes first") {
+    App a = small();
+    plain(a, 'm');
+    CHECK(a.frame(Panel::Area));
+    rope_around(a, 300, 200, 500, 400);
+    CHECK(a.drawing.area());
+    click(a, 700, 600);
+    CHECK(!a.drawing.area());
+    rope_around(a, 300, 200, 500, 400);
+    plain(a, '1');
+    CHECK(!a.frame(Panel::Area));
+    plain(a, 'i');
+    CHECK(a.picking);
+    plain(a, KEY_ESCAPE);
+    CHECK(!a.picking);
+    CHECK(a.drawing.area());
+    plain(a, KEY_ESCAPE);
+    CHECK(!a.drawing.area());
+    CHECK(a.draws == Draws::Free);
+    // The paint in it goes back with it, and the hand still selects.
+    drag(a, 200, 300, 600, 300);
+    plain(a, 'm');
+    rope_around(a, 300, 200, 500, 400);
+    CHECK(!a.handles().empty());
+    plain(a, KEY_ESCAPE);
+    CHECK(a.handles().empty());
+    CHECK(!a.drawing.area());
+    CHECK(a.draws == Draws::Select);
+    plain(a, KEY_ESCAPE);
+    CHECK(a.draws == Draws::Free);
+}
+
+TEST_CASE("delete empties an area on the marked layer, also with a brush in the hand") {
+    App a = small();
+    drag(a, 200, 300, 600, 300);
+    plain(a, 'm');
+    rope_around(a, 300, 200, 400, 400);
+    plain(a, '1');
+    plain(a, KEY_DELETE);
+    CHECK(!paints_at(a, 350, 300));
+    CHECK(paints_at(a, 250, 300));
+    CHECK(paints_at(a, 500, 300));
+    CHECK(a.drawing.area());
+    plain(a, KEY_DELETE);
+    CHECK(says(a, "nothing of “Layer 1” in the selected area"));
+    with_ctrl(a, 'z');
+    CHECK(paints_at(a, 350, 300));
+}
+
+TEST_CASE("another layer that is marked while areas are selected gives what it has in there") {
+    App a = small();
+    drag(a, 200, 300, 600, 300);
+    a.drawing.add_layer();
+    plain(a, 'm');
+    rope_around(a, 300, 200, 400, 400);
+    CHECK(a.handles().empty());
+    click_on(a, Panel::Layers, {What::Layer, a.drawing.layers()[0].id});
+    CHECK(a.drawing.at() == 0);
+    CHECK(!a.handles().empty());
+    drag(a, 350, 300, 350, 500);
+    CHECK(paints_at(a, 350, 500));
+    CHECK(!paints_at(a, 350, 300));
 }
 
 // Not in the present app.

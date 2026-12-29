@@ -18,6 +18,7 @@ namespace paint {
 struct TilesWere { uint64_t layer; std::vector<Old> tiles; };
 struct OpacityWas { uint64_t layer; float was; };
 struct MixWas { uint64_t layer; Mix was; };
+struct ClipWas { uint64_t layer; bool was; };
 struct NameWas { uint64_t layer; std::string was; };
 struct PlaceWas { uint64_t layer; size_t was; };  // counted from the lowest
 struct Added { uint64_t layer; };                 // it was not there
@@ -27,7 +28,7 @@ struct RefRemoved { Reference reference; size_t was; };
 struct RefPoseWas { uint64_t id; Pose was; };
 struct RefOpacityWas { uint64_t id; float was; };
 struct RefAboveWas { uint64_t id; bool was; };
-using Change = std::variant<TilesWere, OpacityWas, MixWas, NameWas, PlaceWas, Added, Removed, RefAdded, RefRemoved,
+using Change = std::variant<TilesWere, OpacityWas, MixWas, ClipWas, NameWas, PlaceWas, Added, Removed, RefAdded, RefRemoved,
                             RefPoseWas, RefOpacityWas, RefAboveWas>;
 
 struct Step {

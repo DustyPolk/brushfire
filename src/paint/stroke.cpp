@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "paint/numbers.hpp"
 
@@ -23,19 +24,19 @@ uint32_t seed_of(const Touch& t) {
 }  // namespace
 
 // port: stroke
-Stroke::Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const std::vector<float>& grain, Sheet& sheet)
-    : brush_(b), feel_(feel_of(b.tool)), keeps_(locked), zoom_(zoom), seed_(seed_of(t)), trail_(b.smooth, t), at_(trail_.tip()),
-      down_{t.x, t.y}, sprays_ns_(t.at_ns + SPRAY_NS), grain_(grain), sheet_(sheet) {
+Stroke::Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area)
+    : brush_(b), feel_(feel_of(b.tool)), keeps_(locked), zoom_(zoom), seed_(seed_of(t)), trail_(b.smooth, t), foot_{.at = trail_.tip()},
+      down_{t.x, t.y}, sprays_ns_(t.at_ns + SPRAY_NS), grain_(grain), sheet_(sheet), area_(area) {
     paint_ = b.tool == Tool::Eraser ? 0 : color | 0xff000000u;
-    trace_ = {at_};
+    trace_ = {foot_.at};
 }
 
 // Sets the first dab, or two of an airbrush, as Photoshop does with a click.
 void Stroke::touch_down() {
-    gone_ = 0;
-    dab(at_, 0);
-    if (feel_.builds) dab(at_, 0);
-    dot_ = {at_.pressure, at_.tilt};
+    foot_.gone = 0;
+    dab(foot_.at, 0);
+    if (feel_.builds) dab(foot_.at, 0);
+    dot_ = {foot_.at.pressure, foot_.at.tilt};
 }
 
 Stroke::Nib Stroke::nib(float pressure, float tilt) const {
@@ -49,7 +50,7 @@ void Stroke::follow(Touch t) {
     run(t.at_ns);
     trail_.follow(t, way_);
     walk(t.at_ns);
-    if (const Link tip = trail_.tip(); at_.x == tip.x && at_.y == tip.y) at_ = tip;  // it may be held differently now
+    if (const Link tip = trail_.tip(); foot_.at.x == tip.x && foot_.at.y == tip.y) foot_.at = tip;  // it may be held differently now
     const Link hand = trail_.hand();
     if (still_ && (length(minus({hand.x, hand.y}, down_)) * zoom_ > 3 || begun_.size() > STILL)) still_ = false;
     // Leaning can make a dot wider but weaker, or smaller. So only a harder press counts, and the lean is that of the start.
@@ -62,8 +63,8 @@ void Stroke::follow(Touch t) {
     way_.swap(begun_);
     begun_.clear();
     for (Link& l : way_) l.pressure = hand.pressure, l.tilt = dot_.tilt;
-    at_ = {down_.x, down_.y, hand.pressure, dot_.tilt};
-    trace_ = {at_};
+    foot_.at = {down_.x, down_.y, hand.pressure, dot_.tilt};
+    trace_ = {foot_.at};
     touch_down();
     walk(t.at_ns);
 }
@@ -83,7 +84,7 @@ void Stroke::run(uint64_t until) {
         } else {
             const Link tip = trail_.tip();
             dab(tip, 0);
-            gone_ = -far(at_, tip);  // the next one along the way is a gap from here
+            foot_.gone = -far(foot_.at, tip);  // the next one along the way is a gap from here
             sprays_ns_ += SPRAY_NS;
             still_ = false;
         }
@@ -94,43 +95,103 @@ void Stroke::run(uint64_t until) {
 // are more: so each gets one dab, and a line that slopes is as even as a level one.
 double Stroke::far(const Link& a, const Link& b) const {
     const double dx = b.x - a.x, dy = b.y - a.y;
-    return square_ ? std::max(std::abs(dx), std::abs(dy)) : std::hypot(dx, dy);
+    return foot_.square ? std::max(std::abs(dx), std::abs(dy)) : std::hypot(dx, dy);
 }
 
 // Sets dabs along the pieces of the way, a gap apart.
 void Stroke::walk(uint64_t now) {
     for (const Link& to : way_) {
-        const Link from = at_;
-        const double len = far(from, to);
-        double done = 0;
-        while (len - done >= std::max(gap_ - gone_, 0.0) && len > 0) {
-            done += std::max(gap_ - gone_, 0.0);
-            gone_ = 0;
-            const double t = done / len;
-            const Link l{lerp(from.x, to.x, t), lerp(from.y, to.y, t), lerp(from.pressure, to.pressure, float(t)),
-                         lerp(from.tilt, to.tilt, float(t))};
-            dab(l, halvings_);
-            sprays_ns_ = now + SPRAY_NS;
-        }
-        gone_ += len - done;
-        at_ = to;
+        if (step(to)) sprays_ns_ = now + SPRAY_NS;
         if (still_) begun_.push_back(to);
         note(to);
     }
     way_.clear();
 }
 
+// Walks one piece of the way. Says whether that left a dab.
+bool Stroke::step(const Link& to) {
+    const Link from = foot_.at;
+    const double len = far(from, to);
+    double done = 0;
+    bool any = false;
+    while (len - done >= std::max(foot_.gap - foot_.gone, 0.0) && len > 0) {
+        done += std::max(foot_.gap - foot_.gone, 0.0);
+        foot_.gone = 0;
+        const double t = done / len;
+        const Link l{lerp(from.x, to.x, t), lerp(from.y, to.y, t), lerp(from.pressure, to.pressure, float(t)),
+                     lerp(from.tilt, to.tilt, float(t))};
+        dab(l, foot_.halvings);
+        any = true;
+    }
+    foot_.gone += len - done;
+    foot_.at = to;
+    return any;
+}
+
+void Cover::set_aside(Patch p) {
+    const Patch all = joined(ahead, p);
+    if (all == ahead) return;
+    settled.resize(AREA);
+    auto keep = [&](int x0, int x1, int y) { std::copy(amount.begin() + y * SIDE + x0, amount.begin() + y * SIDE + x1, settled.begin() + y * SIDE + x0); };
+    for (int y = all.y0; y < all.y1; y++) {
+        // What was set aside already may have been painted on since.
+        if (ahead == NOTHING || y < ahead.y0 || y >= ahead.y1) keep(all.x0, all.x1, y);
+        else keep(all.x0, ahead.x0, y), keep(ahead.x1, all.x1, y);
+    }
+    ahead = all;
+}
+
+void Cover::put_back() {
+    for (int y = ahead.y0; y < ahead.y1; y++) {
+        const auto row = settled.begin() + y * SIDE;
+        std::copy(row + ahead.x0, row + ahead.x1, amount.begin() + y * SIDE + ahead.x0);
+    }
+    dirty = std::exchange(ahead, NOTHING);
+}
+
+// How much of the way from the smoothed tip to the hand is shown before the tip has gone it. With much smoothing that
+// would be a long straight line which swings about, so there the line trails the hand.
+double Stroke::ahead() const { return feel_.blends ? 0 : clamp((0.5 - double(brush_.smooth)) / 0.25, 0.0, 1.0); }
+
+Point Stroke::reached() const {
+    const Point tip = this->tip();
+    return plus(tip, times(minus({trail_.hand().x, trail_.hand().y}, tip), ahead()));
+}
+
+// Covers the rest of the way to the hand, as if it let go now. All of this is taken back after the picture, as the hand
+// may yet go elsewhere: so the stroke in the end does not depend on it.
+void Stroke::run_ahead() {
+    if (feel_.blends) return;  // what the finger carries cannot be taken back
+    const Foot was = foot_;
+    is_ahead_ = true;
+    Trail(trail_).run_ahead(ahead(), way_);
+    for (const Link& to : way_) step(to);
+    way_.clear();
+    end();
+    is_ahead_ = false;
+    foot_ = was;
+}
+
+void Stroke::fall_back() {
+    for (auto& [k, c] : covers_) {
+        if (c.settled.empty()) continue;
+        c.put_back();
+        spare_.push_back(std::move(c.settled));
+        c.settled = {};
+    }
+}
+
 void Stroke::dab(Link l, int halvings) {
     const Nib n = nib(l.pressure, l.tilt);
     const Tip tip = brush_.size <= 1 && n.radius <= 0.5f && !feel_.blends ? PIXEL : tip_of(n.radius, brush_.hard);
     const double least = feel_.blends || tip.square ? 1 : 0.5;
-    gap_ = std::max(double(feel_.gap) * 2 * double(n.radius), least);
-    square_ = tip.square;
-    halvings_ = 0;
+    foot_.gap = std::max(double(feel_.gap) * 2 * double(n.radius), least);
+    foot_.square = tip.square;
+    foot_.halvings = 0;
     // Large hard tips would leave bumps along the edge with that. With less flow the dabs show anyway, as in Photoshop.
     if (!feel_.blends && n.flow >= 1)
-        for (const double even = 1.2 * std::sqrt(0.8 * double(n.radius) * double(tip.shoulder)); gap_ > even && gap_ >= 2 * least; gap_ /= 2)
-            if (!tip.crisp) halvings_++;  // the edge of a solid one would get too thin
+        for (const double even = 1.2 * std::sqrt(0.8 * double(n.radius) * double(tip.shoulder)); foot_.gap > even && foot_.gap >= 2 * least; foot_.gap /= 2)
+            if (!tip.crisp) foot_.halvings++;  // the edge of a solid one would get too thin
     if (n.radius <= 0) return;
     if (feel_.blends) mix({l.x, l.y}, n, tip);
     else lay({l.x, l.y}, n, tip, halvings);
@@ -139,14 +200,20 @@ void Stroke::dab(Link l, int halvings) {
 void Stroke::lay(Point at, const Nib& n, const Tip& tip, int halvings) {
     if (n.flow <= 0) return;
     // What the last full dab covered needs no more from one that is no stronger.
-    const bool past = filled_.radius > 0 && filled_.opacity >= double(n.opacity);
+    const bool past = foot_.filled.radius > 0 && foot_.filled.opacity >= double(n.opacity);
     each_tile(at, double(tip.extent), [&](Cover& c, Patch on, double ox, double oy) {
-        const Disc done = past ? Disc{float(filled_.at.x - ox), float(filled_.at.y - oy), float(filled_.radius)} : Disc{};
+        const Disc done = past ? Disc{float(foot_.filled.at.x - ox), float(foot_.filled.at.y - oy), float(foot_.filled.radius)} : Disc{};
         const Dab d{float(at.x - ox), float(at.y - oy), tip, n.flow, n.opacity, halvings};
-        if (lay_dab(c.amount.data(), on, d, done)) c.add(on);
+        if (is_ahead_) {
+            if (c.settled.empty() && !spare_.empty()) c.settled = std::move(spare_.back()), spare_.pop_back();
+            c.set_aside(on);
+        }
+        if (!lay_dab(c.amount.data(), on, d, done)) return;
+        if (is_ahead_) c.dirty = joined(c.dirty, on);
+        else c.add(on);
     });
     // Half a pixel inside, so that rounding cannot matter.
-    if (n.flow >= 1 && !tip.tiny) filled_ = {at, double(tip.core) - 0.5, double(n.opacity)};
+    if (n.flow >= 1 && !tip.tiny) foot_.filled = {at, double(tip.core) - 0.5, double(n.opacity)};
 }
 
 void Stroke::mix(Point at, const Nib& n, const Tip& tip) {
@@ -185,6 +252,9 @@ Cover* Stroke::cover(Key k) {
     bool rubs = paint_ == 0;
     if (rubs && keeps_) return nullptr;  // nothing is erased on a locked layer
     Cover c;
+    if (area_) c.within = &area_->part(0, k);
+    // Paint can be taken up beside the area, and carried into it.
+    if (c.within && c.within->much == Stencil::Much::None && !feel_.blends) return nullptr;
     if (const Tile* t = sheet_.tile(0, k)) c.before = t->pixels;
     if (feel_.blends) {
         if (!c.before.empty()) loaded_ = true;
@@ -200,12 +270,12 @@ Cover* Stroke::cover(Key k) {
 
 // A last dab at the very end of the line, if the one before is not there already.
 void Stroke::end() {
-    if (!feel_.blends && gone_ > 0.25) {
-        int halvings = halvings_;
-        for (double part = gap_; part > 1.4 * gone_; part /= 2) halvings++;
-        dab(at_, halvings);
+    if (!feel_.blends && foot_.gone > 0.25) {
+        int halvings = foot_.halvings;
+        for (double part = foot_.gap; part > 1.4 * foot_.gone; part /= 2) halvings++;
+        dab(foot_.at, halvings);
     }
-    gone_ = 0;
+    foot_.gone = 0;
 }
 
 void Stroke::lift() {
@@ -216,29 +286,39 @@ void Stroke::lift() {
     if (trace_.back().x != tip.x || trace_.back().y != tip.y) trace_.push_back(tip);
 }
 
-void Stroke::show() {
+void Stroke::show(bool up_to_the_hand) {
     if (finger_) smear(*finger_, rubs_);
     rubs_.clear();
+    if (up_to_the_hand) run_ahead();
     const bool soft = brush_.hard < 1 || brush_.flow < 1;
     for (auto& [k, c] : covers_) {
         if (c.dirty == NOTHING) continue;
+        if (c.within && c.within->much == Stencil::Much::None) {
+            c.dirty = NOTHING;
+            continue;
+        }
+        const uint32_t* const beside = c.within && c.within->much == Stencil::Much::Some ? c.within->pixels.data() : nullptr;
         sheet_.edit(k, [&](uint32_t* px) {
-            if (!c.fine.empty()) return coarsen(px, c.fine.data(), c.before, c.dirty, keeps_);
+            if (!c.fine.empty()) return coarsen(px, c.fine.data(), c.before, c.dirty, keeps_, beside);
             const Noise noise{uint32_t(k.x) * SIDE, uint32_t(k.y) * SIDE, seed_};
             const Paper paper = feel_.grain > 0 ? Paper{grain_.data(), feel_.grain} : Paper{};
-            blend(px, c.before, c.amount.data(), c.dirty, paint_, brush_.opacity, keeps_, paper, soft ? &noise : nullptr);
+            blend(px, c.before, c.amount.data(), c.dirty, paint_, brush_.opacity, keeps_, paper, soft ? &noise : nullptr, beside);
         });
         c.dirty = NOTHING;
     }
+    fall_back();
 }
 
 std::vector<Old> Stroke::finish() {
     show();
     std::vector<Old> old;
     for (auto& [k, c] : covers_) {
-        if (c.hit == NOTHING) continue;
         const Tile* t = sheet_.tile(0, k);
-        if (feel_.blends && t && t->pixels == c.before) continue;  // mixed with its like
+        if (c.hit == NOTHING) {
+            if (t && c.before.empty()) sheet_.exchange(k, {});  // it was only ever painted ahead
+            continue;
+        }
+        if ((feel_.blends || area_) && t && t->pixels == c.before) continue;  // mixed with its like, or held off
         // A tile that was rubbed clean, or got too little to show, is no tile.
         if (t && is_blank(t->pixels)) sheet_.exchange(k, {});
         if (c.before.empty() && !sheet_.tile(0, k)) continue;
@@ -280,19 +360,19 @@ void Stroke::wipe() {
         } else refine(c.fine.data(), c.before, c.hit);
         c.dirty = joined(c.dirty, c.hit);
     }
-    filled_ = {};
+    foot_.filled = {};
 }
 
 void Stroke::redraw(const std::vector<Point>& way, Held h) {
     wipe();
     for (auto& [k, c] : covers_) c.hit = NOTHING;
-    gone_ = 0;
+    foot_.gone = 0;
     finger_.reset();
     rubs_.clear();
     loaded_ = false;
-    at_ = {way[0].x, way[0].y, h.pressure, h.tilt};
+    foot_.at = {way[0].x, way[0].y, h.pressure, h.tilt};
     still_ = false;
-    dab(at_, 0);
+    dab(foot_.at, 0);
     for (size_t i = 1; i < way.size(); i++) way_.push_back({way[i].x, way[i].y, h.pressure, h.tilt});
     walk(0);
     end();

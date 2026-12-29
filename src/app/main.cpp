@@ -60,16 +60,18 @@ private:
     std::thread thread_;
 };
 
-// How many milliseconds to wait for something to happen. Below 0 there is nothing else to do.
-int patience(const Desk& d, const Copier& copier) {
-    if (d.app.is_busy()) return 0;
+// How many milliseconds to wait for something to happen. Below 0 there is nothing else to do. `next` is when the screen
+// is ready for another picture.
+int patience(const Desk& d, const Copier& copier, uint64_t next) {
     const uint64_t now = SDL_GetTicksNS();
     uint64_t wait = FOREVER;
     auto until = [&](uint64_t t) { wait = std::min(wait, t > now ? t - now : 0); };
+    if (d.app.is_busy()) until(next);
     if (d.picker) wait = LOOK_NS;
     if (copier.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
     else if (const auto due = d.copy_due()) until(*due);
     if (!d.app.note.empty()) until(d.app.note_until);
+    if (wait == 0) return 0;
     return wait == FOREVER ? -1 : int(std::min<uint64_t>(wait / 1'000'000 + 1, std::numeric_limits<int>::max()));
 }
 
@@ -92,9 +94,15 @@ void run(const char* path) {
     else d.bring_back("");
     show(d);
     Copier copier(d);
+    uint64_t shown = SDL_GetTicksNS();
     while (!d.over) {
+        // What the hand does is shown at once, so that the screen always has a fresh picture to take. But two for each
+        // that it takes are enough, however often a mouse tells its place. This is before SDL looks what happened, or it
+        // would be old news after the pause.
+        const uint64_t beat = d.view.beat_ns();
+        if (const uint64_t now = SDL_GetTicksNS(), next = shown + beat / 2; now < next) SDL_DelayNS(next - now);
         SDL_Event e;
-        bool some = SDL_WaitEventTimeout(&e, patience(d, copier));
+        bool some = SDL_WaitEventTimeout(&e, patience(d, copier, shown + beat));
         const bool stale = some || d.app.is_busy();
         // All of them, before the next picture.
         for (; some; some = SDL_PollEvent(&e)) d.take(e);
@@ -104,7 +112,10 @@ void run(const char* path) {
         d.attend();
         d.app.tick(now);
         // Nothing is drawn while nothing happens.
-        if (stale || noted || !d.app.note.empty() || d.app.away != away) show(d);
+        if (stale || noted || !d.app.note.empty() || d.app.away != away) {
+            show(d);
+            shown = SDL_GetTicksNS();
+        }
         copier.keep();
     }
     d.picker.reset();

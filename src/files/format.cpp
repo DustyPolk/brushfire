@@ -2,6 +2,7 @@
 
 #include <zstd.h>
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -17,7 +18,7 @@ static_assert(std::endian::native == std::endian::little, "files hold numbers th
 namespace {
 
 constexpr char MAGIC[] = {'B', 'L', 'O', 'O', 'D', 'R', 'A', 'W'};
-constexpr uint32_t VERSION = 4;
+constexpr uint32_t VERSION = 5;
 constexpr size_t TILE_BYTES = size_t(AREA) * 4;
 constexpr int EFFORT = 3;  // of zstd
 
@@ -94,6 +95,7 @@ Layer unpack_layer(Reader& in, uint32_t version, ZSTD_DCtx* zstd) {
     l.shown = version < 4 ? flags != 0 : (flags & 1) != 0;
     l.locked = version >= 4 && (flags & 2) != 0;
     l.mix = version >= 4 && (flags & 4) != 0 ? Mix::Multiply : Mix::Normal;
+    l.clipped = version >= 5 && (flags & 8) != 0;
     l.opacity = in.opacity();
     l.name = in.text();
     l.sheet = unpack_tiles(in, zstd);
@@ -126,6 +128,7 @@ Reference unpack_reference(Reader& in) {
 
 // The oldest version that can hold all of it, so that an older app can open whatever it understands.
 uint32_t version_of(const Outline& o) {
+    if (std::any_of(o.layers.begin(), o.layers.end(), [](const auto& l) { return l.clipped; })) return 5;
     for (const auto& l : o.layers)
         if (l.locked || l.mix == Mix::Multiply) return 4;
     return o.refs.empty() ? 2 : 3;
@@ -165,7 +168,7 @@ Bytes Packer::pack(const Pixels& pixels) {
 
 Outline outline_of(const Drawing& d, const Camera& camera) {
     Outline o{camera, d.at(), {}, {}};
-    for (const Layer& l : d.layers()) o.layers.push_back({l.id, l.name, l.opacity, l.shown, l.locked, l.mix, l.sheet.sorted_keys()});
+    for (const Layer& l : d.layers()) o.layers.push_back({l.id, l.name, l.opacity, l.shown, l.locked, l.clipped, l.mix, l.sheet.sorted_keys()});
     for (const Reference& r : d.references()) o.refs.push_back({r.id, r.name, r.pose, r.opacity, r.shown, r.above});
     return o;
 }
@@ -178,7 +181,8 @@ Bytes filled(const Outline& o, const Store& store) {
     put(out, uint32_t(o.layers.size()));
     put(out, uint32_t(o.at));
     for (const auto& l : o.layers) {
-        put(out, uint32_t(l.shown ? 1 : 0) | uint32_t(l.locked ? 2 : 0) | uint32_t(l.mix == Mix::Multiply ? 4 : 0));
+        put(out, uint32_t(l.shown ? 1 : 0) | uint32_t(l.locked ? 2 : 0) | uint32_t(l.mix == Mix::Multiply ? 4 : 0) |
+                     uint32_t(l.clipped ? 8 : 0));
         put(out, l.opacity);
         put(out, l.name);
         put(out, uint32_t(l.keys.size()));

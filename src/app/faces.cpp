@@ -133,12 +133,14 @@ void draw_row(Board& b, const RowFace& r, double y, const std::optional<Spot>& h
     if (r.shown) b.shape(icons::PUPIL, 9, y + 6.5, 17, eye);
     if (spots.goes) b.icon(icons::CROSS, PANEL_W - 22, y + 8.5, 13, 2.4, {on_cross ? WHITE : SOFT});
     if (line) return draw_line(b, *line, {32, y + 4, PANEL_W - 64, ROW_H - 8}, font);
-    double room = PANEL_W - 72;
+    const double in = r.clipped ? 16 : 0;
+    if (r.clipped) b.icon(icons::CLIPPED, 34, y + 8, 14, 2.3, ink);
+    double room = PANEL_W - 72 - in;
     if (r.locked) {
         room -= 16;
         b.icon(icons::LOCK, PANEL_W - 45, y + 8.5, 13, 2.1, ink);
     }
-    b.text(font, font.fit(r.name, 12.5, room), 36, y + 19.5, 12.5, ink);
+    b.text(font, font.fit(r.name, 12.5, room), 36 + in, y + 19.5, 12.5, ink);
 }
 
 // What the pointer is on, if that is a part of this panel.
@@ -365,15 +367,16 @@ LayersFace LayersFace::of(const App& a) {
     const paint::Layer& marked = a.drawing.layer();
     std::vector<RowFace> rows;
     for (uint64_t id : a.rows())
-        for (const paint::Layer& l : layers)
-            if (l.id == id) rows.push_back({id, l.name, l.shown, l.locked, id == marked.id});
+        for (size_t i = 0; i < layers.size(); i++)
+            if (const paint::Layer& l = layers[i]; l.id == id) rows.push_back({id, l.name, l.shown, l.locked, id == marked.id, a.drawing.is_clipped(i)});
     return {.scale = a.scale, .hover = on(a, Panel::Layers), .rows = std::move(rows), .all = layers.size(), .above = a.first_row(),
-            .opacity = marked.opacity, .locked = marked.locked, .multiplies = marked.mix == paint::Mix::Multiply, .can_merge = a.drawing.can_merge(),
+            .opacity = marked.opacity, .locked = marked.locked, .clipped = marked.clipped, .can_clip = a.drawing.at() > 0 || marked.clipped,
+            .multiplies = marked.mix == paint::Mix::Multiply, .can_merge = a.drawing.can_merge(),
             .naming = a.naming, .line = a.naming ? a.line : Line{}};
 }
 
 Board LayersFace::draw(const Font& font) const {
-    Board b = titled(LIST_HEAD + double(rows.size()) * ROW_H + LIST_FOOT, scale, "Layers", hover, font);
+    Board b = titled(LIST_HEAD + double(rows.size()) * ROW_H + LAYERS_FOOT, scale, "Layers", hover, font);
     for (const Part& p : layer_parts(ids_of(rows), all == 1)) {
         const bool lit = hover == p.spot;
         switch (p.spot.what) {
@@ -381,7 +384,11 @@ Board LayersFace::draw(const Font& font) const {
             case What::Fade: draw_slider(b, p.at, p.at.y + p.at.h / 2, double(opacity), lit); break;
             case What::Lock:
                 draw_button(b, p.at, locked, lit);
-                b.icon(icons::LOCK, middle(p.at) - 7.5, p.at.y + 3, 15, 2.1, {TEXT});
+                draw_label(b, font, p.at, "Alpha lock");
+                break;
+            case What::Clip:
+                draw_button(b, p.at, clipped, lit, can_clip);
+                draw_label(b, font, p.at, "Clipping mask", can_clip);
                 break;
             case What::Multiply:
                 draw_button(b, p.at, multiplies, lit);
@@ -469,6 +476,44 @@ Board QuestionFace::draw(const Font& font) const {
         box(b, p.at, 4, {i == 0 ? CHOSEN : 0x555555});
         if (lit) box(b, p.at, 4, {WHITE, 0.12});
         b.text_mid(font, exports ? exporting[i] : leaving[i], middle(p.at), p.at.y + 20.5, 12.5, {TEXT});
+    }
+    return b;
+}
+
+AreaFace AreaFace::of(const App& a) { return {a.scale, on(a, Panel::Area), a.outline, a.joins_now(), a.drawing.area() != nullptr}; }
+
+Board AreaFace::draw(const Font& font) const {
+    Board b = body(AREA_W, AREA_H, 6, scale);
+    b.frame(0, 0, AREA_W, AREA_H, 6, 1, {EDGE});
+    for (const double x : {123.0, 255.0}) b.rect(x, 9, 1 / scale, AREA_H - 18, 0, {WHITE, 0.18});
+    for (const Part& p : area_parts()) {
+        const bool lit = hover == p.spot;
+        const Frame label{p.at.x, p.at.y + 4, p.at.w, p.at.h};
+        switch (p.spot.what) {
+            case What::Outline: {
+                const Outline kind = Outline(p.spot.n);
+                draw_button(b, p.at, kind == outline, lit);
+                b.icon(kind == Outline::Freehand ? icons::LASSO : kind == Outline::Rectangle ? icons::RECTANGLE : icons::ELLIPSE, middle(p.at) - 9, p.at.y + 5, 18, 1.9, {TEXT});
+                break;
+            }
+            case What::Add:
+                draw_button(b, p.at, joins == paint::Joins::Add, lit);
+                draw_label(b, font, label, "Add");
+                break;
+            case What::Take:
+                draw_button(b, p.at, joins == paint::Joins::Take, lit);
+                draw_label(b, font, label, "Remove");
+                break;
+            case What::Invert:
+                draw_button(b, p.at, false, lit, has_area);
+                draw_label(b, font, label, "Invert", has_area);
+                break;
+            case What::Drop:
+                draw_button(b, p.at, false, lit, has_area);
+                draw_label(b, font, label, "Clear", has_area);
+                break;
+            default: break;
+        }
     }
     return b;
 }

@@ -321,6 +321,7 @@ uint64_t print_all(const Drawing& d) {
         add(l.id);
         add(std::bit_cast<uint32_t>(l.opacity));
         add(l.mix == Mix::Multiply);
+        add(l.clipped);
         for (char c : l.name) add(uint8_t(c));
         for (Key k : l.sheet.sorted_keys()) {
             add(uint32_t(k.x));
@@ -352,7 +353,7 @@ TEST_CASE("whatever is done, each state of the way back is one and the same draw
         std::map<uint64_t, uint64_t> seen = {{0, print_all(d)}};
         for (int turn = 0; turn < 120; turn++) {
             uint64_t any = id_of(d, dice.roll(d.layers().size()));
-            switch (dice.roll(15)) {
+            switch (dice.roll(16)) {
                 case 0: case 1: case 2: {
                     const Brush tools[] = {FULL, RUBBER, faint(FULL, 0.3f)};
                     double x = double(dice.roll(300));
@@ -371,6 +372,7 @@ TEST_CASE("whatever is done, each state of the way back is one and the same draw
                 case 11: d.toggle_layer(any); break;
                 case 12: for (uint64_t n = dice.roll(6); n > 0; n--) d.undo(); break;
                 case 13: d.mix_layer(dice.roll(2) == 0 ? Mix::Normal : Mix::Multiply); break;
+                case 14: d.clip_layer(!d.layer().clipped); break;
                 default: for (uint64_t n = dice.roll(6); n > 0; n--) d.redo();
             }
             d.lift();
@@ -526,4 +528,160 @@ TEST_CASE("a normal layer does not become a part of one that multiplies") {
     CHECK(!d.can_merge());
     d.mix_layer(Mix::Multiply);
     CHECK(d.can_merge());
+}
+
+// Clipping
+
+namespace {
+
+// Whether a tile of all layers together is what they are pixel by pixel.
+int unlike_pixels(Drawing& d, Pixels& out) {
+    out.assign(AREA, 0);
+    d.flatten(0, {0, 0}, out.data());
+    int n = 0;
+    for (int y = 0; y < SIDE; y++)
+        for (int x = 0; x < SIDE; x++) n += out[size_t(y * SIDE + x)] != d.pixel(x, y);
+    return n;
+}
+
+// Red paper, a soft shape on it, and stripes that are clipped to the shape and go beyond it.
+Drawing clipped() {
+    Drawing d;
+    for (double y : {60.0, 95.0, 130.0, 165.0, 200.0}) stripe(d, with(FULL, 60), RED, 40, 240, y);
+    d.add_layer();
+    for (int i = 0; i < 4; i++) stripe(d, {Tool::Air, 90, 0.7f, 0}, 0x40c0f0, 100, 170, 130);
+    d.add_layer();
+    stripe(d, faint(FULL, 0.6f), 0xff2010, 20, 250, 120);
+    d.clip_layer(true);
+    return d;
+}
+
+}  // namespace
+
+TEST_CASE("a clipped layer is only seen on the paint of the one below") {
+    Drawing d;
+    stripe(d, FULL, RED, 60, 120, 100);
+    d.add_layer();
+    stripe(d, FULL, 0x00ff00, 20, 230, 100);
+    CHECK(d.pixel(200, 100) == 0xff00ff00);
+    CHECK(d.bounds()->x1 > 230);
+    d.clip_layer(true);
+    CHECK(d.is_clipped(1));
+    CHECK(d.pixel(90, 100) == 0xff00ff00);
+    CHECK(d.pixel(200, 100) == 0);
+    CHECK(d.bounds() == d.layers()[0].sheet.bounds());
+    // The paint is still there, and comes back.
+    CHECK(d.undo());
+    CHECK(d.pixel(200, 100) == 0xff00ff00);
+    CHECK(d.redo());
+    CHECK(d.pixel(200, 100) == 0);
+    // Where the base grows, more of it is seen. What the base has on top of it does not matter.
+    d.choose(id_of(d, 0));
+    stripe(d, FULL, RED, 180, 220, 100);
+    CHECK(d.pixel(200, 100) == 0xff00ff00);
+    // Without the base there is nothing to see.
+    d.toggle_layer(id_of(d, 0));
+    CHECK(d.pixel(90, 100) == 0);
+    CHECK(!d.shows(1));
+    CHECK(!d.bounds());
+}
+
+TEST_CASE("clipped layers and their base are as strong and mix as the base does") {
+    for (Mix mix : {Mix::Normal, Mix::Multiply})
+        for (Mix base_mix : {Mix::Normal, Mix::Multiply}) {
+            Drawing d = clipped();
+            d.mix_layer(mix);
+            d.add_layer();
+            stripe(d, faint(FULL, 0.4f), 0x20ff20, 20, 250, 150);
+            d.clip_layer(true);
+            d.choose(id_of(d, 1));
+            d.mix_layer(base_mix);
+            d.fade_layer(0.6f);
+            d.lift();
+            Pixels out;
+            CHECK(unlike_pixels(d, out) == 0);
+            // The same by hand: the base with the others on it as one layer, which is as see-through as the base.
+            uint32_t most = 0;
+            int other = 0;
+            for (int y = 90; y < 180; y++)
+                for (int x = 60; x < 220; x++) {
+                    const auto& l = d.layers();
+                    uint32_t p = atop(l[1].sheet.pixel(x, y), l[2].sheet.pixel(x, y), 1, mix == Mix::Multiply);
+                    p = atop(p, l[3].sheet.pixel(x, y), 1, false);
+                    other += (p >> 24) != (l[1].sheet.pixel(x, y) >> 24);
+                    most = std::max(most, apart(over(l[0].sheet.pixel(x, y), p, 0.6f, base_mix == Mix::Multiply), d.pixel(x, y)));
+                }
+            CHECK(other == 0);
+            CHECK(most == 0);
+        }
+}
+
+TEST_CASE("the lowest layer cannot be clipped, and one that gets there shows all of itself") {
+    Drawing d;
+    d.clip_layer(true);
+    CHECK(!d.layer().clipped);
+    CHECK(!d.can_undo());
+    d = clipped();
+    d.move_layer(id_of(d, 2), 0);
+    d.lift();
+    CHECK(!d.is_clipped(0));
+    CHECK(d.layers()[0].sheet.pixel(5, 120) == d.pixel(5, 120));
+    CHECK(d.pixel(5, 120) != 0);
+}
+
+TEST_CASE("a new layer between a base and what is clipped to it does not come between them") {
+    Drawing d = clipped();
+    const uint32_t was = d.pixel(130, 120);
+    d.choose(id_of(d, 1));
+    d.add_layer();
+    CHECK(d.at() == 2);
+    CHECK(d.is_clipped(2));
+    CHECK(d.pixel(130, 120) == was);
+    // On top of all of them it is one of its own.
+    d.choose(id_of(d, 3));
+    d.add_layer();
+    CHECK(!d.is_clipped(4));
+}
+
+TEST_CASE("merging with clipped layers leaves the picture as it was, or is not done") {
+    for (Mix mix : {Mix::Normal, Mix::Multiply}) {
+        Drawing d = clipped();
+        d.mix_layer(mix);
+        d.fade_layer(0.8f);
+        d.lift();
+        d.add_layer();
+        stripe(d, faint(FULL, 0.4f), 0x20ff20, 20, 250, 150);
+        // It would lose what is beside the base.
+        CHECK(!d.can_merge());
+        d.clip_layer(true);
+        d.choose(id_of(d, 1));
+        d.fade_layer(0.5f);
+        d.lift();
+        // The others would be seen on all of both then.
+        CHECK(!d.can_merge());
+        Pixels before, after;
+        CHECK(unlike_pixels(d, before) == 0);
+        d.choose(id_of(d, 2));
+        CHECK(d.can_merge());
+        d.merge_down();
+        CHECK(d.layers().size() == 3);
+        CHECK(d.layer().opacity == 0.5f);
+        CHECK(unlike_pixels(d, after) == 0);
+        uint32_t most = 0;
+        for (size_t i = 0; i < before.size(); i++) most = std::max(most, apart(before[i], after[i]));
+        CHECK(most <= 1);
+        CHECK(d.undo());
+        CHECK(unlike_pixels(d, after) == 0);
+        CHECK(after == before);
+        if (mix == Mix::Multiply) continue;
+        // Two that are clipped to the same one.
+        d.choose(id_of(d, 3));
+        CHECK(d.can_merge());
+        d.merge_down();
+        CHECK(d.is_clipped(2));
+        unlike_pixels(d, after);
+        most = 0;
+        for (size_t i = 0; i < before.size(); i++) most = std::max(most, apart(before[i], after[i]));
+        CHECK(most <= 2);
+    }
 }

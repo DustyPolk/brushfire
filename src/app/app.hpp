@@ -106,6 +106,7 @@ public:
         float shows;
     };
     std::optional<Tether> tether() const;
+    paint::Joins joins_now() const;  // with the keys that are held
 
     void use_tool(paint::Tool t);
     void choose(uint32_t rgb);
@@ -117,6 +118,8 @@ public:
     std::array<paint::Brush, paint::TOOLS> brushes = paint::FRESH;
     paint::Tool tool = paint::Tool::Ink;
     Draws draws = Draws::Free;
+    Outline outline = Outline::Freehand;            // around the next area that is selected
+    paint::Joins joins = paint::Joins::New;         // and what becomes of the one that is
     look::Hsv color{0.63, 0, 0};
     std::vector<uint32_t> recent;  // the colors that were painted with last
     double w, h, scale;            // the window in units, and how many of its pixels make up a unit
@@ -156,7 +159,7 @@ private:
     struct Shaping { paint::Point from; bool begun; };          // the far corner of a new shape
     struct Pulling { paint::Grip grip; paint::Point from; };    // a handle
     struct Cutting { paint::Point from; };                      // the far corner of a part of the canvas
-    struct Roping {};                                           // the end of a line around something
+    struct Roping { paint::Point from; Outline outline; paint::Joins joins; };  // the end of a line around something
     struct Posing { uint64_t id; paint::Grip grip; paint::Point from; paint::Pose start; };  // a reference image
     using Hold = std::variant<Nothing, Stroking, Ruling, Panning, Turning, Pressing, Dragging, Carrying, Dropping, Shaping, Pulling, Cutting, Roping, Posing>;
     template <class... T>
@@ -182,22 +185,27 @@ private:
     paint::Point place_at(double x, double y) const { return camera.to_canvas(x, y); }
     paint::Touch touch(const Hand& hand) const;
     paint::Brush held_brush() const;
+    bool drops() const;
     bool takes_aim() const;
     void put_down(const Hand& hand, std::optional<paint::Point> from);
     void rule();
     bool layer_takes_paint();
     void fill_at(const Hand& hand);
     paint::Area sight() const;
-    void toggle_draws(Draws d) { draws = draws == d ? Draws::Free : d; }
+    void draw_as(Draws d);
+    void toggle_draws(Draws d) { draw_as(draws == d ? Draws::Free : d); }
     void stretch();
     void perfect();
 
-    // Pieces of a layer.
+    // Areas, and pieces of a layer.
     bool can_select();
     void select_all();
-    bool take_up(const std::optional<std::vector<paint::Point>>& around);
+    void take_up();
     void throw_rope(const Hand& hand);
     void close_rope();
+    void next_outline();
+    void invert_area();
+    void delete_piece();
     bool over_piece() const;
 
     // Reference images.
@@ -233,6 +241,7 @@ private:
     void scroll_by(double rows);
     void reveal();
     void toggle_lock();
+    void toggle_clip();
     void delete_layer(uint64_t id);
 
     // The drawing.

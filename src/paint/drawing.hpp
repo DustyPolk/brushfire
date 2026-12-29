@@ -11,6 +11,7 @@
 #include "paint/lift.hpp"
 #include "paint/reference.hpp"
 #include "paint/shape.hpp"
+#include "paint/stencil.hpp"
 #include "paint/stroke.hpp"
 #include "paint/tries.hpp"
 
@@ -30,6 +31,7 @@ enum class Filled {
     Same,
     Open,  // the place goes on without an end
     Vast,  // it may have an end, but too far away
+    Beside,  // it is not in the selected area
 };
 // What became of taking up a piece of a layer.
 enum class Picked {
@@ -57,7 +59,8 @@ public:
     void lift();                 // ends the stroke or whatever else the hand was changing
     void settle();               // the hand is done with all that it was making
     bool is_drawing() const { return stroke_ != nullptr; }
-    std::optional<Point> tip() const;  // where the stroke that is being made has got to
+    // Where the stroke that is being made has got to, and where the line ends that is shown of it.
+    std::optional<Point> tip() const, reached() const;
 
     // Fills the place around a pixel on the marked layer, up to where the layers look different, or clears it if there
     // is no color. `sight` is where the lines around it are looked for first.
@@ -79,12 +82,20 @@ public:
     // Makes the last stroke into the shape it was meant to be, or a shape into a more regular one. Says whether there
     // was anything to do that with.
     bool perfect();
-    // Takes up all of the marked layer, or only what is inside of a line through some places.
-    Picked take_up(const std::optional<std::vector<Point>>& around = {});
+    // Takes up what the marked layer has in the selected area, or all of it if there is none.
+    Picked take_up();
     bool has_moved_piece() const { return lifted_ && lifted_->has_moved(); }
     // Whether a place is in the box around the piece, which is wide enough to take hold of a thin one.
     bool holds(Point p, double unit) const;
     void delete_piece();
+
+    // The area that is selected, or nullptr. Paint only goes there, on any layer. It is no part of what is drawn, so there
+    // is no way back to another one. A piece that was moved takes it away.
+    const Stencil* area() const { return area_.get(); }
+    uint64_t area_no() const { return area_no_; }  // another number for every area
+    void select(std::vector<Point> around, Joins how);
+    void invert_area();
+    void drop_area();
 
     bool undo();
     bool redo();
@@ -99,6 +110,10 @@ public:
     void delete_layer(uint64_t id);
     void rename_layer(uint64_t id, const std::string& name);
     void mix_layer(Mix mix);  // the marked one
+    void clip_layer(bool on);  // the marked one as well
+    bool is_clipped(size_t i) const { return paint::is_clipped(layers_, i); }
+    const Layer& base_of(size_t i) const { return layers_[paint::base_of(layers_, i)]; }
+    bool shows(size_t i) const { return paint::shows(layers_, i); }  // or it is hidden, or what it is clipped to is
     bool can_merge() const;
     void merge_down();
     // These two are one step until `lift`, however often they go on.
@@ -154,12 +169,15 @@ private:
     void show_piece();
     void end_piece();
     void finish_piece();
+    void forget_area();
     void add_tiles(std::vector<Old> tiles);
 
     std::vector<Layer> layers_;
     size_t at_ = 0;
     std::vector<Reference> references_;
     History history_;
+    std::unique_ptr<Stencil> area_;  // strokes look at it, so they end before it changes
+    uint64_t area_no_ = 0;
     uint64_t next_ = 0, next_ref_ = 0;  // ids for the next new layer and reference
     // It paints on the sheet of the marked layer, so it ends before the layers change.
     std::unique_ptr<Stroke> stroke_;

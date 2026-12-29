@@ -79,7 +79,7 @@ bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
 }
 
 void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps,
-           Paper paper, const Noise* noise) {
+           Paper paper, const Noise* noise, const uint32_t* beside) {
     const float fixed = keeps ? 0.0f : 1.0f, scaled = keeps ? 1.0f / 255.0f : 0.0f;
     constexpr U8 ALONG = {0, 1, 2, 3, 4, 5, 6, 7};
     for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
@@ -92,6 +92,7 @@ void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, ui
             k = g * (0.3f + 0.7f * k);
         }
         k *= opacity;
+        if (beside) k *= 1.0f - channel8(load(beside + at), 24) * (1.0f / 255.0f);
         F8 share = fixed + channel8(old, 24) * scaled;
         F8 round = all(0.5f);
         if (noise) {

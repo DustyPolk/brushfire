@@ -14,6 +14,7 @@
 #include "paint/point.hpp"
 #include "paint/sheet.hpp"
 #include "paint/smear.hpp"
+#include "paint/stencil.hpp"
 #include "paint/tip.hpp"
 #include "paint/trail.hpp"
 
@@ -25,12 +26,16 @@ struct Held {
 };
 struct Cover {
     std::vector<float> amount, fine;  // one of the two: fine for Blend, amount for the others
+    std::vector<float> settled = {};  // the amount in `ahead` without what is only painted ahead, while there is some
     Pixels before;                    // empty if there was no tile
-    Patch dirty = NOTHING, hit = NOTHING;
+    Patch dirty = NOTHING, hit = NOTHING, ahead = NOTHING;
+    const Stencil::Part* within = nullptr;  // the part that paint may go on, if it may not go everywhere
     void add(Patch p) {
         dirty = joined(dirty, p);
         hit = joined(hit, p);
     }
+    void set_aside(Patch p);  // before it is painted ahead
+    void put_back();
 };
 
 struct Way {  // where a stroke went, and how the tool was held on the whole
@@ -41,20 +46,23 @@ struct Way {  // where a stroke went, and how the tool was held on the whole
 class Stroke {
 public:
     // Nothing is painted before `touch_down`, `follow` or `redraw`. The sheet must stay where it is until the stroke
-    // is finished.
-    Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const std::vector<float>& grain, Sheet& sheet);
+    // is finished, and so must the area that paint may go on, if there is one.
+    Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area = nullptr);
 
     const Brush& brush() const { return brush_; }
     uint32_t paint() const { return paint_; }
     double zoom() const { return zoom_; }
-    Point tip() const { return {trail_.tip().x, trail_.tip().y}; }
+    Point tip() const { return {trail_.tip().x, trail_.tip().y}; }  // where the smoothed line is
+    Point reached() const;                                          // where the line ends that is shown up to the hand
     size_t tiles() const { return covers_.size(); }  // how many it takes up room for
 
     void touch_down();          // puts the tip down where the stroke begins
     void follow(Touch t);       // the hand is at a new place, or presses differently
     void rest(uint64_t now);    // for every picture: lets the tip catch up, and an airbrush go on
     void lift();                // the hand leaves: the line goes on to where it was
-    void show();                // paints what was covered since the last time; once for every picture, not every event
+    // Paints what was covered since the last time; once for every picture, not every event. While the hand is still
+    // drawing, the line can be shown up to it, though the last part of it is not settled yet.
+    void show(bool up_to_the_hand = false);
     std::vector<Old> finish();  // ends the stroke, and gives the tiles as they were
 
     // For shapes: a stroke along a given way, with the tool held the same everywhere.
@@ -67,6 +75,10 @@ private:
     Nib nib(float pressure, float tilt) const;
     void run(uint64_t until);
     void walk(uint64_t now);
+    bool step(const Link& to);
+    double ahead() const;
+    void run_ahead();
+    void fall_back();
     double far(const Link& a, const Link& b) const;
     void dab(Link l, int halvings);
     void end();
@@ -86,12 +98,17 @@ private:
     std::map<Key, Cover> covers_;
     Trail trail_;
     std::vector<Link> way_;  // the pieces that are settled and not walked yet
-    Link at_;                // walked up to here
-    double gap_ = 1;         // from the last dab to the next
-    bool square_ = false;    // the last dab was of one pixel
-    double gone_ = 0;        // and how far of that is walked
-    int halvings_ = 0;       // how often the tool's own gap was halved for it
-    struct { Point at; double radius = 0, opacity = 0; } filled_;  // the core of the last dab at full flow
+    struct Core { Point at; double radius = 0, opacity = 0; };
+    struct Foot {
+        Link at;               // walked up to here
+        double gap = 1;        // from the last dab to the next
+        bool square = false;   // the last dab was of one pixel
+        double gone = 0;       // and how far of that is walked
+        int halvings = 0;      // how often the tool's own gap was halved for it
+        Core filled = {};      // of the last dab at full flow
+    } foot_;
+    bool is_ahead_ = false;                  // the dabs are only for the next picture
+    std::vector<std::vector<float>> spare_;  // room for amounts, to use again
     // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder.
     Point down_;
     bool still_ = true;
@@ -104,6 +121,7 @@ private:
     bool loaded_ = false;  // the finger has come by paint
     const std::vector<float>& grain_;
     Sheet& sheet_;
+    const Stencil* area_;
 };
 
 }  // namespace paint

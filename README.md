@@ -20,6 +20,17 @@ Each tool keeps its own settings.
 - **Hardness** and **Flow:** the sliders on the Brush panel. Shift+`[` and Shift+`]` change the hardness. Blend has no flow.
 - **Straight line:** Shift+click draws from where the last stroke ended.
 
+## Where paint may go
+
+- **Alpha lock** (`K`, or the button on the Layers panel): paint only goes on what the layer has already.
+- **Clipping mask** (`J`, or the button beside that): the layer only shows where there is paint on the layer below. Several layers can be
+  clipped to the same one. The layer that they are clipped to can still be changed.
+- **Selected area** (`M`): draw a line around something, then take a brush. Paint only goes in there, on any layer. What is outside has
+  stripes over it.
+  - `Shift+M` changes between a free line, a rectangle and an ellipse. Shift adds to the area, and Alt takes away from it.
+  - `Ctrl+I` turns it inside out. `Ctrl+D` or Escape ends it. Delete empties it on the marked layer.
+  - As long as `M` is on, what the marked layer has in the area can be moved, resized and turned. Once it was moved, the area is gone.
+
 ## Check
 
     ./check.sh          all tests with GCC, Clang and the sanitizers

@@ -56,6 +56,7 @@ Panel Spot::panel() const {
         case What::NewLayer:
         case What::Fade:
         case What::Lock:
+        case What::Clip:
         case What::Multiply:
         case What::Merge:
         case What::Layer:
@@ -70,6 +71,11 @@ Panel Spot::panel() const {
         case What::RefDelete: return Panel::Refs;
         case What::Answer:
         case What::Bare: return Panel::Question;
+        case What::Outline:
+        case What::Add:
+        case What::Take:
+        case What::Invert:
+        case What::Drop: return Panel::Area;
         default: return Panel::Bar;
     }
 }
@@ -132,10 +138,11 @@ std::vector<Part> color_parts() {
 std::vector<Part> layer_parts(const std::vector<uint64_t>& rows, bool only) {
     std::vector<Part> out;
     const double y = add_list(out, Panel::Layers, What::NewLayer, What::Fade, rows, What::Eye, What::Delete, What::Layer, only) + 5;
-    constexpr double high = LIST_FOOT - 11;
-    out.push_back({{What::Lock}, {6, y, 28, high}});
-    out.push_back({{What::Multiply}, {38, y, 66, high}});
-    out.push_back({{What::Merge}, {108, y, PANEL_W - 114, high}});
+    constexpr double half = (PANEL_W - 17) / 2, high = LIST_FOOT - 11, next = LAYERS_FOOT - LIST_FOOT;
+    out.push_back({{What::Lock}, {6, y, half, high}});
+    out.push_back({{What::Clip}, {11 + half, y, half, high}});
+    out.push_back({{What::Multiply}, {6, y + next, half, high}});
+    out.push_back({{What::Merge}, {11 + half, y + next, half, high}});
     return out;
 }
 
@@ -153,6 +160,17 @@ std::vector<Part> question_parts(bool exports) {
     std::vector<Part> out;
     if (exports) out.push_back({{What::Bare}, {12, 48, 196, 30}});
     for (uint64_t i = 0; i < 3; i++) out.push_back({{What::Answer, i}, {16 + double(i) * 120, 100, 112, 32}});
+    return out;
+}
+
+std::vector<Part> area_parts() {
+    std::vector<Part> out;
+    constexpr double y = 6, high = AREA_H - 2 * y;
+    for (uint64_t i = 0; i < 3; i++) out.push_back({{What::Outline, i}, {6 + double(i) * 38, y, 36, high}});
+    out.push_back({{What::Add}, {128, y, 52, high}});
+    out.push_back({{What::Take}, {184, y, 66, high}});
+    out.push_back({{What::Invert}, {260, y, 58, high}});
+    out.push_back({{What::Drop}, {322, y, 54, high}});
     return out;
 }
 

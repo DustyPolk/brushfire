@@ -648,6 +648,60 @@ TEST_CASE("a stroke is the same whenever pictures are made") {
     CHECK(stroke(6) == once);
 }
 
+TEST_CASE("while the hand draws, the line is seen up to where the hand is") {
+    // How far the end of the line is behind a hand that goes 6 pixels every 5 ms, in pixels.
+    auto behind = [](float smooth) {
+        Drawing d;
+        double most = 0;
+        for (int i = 0; i <= 60; i++) {
+            const Touch t{100 + i * 6.0, 100, 1.0f, 0, START + uint64_t(i) * 5 * MS};
+            if (i == 0) d.press({Tool::Ink, 10, 1, smooth}, BLACK, 1, t);
+            else d.follow(t);
+            d.tick(t.at_ns);
+            int64_t x = 100;
+            while (alpha(d, x, 100) > 127) x++;
+            const double end = double(x) - 5;
+            CHECK(end < t.x + 1);
+            if (i > 30) most = std::max(most, t.x - end);
+            if (i > 0) CHECK(std::abs(d.reached()->x - end) < 1.5);
+        }
+        return most;
+    };
+    CHECK(behind(0) <= 1);
+    CHECK(behind(0.1f) <= 1);
+    CHECK(behind(0.25f) <= 1);
+    // A lot of smoothing shows as a line that trails the hand.
+    CHECK(behind(0.6f) > 40);
+}
+
+TEST_CASE("what was only seen for a moment leaves nothing behind") {
+    for (const Brush& fresh : FRESH) {
+        CAPTURE(name_of(fresh.tool));
+        // The hand swings far out between two pictures, into tiles that the line itself never gets to.
+        auto stroke = [&](bool pictures) {
+            Drawing d;
+            stripe(d, with(FULL, 60), RED, 40, 200, 60);
+            Brush b = fresh;
+            b.size = 12, b.smooth = 0.4f;
+            const double places[] = {30, 60, 90, 120, 700, 125, 128, 130, 120, 110, 100};
+            uint64_t at = START;
+            for (size_t i = 0; i < std::size(places); i++, at += 3 * MS) {
+                const Touch t{places[i], 60 + double(i), 0.8f, 0, at};
+                if (i == 0) d.press(b, 0x20c040, 1, t);
+                else d.follow(t);
+                if (pictures) d.tick(at + MS);
+            }
+            d.lift();
+            return d;
+        };
+        Drawing seen = stroke(true), plain = stroke(false);
+        CHECK(hash_of(seen) == hash_of(plain));
+        CHECK(seen.layer().sheet.count() == plain.layer().sheet.count());
+        CHECK(seen.history().kept() == plain.history().kept());
+        for (Key k : seen.layer().sheet.keys()) CHECK(!is_blank(seen.layer().sheet.tile(0, k)->pixels));
+    }
+}
+
 // Blending, which is Photoshop's Smudge tool
 
 namespace {

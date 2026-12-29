@@ -18,6 +18,7 @@ constexpr uint64_t TWICE_NS = 400'000'000;  // two presses that are no farther a
 constexpr uint64_t ROW_NS = 120'000'000;    // how long a row takes to go by while a layer is carried past the end
 constexpr double STOP = 0.05;               // a canvas that is turned by hand stops this close to upright, in radians
 constexpr double LEAST = 4;                 // units that the hand has to go for a part of the canvas
+constexpr double LEAST_ROWS = 2;            // layers that are in sight if there are that many
 
 std::string quoted(const std::string& name) { return "“" + name + "”"; }
 
@@ -46,7 +47,7 @@ void App::arrange() {
     double x = w - PANEL_W - GAP, y = top;
     for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
         // The layers panel wants room for some layers.
-        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + 3 * ROW_H + LIST_FOOT;
+        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + LEAST_ROWS * ROW_H + LAYERS_FOOT;
         const double left = x - PANEL_W - GAP;
         if (y + high > h && y > top && left >= 0) x = left, y = top;
         place_of(p) = kept_in({x, y, place_of(p).open});
@@ -80,6 +81,10 @@ std::optional<Frame> App::frame(Panel p) const {
         if (!question) return {};
         return Frame{std::round((w - QUESTION_W) / 2), std::round((h - QUESTION_H) / 2), QUESTION_W, QUESTION_H};
     }
+    if (p == Panel::Area) {
+        if (draws != Draws::Select) return {};
+        return Frame{std::round((w - AREA_W) / 2), h - AREA_H - AREA_LIFT, AREA_W, AREA_H};
+    }
     const Place& at = place_of(p);
     if (!at.open) return {};
     double high = 0;
@@ -87,7 +92,7 @@ std::optional<Frame> App::frame(Panel p) const {
         case Panel::Brushes: high = BRUSHES_H; break;
         case Panel::Colors: high = COLORS_H; break;
         case Panel::Refs: high = LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT; break;
-        default: high = LIST_HEAD + double(row_count()) * ROW_H + LIST_FOOT; break;
+        default: high = LIST_HEAD + double(row_count()) * ROW_H + LAYERS_FOOT; break;
     }
     return Frame{at.x, at.y, PANEL_W, high};
 }
@@ -99,6 +104,7 @@ std::vector<Part> App::parts(Panel p) const {
         case Panel::Colors: return color_parts();
         case Panel::Layers: return layer_parts(rows(), drawing.layers().size() == 1);
         case Panel::Refs: return ref_parts(ref_rows());
+        case Panel::Area: return area_parts();
         case Panel::Question: break;
     }
     return question ? question_parts(question->exports) : std::vector<Part>{};
@@ -106,8 +112,8 @@ std::vector<Part> App::parts(Panel p) const {
 
 // How many layers have a row in sight: as many as there is room for under the panel's title.
 size_t App::row_count() const {
-    const double room = (h - place_of(Panel::Layers).y - LIST_HEAD - LIST_FOOT - 8) / ROW_H;
-    return std::min(drawing.layers().size(), size_t(std::clamp(room, 3.0, 12.0)));
+    const double room = (h - place_of(Panel::Layers).y - LIST_HEAD - LAYERS_FOOT - 8) / ROW_H;
+    return std::min(drawing.layers().size(), size_t(std::clamp(room, LEAST_ROWS, 12.0)));
 }
 
 size_t App::ref_row_count() const {
@@ -135,7 +141,7 @@ std::vector<uint64_t> App::ref_rows() const {
 // What is at a place in the window, in units. None is the canvas.
 std::optional<Spot> App::spot_at(double x, double y) const {
     // The ones on top come first.
-    for (Panel p : {Panel::Question, Panel::Bar, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes}) {
+    for (Panel p : {Panel::Question, Panel::Bar, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes, Panel::Area}) {
         if (is_waiting() && p != Panel::Question) return Spot::blank(Panel::Question);
         if (auto f = frame(p); f && f->has(x, y)) return spot_on(p, parts(p), x - f->x, y - f->y);
     }
@@ -165,7 +171,7 @@ void App::press_on(Spot spot, const Hand& hand) {
             break;
         // These answer at once, the rest when they are let go.
         case What::Row: use_tool(Tool(spot.n)); break;
-        case What::Draws: draws = Draws(spot.n); break;
+        case What::Draws: draw_as(Draws(spot.n)); break;
         case What::Swatch: choose(SWATCHES[spot.n]); break;
         case What::Recent:
             if (spot.n < recent.size()) choose(recent[spot.n]);
@@ -221,6 +227,7 @@ void App::click(Spot spot) {
         case What::Dropper: picking = !picking; break;
         case What::NewLayer: drawing.add_layer(); break;
         case What::Lock: toggle_lock(); break;
+        case What::Clip: toggle_clip(); break;
         case What::Multiply: drawing.mix_layer(drawing.layer().mix == Mix::Multiply ? Mix::Normal : Mix::Multiply); break;
         case What::Merge: drawing.merge_down(); break;
         case What::Eye: drawing.toggle_layer(spot.n); break;
@@ -234,8 +241,15 @@ void App::click(Spot spot) {
         case What::RefDelete: delete_ref(spot.n); break;
         case What::Answer: answer(spot.n); break;
         case What::Bare: bare = !bare; break;
+        case What::Outline: outline = Outline(spot.n); break;
+        case What::Add: joins = joins == Joins::Add ? Joins::New : Joins::Add; break;
+        case What::Take: joins = joins == Joins::Take ? Joins::New : Joins::Take; break;
+        case What::Invert: invert_area(); break;
+        case What::Drop: drawing.drop_area(); break;
         default: break;
     }
+    // Another layer may be marked now, or this one may be another way.
+    if (spot.panel() == Panel::Layers) take_up();
     if (spot.what == What::NewLayer || spot.what == What::Merge || spot.what == What::Delete) reveal();
     point();
 }
@@ -309,11 +323,10 @@ void App::show_all() {
 // The tools
 
 void App::use_tool(Tool t) {
-    // Whoever takes the eraser wants to rub, whatever was drawn before.
-    if (t == Tool::Eraser) draws = Draws::Free;
-    else former_ = t;
-    // These take no brush, so whoever takes one wants to paint.
-    if (draws == Draws::Fill || draws == Draws::Select) draws = Draws::Free;
+    // Whoever takes the eraser wants to rub, whatever was drawn before. The last two take no brush, so whoever takes one
+    // wants to paint.
+    if (t == Tool::Eraser || draws == Draws::Fill || draws == Draws::Select) draw_as(Draws::Free);
+    if (t != Tool::Eraser) former_ = t;
     if (takes_color(t)) painter_ = t;
     tool = t;
 }
@@ -342,10 +355,7 @@ void App::harden(double steps) {
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
 void App::paint_with(look::Hsv c) {
     color = c;
-    if (takes_color(tool)) return;
-    const Draws was = draws;
-    use_tool(painter_);
-    draws = was;
+    if (!takes_color(tool)) former_ = tool = painter_;
 }
 
 void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }
@@ -425,7 +435,16 @@ void App::reveal() {
 void App::toggle_lock() {
     drawing.toggle_lock(drawing.layer().id);
     const Layer& l = drawing.layer();
-    say(quoted(l.name) + (l.locked ? " is locked. Paint only goes on what is there already." : " is no longer locked"));
+    say(quoted(l.name) + (l.locked ? ": alpha lock is on. Paint only goes on what is there already." : ": alpha lock is off"));
+}
+
+// Clips the layer to the one below it, or no longer.
+void App::toggle_clip() {
+    const Layer& l = drawing.layer();
+    const std::string name = quoted(l.name);
+    if (drawing.at() == 0 && !l.clipped) return say(name + " is the lowest layer, so there is none that it could be clipped to");
+    drawing.clip_layer(!l.clipped);
+    say(l.clipped ? name + " is clipped. It only shows where there is paint on " + quoted(drawing.base_of(drawing.at()).name) + "." : name + " is no longer clipped");
 }
 
 void App::delete_layer(uint64_t id) {
@@ -483,7 +502,7 @@ void App::has_turned() {
     reveal();
     reveal_ref();
     point();
-    if (!drawing.layer().shows()) say(quoted(drawing.layer().name) + " is hidden, so you may not see what changed");
+    if (!drawing.shows(drawing.at())) say(quoted(drawing.layer().name) + " is hidden, so you may not see what changed");
 }
 
 std::string App::name() const { return path.empty() ? "Untitled" : last_part(path); }
@@ -688,6 +707,10 @@ void App::command(uint32_t key, Mods mods) {
         case 'n': leave_for(Next::New); break;
         case 'q': leave_for(Next::Quit); break;
         case 'a': select_all(); break;
+        case 'd':
+            if (!is_holding()) drawing.drop_area();
+            break;
+        case 'i': invert_area(); break;
         case 'e': ask_export(); break;
         case 'v': wish = mods.shift ? Wish::AddRef : Wish::Paste; break;
         case '0': camera.zoom_to(middle().x, middle().y, 1); break;
@@ -711,12 +734,16 @@ void App::letter(uint32_t key) {
         case 'o': toggle_draws(Draws::Ellipse); break;
         case 't': toggle_draws(Draws::Triangle); break;
         case 'g': toggle_draws(Draws::Fill); break;
-        case 'm': toggle_draws(Draws::Select); break;
+        case 'm':
+            if (mods_.shift) next_outline();
+            else toggle_draws(Draws::Select);
+            break;
         case 'b': toggle(Panel::Brushes); break;
         case 'c': toggle(Panel::Colors); break;
         case 'l': toggle(Panel::Layers); break;
         case 'v': toggle(Panel::Refs); break;
-        case 'k': toggle_lock(); break;
+        case 'k': toggle_lock(), take_up(); break;
+        case 'j': toggle_clip(), take_up(); break;
         case 'f':
         case KEY_HOME: show_all(); break;
         case 'h':
@@ -731,7 +758,7 @@ void App::letter(uint32_t key) {
         case KEY_DELETE:
         case KEY_BACKSPACE:
             if (selected_ref) delete_ref(*selected_ref);
-            else if (!is_holding()) drawing.delete_piece();
+            else if (!is_holding()) delete_piece();
             break;
         case KEY_ESCAPE:
             if (cutting) {
@@ -740,8 +767,12 @@ void App::letter(uint32_t key) {
                 say("");
                 break;
             }
-            // First the dropper, the selection and the handles go, and then the shapes.
-            if (!picking && !drawing.has_handles() && !selected_ref) draws = Draws::Free;
+            // First the dropper, the image that is selected and the handles go, then the area, and then the shapes. What was
+            // taken up from the area goes along with it.
+            if (!picking && !selected_ref) {
+                if (drawing.area() && (draws == Draws::Select || !drawing.has_handles())) drawing.drop_area();
+                else if (!drawing.has_handles()) draw_as(Draws::Free);
+            }
             picking = false;
             selected_ref.reset();
             drawing.settle();

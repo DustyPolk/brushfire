@@ -78,6 +78,18 @@ void clear_own(Bits& b, const Sheet& s, Key key, size_t col, size_t row, uint32_
         }
 }
 
+// Marks what is not in the selected area, whose edge closes a place off like a line.
+void mark_beside(Bits& b, const Stencil::Part& p, size_t col, size_t row) {
+    if (p.much == Stencil::Much::All) return;
+    for (size_t y = 0; y < SIDE; y++)
+        for (size_t w = 0; w < WORDS; w++) {
+            uint64_t word = p.much == Stencil::Much::None ? ~uint64_t(0) : 0;
+            if (word == 0)
+                for (size_t i = 0; i < 64; i++) word |= uint64_t(p.pixels[y * SIDE + w * 64 + i] >> 24 >= 128) << i;
+            b.words[(row * SIDE + y) * b.wide + col * WORDS + w] |= word;
+        }
+}
+
 Walls walls_of(const Drawing& d, Plot on, Clicked c) {
     const size_t cols = size_t(on.x1 - on.x0), rows = size_t(on.y1 - on.y0);
     Walls out{Bits::blank(cols * WORDS, rows * SIDE), Bits::blank(cols * WORDS, rows * SIDE)};
@@ -87,17 +99,17 @@ Walls walls_of(const Drawing& d, Plot on, Clicked c) {
     for (size_t row = 0; row < rows; row++)
         for (size_t col = 0; col < cols; col++) {
             const Key key{int32_t(on.x0 + int64_t(col)), int32_t(on.y0 + int64_t(row))};
-            std::fill(sum.begin(), sum.end(), 0);
-            for (size_t i = 0; i < d.layers().size(); i++) {
-                const Layer& l = d.layers()[i];
-                if (i == d.at() && hides) {
-                    mark_unlike(out.below, sum.data(), col, row, c.under, c.alike);
-                    clear_own(out.below, l.sheet, key, col, row, c.own, c.alike);
-                }
-                if (!l.shows()) continue;
-                if (const Tile* t = l.sheet.tile(0, key)) lay(sum.data(), t->pixels.data(), l.opacity, l.mix);
+            auto put_together = [&](size_t n) {
+                if (!pile(d.layers(), n, [&](size_t i) { return d.layers()[i].sheet.tile(0, key); }, sum.data())) std::fill(sum.begin(), sum.end(), 0);
+            };
+            if (hides) {
+                put_together(d.at());
+                mark_unlike(out.below, sum.data(), col, row, c.under, c.alike);
+                clear_own(out.below, d.layer().sheet, key, col, row, c.own, c.alike);
             }
+            put_together(d.layers().size());
             mark_unlike(out.all, sum.data(), col, row, c.seen, c.alike);
+            if (d.area()) mark_beside(out.all, d.area()->part(0, key), col, row);
         }
     return out;
 }
@@ -312,8 +324,18 @@ uint32_t poured(const Drawing& d, const Pour& f, size_t bx, size_t by, uint32_t 
     return out;
 }
 
+// A pixel that takes on another color, as far as nothing holds it off.
+uint32_t held_off(uint32_t was, uint32_t now, uint32_t beside) {
+    uint32_t out = 0;
+    for (int s : {0, 8, 16, 24}) out |= (((was >> s) & 255) * beside + ((now >> s) & 255) * (255 - beside) + 127) / 255 << s;
+    return out;
+}
+
 // Fills a tile. None if that changes nothing.
 std::optional<Old> poured_tile(const Drawing& d, const Pour& f, size_t col, size_t row) {
+    const Stencil::Part* const within = d.area() ? &d.area()->part(0, {int32_t(f.on.x0 + int64_t(col)), int32_t(f.on.y0 + int64_t(row))}) : nullptr;
+    if (within && within->much == Stencil::Much::None) return {};
+    const uint32_t* const beside = within && within->much == Stencil::Much::Some ? within->pixels.data() : nullptr;
     Old tile;
     bool other = false;
     for (size_t y = 0; y < SIDE; y++)
@@ -329,7 +351,8 @@ std::optional<Old> poured_tile(const Drawing& d, const Pour& f, size_t col, size
             const bool plain = !f.keeps && f.walls.all.words[at] == 0;
             for (size_t i = 0; i < 64; i++) {
                 if (!(word >> i & 1)) continue;
-                const uint32_t now = plain ? f.paint : poured(d, f, col * SIDE + w * 64 + i, row * SIDE + y, px[i]);
+                uint32_t now = plain ? f.paint : poured(d, f, col * SIDE + w * 64 + i, row * SIDE + y, px[i]);
+                if (beside) now = held_off(px[i], now, beside[y * SIDE + w * 64 + i] >> 24);
                 other |= now != px[i];
                 px[i] = now;
             }
@@ -357,9 +380,11 @@ bool is_all(const Sheet& sheet, const Plot& on, const Bits& places, uint32_t col
 
 Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area sight) {
     settle();
+    if (area_ && !area_->has(x, y)) return Filled::Beside;
     const uint32_t own = layer().sheet.pixel(x, y);
     if (!color && own == 0) return Filled::Same;
-    const auto b = bounds();
+    const auto end = area_ ? area_->bounds() : std::nullopt;
+    const auto b = end ? end : bounds();
     if (!b) return Filled::Open;
     const Plot whole = plot_of({b->x0 - EDGE, b->y0 - EDGE, b->x1 + EDGE, b->y1 + EDGE});
     const int64_t tx = x >> 8, ty = y >> 8;

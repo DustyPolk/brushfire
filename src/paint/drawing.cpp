@@ -50,9 +50,14 @@ std::optional<Point> Drawing::tip() const {
     return stroke_->tip();
 }
 
+std::optional<Point> Drawing::reached() const {
+    if (!stroke_) return {};
+    return stroke_->reached();
+}
+
 void Drawing::press(Brush brush, uint32_t color, double zoom, Touch t) {
     settle();
-    stroke_ = std::make_unique<Stroke>(brush, color, layer().locked, zoom, t, paper_grain(), layers_[at_].sheet);
+    stroke_ = std::make_unique<Stroke>(brush, color, layer().locked, zoom, t, paper_grain(), layers_[at_].sheet, area_.get());
     stroke_->touch_down();
 }
 
@@ -65,7 +70,7 @@ void Drawing::tick(uint64_t now_ns) {
     show_piece();
     if (!stroke_) return;
     stroke_->rest(now_ns);
-    stroke_->show();
+    stroke_->show(true);
 }
 
 void Drawing::lift() {
@@ -100,7 +105,7 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
 
 void Drawing::go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line) {
     // Where it goes is told by the shape alone. The state stands in for a time, so that each gets noise of its own.
-    Stroke stroke(brush, color, layer().locked, zoom, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet);
+    Stroke stroke(brush, color, layer().locked, zoom, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet, area_.get());
     live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});
 }
 
@@ -179,28 +184,19 @@ void Drawing::end_shape() {
 
 // Pieces
 
-Picked Drawing::take_up(const std::optional<std::vector<Point>>& around) {
+Picked Drawing::take_up() {
     settle();
     const Sheet& sheet = layer().sheet;
     auto bounds = sheet.bounds();
     if (!bounds) return Picked::Nothing;
     Area all = *bounds;
-    if (around) {
-        if (around->size() < 3) return Picked::Nothing;
-        double x0 = (*around)[0].x, x1 = x0, y0 = (*around)[0].y, y1 = y0;
-        for (Point p : *around) {
-            x0 = std::min(x0, p.x);
-            y0 = std::min(y0, p.y);
-            x1 = std::max(x1, p.x);
-            y1 = std::max(y1, p.y);
-        }
-        all = {std::max(all.x0, whole_number<int64_t>(std::floor(x0))), std::max(all.y0, whole_number<int64_t>(std::floor(y0))),
-               std::min(all.x1, whole_number<int64_t>(std::ceil(x1))), std::min(all.y1, whole_number<int64_t>(std::ceil(y1)))};
+    if (const auto a = area_ ? area_->bounds() : std::nullopt) {
+        all = {std::max(all.x0, a->x0), std::max(all.y0, a->y0), std::min(all.x1, a->x1), std::min(all.y1, a->y1)};
         if (all.x0 >= all.x1 || all.y0 >= all.y1) return Picked::Nothing;
     }
     if ((all.x1 - all.x0) * (all.y1 - all.y0) > MOST_PIXELS) return Picked::Vast;
     std::optional<Bits> marked;
-    if (around) marked = inside(*around, all);
+    if (area_) marked = area_->marks(all);
     auto piece = Lifted::from(sheet, all, marked ? &*marked : nullptr);
     if (!piece) return Picked::Nothing;
     lifted_ = std::make_unique<Lifted>(std::move(*piece));
@@ -228,13 +224,17 @@ void Drawing::show_piece() {
 void Drawing::end_piece() {
     let_piece_go();
     show_piece();
+    const bool moved = has_moved_piece();
     finish_piece();
+    if (moved) forget_area();  // what was in there is elsewhere now
 }
 
 void Drawing::delete_piece() {
     if (!lifted_) return;
+    const bool moved = has_moved_piece();
     lifted_->show(layers_[at_].sheet, false);
     finish_piece();
+    if (moved) forget_area();
 }
 
 // From now on it is paint like any other. That is a step, if it changed anything.
@@ -249,6 +249,37 @@ void Drawing::finish_piece() {
     if (!tiles.empty()) add_tiles(std::move(tiles));
 }
 
+// The area
+
+void Drawing::select(std::vector<Point> around, Joins how) {
+    settle();
+    area_no_++;
+    if (!area_) {
+        if (how == Joins::Take) return;
+        area_ = std::make_unique<Stencil>();
+    }
+    if (around.size() >= 3) area_->join(std::move(around), how);
+    else if (how == Joins::New) return forget_area();
+    if (area_->is_empty()) forget_area();
+}
+
+void Drawing::invert_area() {
+    settle();
+    if (!area_) return;
+    area_no_++;
+    area_->invert();
+}
+
+void Drawing::drop_area() {
+    settle();
+    forget_area();
+}
+
+void Drawing::forget_area() {
+    area_no_++;
+    area_.reset();
+}
+
 // The way back
 
 bool Drawing::undo() {
@@ -260,7 +291,7 @@ bool Drawing::undo() {
     if (lifted_) {
         if (lifted_->poses.turn(true)) lifted_->stale = true;
         // If it is where it was taken from, all there is to undo is that it was taken up.
-        else end_piece();
+        else end_piece(), forget_area();
         return true;
     }
     end_shape();
@@ -321,7 +352,9 @@ void Drawing::add_layer() {
     settle();
     uint64_t before = layer().id, id = next_++;
     at_++;
-    put(layers_, at_, Layer{.id = id, .name = fresh_name(layers_, "Layer"), .sheet = {}});
+    // Between a layer and one that is clipped to it, the new one is clipped as well. Or it would be the base of that.
+    const bool clipped = at_ < layers_.size() && layers_[at_].clipped;
+    put(layers_, at_, Layer{.id = id, .name = fresh_name(layers_, "Layer"), .clipped = clipped, .sheet = {}});
     history_.add(changes_of(Added{id}), before, id);
 }
 
@@ -377,23 +410,38 @@ void Drawing::mix_layer(Mix mix) {
     history_.add(changes_of(MixWas{id, was}), id, id);
 }
 
+void Drawing::clip_layer(bool on) {
+    settle();
+    const bool was = layer().clipped;
+    if (was == on || (on && at_ == 0)) return;
+    const uint64_t id = layer().id;
+    layers_[at_].clipped = on;
+    history_.add(changes_of(ClipWas{id, was}), id, id);
+}
+
 // The drawing would look different afterwards if one of the two was hidden, or if a normal layer became a part of one
-// that multiplies.
+// that multiplies. The same goes for a layer that would be cut off by the one it becomes a part of, or that has others
+// clipped to it, as they would be seen on all of the two then.
 bool Drawing::can_merge() const {
     if (at_ == 0) return false;
     const Layer& low = layers_[at_ - 1];
-    return low.shown && layer().shown && (low.mix == Mix::Normal || layer().mix == Mix::Multiply);
+    if (!low.shown || !layer().shown) return false;
+    const bool clips = is_clipped(at_), low_clips = is_clipped(at_ - 1);
+    if (clips && !low_clips) return true;
+    if (!clips && (low_clips || is_clipped(at_ + 1))) return false;
+    return low.mix == Mix::Normal || layer().mix == Mix::Multiply;
 }
 
 void Drawing::merge_down() {
     settle();
     if (!can_merge()) return;
     size_t i = at_;
+    const bool on_base = is_clipped(i) && !is_clipped(i - 1);
     Layer top = take_out(layers_, i);
     at_ = i - 1;
     float was = layer().opacity;
     uint64_t low = layer().id, above = top.id;
-    auto tiles = melt(layers_[at_], top);
+    auto tiles = on_base ? melt_atop(layers_[at_], top) : melt(layers_[at_], top);
     history_.add(changes_of(TilesWere{low, std::move(tiles)}, OpacityWas{low, was}, Removed{std::move(top), i}), above, low);
 }
 
@@ -476,9 +524,12 @@ uint32_t Drawing::seen_pixel(double x, double y) const {
 
 uint32_t Drawing::pixel_of(size_t n, int64_t x, int64_t y) const {
     uint32_t seen = 0;
-    for (size_t i = 0; i < n; i++) {
-        const Layer& l = layers_[i];
-        if (l.shows()) seen = over(seen, l.sheet.pixel(x, y), l.opacity, l.mix == Mix::Multiply);
+    for (size_t i = 0, end = 0; i < n; i = end) {
+        const Layer& base = layers_[i];
+        uint32_t p = base.shows() ? base.sheet.pixel(x, y) : 0;
+        for (end = i + 1; end < n && layers_[end].clipped; end++)
+            if (const Layer& l = layers_[end]; p != 0 && l.shows()) p = atop(p, l.sheet.pixel(x, y), l.opacity, l.mix == Mix::Multiply);
+        if (base.shows()) seen = over(seen, p, base.opacity, base.mix == Mix::Multiply);
     }
     return seen;
 }
@@ -489,22 +540,14 @@ const Tile* Drawing::shown_tile(size_t layer, int level, Key key) {
 }
 
 bool Drawing::flatten(int level, Key key, uint32_t* to) {
-    bool any = false;
-    for (size_t i = 0; i < layers_.size(); i++) {
-        if (!layers_[i].shows()) continue;
-        const Tile* t = shown_tile(i, level, key);
-        if (!t) continue;
-        if (!any) std::fill_n(to, AREA, 0u);
-        any = true;
-        lay(to, t->pixels.data(), layers_[i].opacity, layers_[i].mix);
-    }
-    return any;
+    return pile(layers_, layers_.size(), [&](size_t i) { return shown_tile(i, level, key); }, to);
 }
 
 std::optional<Area> Drawing::bounds() const {
     std::optional<Area> all;
-    for (const Layer& l : layers_)
-        if (auto b = l.shows() ? l.sheet.bounds() : std::nullopt) all = all ? all->with(*b) : *b;
+    // What is clipped is never seen beside its base.
+    for (size_t i = 0; i < layers_.size(); i++)
+        if (auto b = layers_[i].shows() && !is_clipped(i) ? layers_[i].sheet.bounds() : std::nullopt) all = all ? all->with(*b) : *b;
     return all;
 }
 

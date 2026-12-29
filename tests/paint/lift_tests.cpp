@@ -58,7 +58,7 @@ TEST_CASE("taking up a piece and setting it down changes nothing") {
     Drawing d = scene();
     const uint64_t before = hash_of(d), state = d.history().state();
     const Mark mark = d.mark();
-    CHECK(d.take_up(LEFT_ONE) == Picked::Done);
+    CHECK(take_up(d, LEFT_ONE) == Picked::Done);
     CHECK(d.has_handles());
     CHECK(!d.has_shape());
     CHECK(d.holds({200, 300}, 1));
@@ -82,7 +82,7 @@ TEST_CASE("a piece goes by whole pixels, and leaves an empty place") {
     Drawing d = scene();
     const Pixels was = d.layer().sheet.copy_of({0, 1}).pixels;
     const uint64_t state = d.history().state();
-    CHECK(d.take_up(LEFT_ONE) == Picked::Done);
+    CHECK(take_up(d, LEFT_ONE) == Picked::Done);
     haul(d, WHOLE, {200, 300}, {173.3, 811.6});
     CHECK(d.pixel(200, 300) == 0);
     CHECK(alpha(d, 400, 300) == 255);
@@ -101,7 +101,7 @@ TEST_CASE("a piece goes by whole pixels, and leaves an empty place") {
 TEST_CASE("there and back again is as before, and no step") {
     Drawing d = scene(-300, -271);
     const uint64_t before = hash_of(d), state = d.history().state();
-    CHECK(d.take_up(boxy(-250, -100, 40, 60)) == Picked::Done);
+    CHECK(take_up(d, boxy(-250, -100, 40, 60)) == Picked::Done);
     haul(d, WHOLE, {0, 0}, {700, 33});
     CHECK(hash_of(d) != before);
     haul(d, WHOLE, {700, 33}, {0, 0});
@@ -115,7 +115,7 @@ TEST_CASE("each pull is taken back by itself, and all of them are one step in th
     Drawing d = scene();
     std::vector<uint64_t> prints = {hash_of(d)};
     const uint64_t state = d.history().state();
-    CHECK(d.take_up(LEFT_ONE) == Picked::Done);
+    CHECK(take_up(d, LEFT_ONE) == Picked::Done);
     haul(d, WHOLE, {200, 300}, {320, 340});
     prints.push_back(hash_of(d));
     haul(d, CORNER, {300, 500}, {420, 700});
@@ -215,7 +215,7 @@ TEST_CASE("a piece gets bigger and smaller, and fine lines become an even grey")
 
 TEST_CASE("what is set down goes over what is there") {
     Drawing d = scene();
-    CHECK(d.take_up(LEFT_ONE) == Picked::Done);
+    CHECK(take_up(d, LEFT_ONE) == Picked::Done);
     haul(d, WHOLE, {200, 300}, {400, 300});
     CHECK(d.pixel(400, 220) == 0xff0000ff);
     CHECK(d.pixel(200, 220) == 0);
@@ -228,7 +228,7 @@ TEST_CASE("what is set down goes over what is there") {
 TEST_CASE("a piece can be taken away") {
     Drawing d = scene();
     const uint64_t before = hash_of(d), state = d.history().state();
-    CHECK(d.take_up(LEFT_ONE) == Picked::Done);
+    CHECK(take_up(d, LEFT_ONE) == Picked::Done);
     d.delete_piece();
     CHECK(!d.has_handles());
     CHECK(d.history().state() == state + 1);
@@ -236,7 +236,8 @@ TEST_CASE("a piece can be taken away") {
     CHECK(alpha(d, 400, 300) == 255);
     CHECK(d.undo());
     CHECK(hash_of(d) == before);
-    // Also after it was pulled somewhere.
+    // Also after it was pulled somewhere, and all of the layer.
+    d.drop_area();
     CHECK(d.take_up() == Picked::Done);
     haul(d, WHOLE, {0, 0}, {900, 0});
     d.delete_piece();
@@ -248,9 +249,11 @@ TEST_CASE("a piece can be taken away") {
 
 TEST_CASE("a line around nothing takes up nothing") {
     Drawing d = scene();
-    CHECK(d.take_up(boxy(600, 100, 800, 500)) == Picked::Nothing);
-    CHECK(d.take_up(std::vector<Point>{{200, 200}, {210, 200}}) == Picked::Nothing);
+    CHECK(take_up(d, boxy(600, 100, 800, 500)) == Picked::Nothing);
+    CHECK(d.area());
     CHECK(!d.has_handles());
+    d.select({{200, 200}, {210, 200}}, Joins::New);
+    CHECK(!d.area());
     CHECK(Drawing().take_up() == Picked::Nothing);
     // Too much at once.
     draw(d, BRICK, BLACK, 1.0f, {{20'000, 20'000}, {20'010, 20'000}});

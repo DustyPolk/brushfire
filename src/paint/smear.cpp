@@ -15,15 +15,22 @@ void refine(float* fine, const Pixels& from, Patch on) {
     }
 }
 
-void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bool keeps) {
+void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bool keeps, const uint32_t* beside) {
     if (keeps && before.empty()) return;
     for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
         const int at = y * SIDE + x;
         F8 r = load(fine + at), g = load(fine + at + AREA), b = load(fine + at + 2 * AREA), a = load(fine + at + 3 * AREA);
         if (keeps) {
             F8 was = channel8(load(before.data() + at), 24), k = was / most(a, all(1.0e-6f));
-            store(to + at, whole8(r * k, g * k, b * k, was));
-        } else store(to + at, whole8(r, g, b, a));
+            r *= k, g *= k, b *= k, a = was;
+        }
+        if (beside) {
+            const U8 old = before.empty() ? all(0u) : load(before.data() + at);
+            const F8 k = 1.0f - channel8(load(beside + at), 24) * (1.0f / 255.0f);
+            auto held = [&](F8 now, int s) { const F8 was = channel8(old, s); return was + (now - was) * k; };
+            r = held(r, 0), g = held(g, 8), b = held(b, 16), a = held(a, 24);
+        }
+        store(to + at, whole8(r, g, b, a));
     }
 }
 

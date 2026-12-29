@@ -84,11 +84,12 @@ def piece_script(seed):
 def opened_script(seed):
     """Opens a drawing and does all but paint: takes up pieces, moves the view and references, takes back and exports."""
     r = random.Random(seed)
+    LOWEST = 740  # below that is the bar for areas, which the present app does not have
     lines = ["size 1280 800 1", f"open ../../shared/{r.choice(['tour', 'moved'])}.bloodraw", "key m"]
     say = lines.append
 
     def place():
-        return r.randint(20, 1050), r.randint(60, 780)
+        return r.randint(20, 1050), r.randint(60, LOWEST)
 
     def drag(a, ms, *places):
         say(f"to {a[0]} {a[1]}")
@@ -125,7 +126,7 @@ def opened_script(seed):
             for _ in range(r.randint(1, 3)):
                 x, y = r.choice([((x0 + x1) // 2, (y0 + y1) // 2), (x1 + 13, y1 + 13), ((x0 + x1) // 2, y0 - 39)])
                 # The panels are not at the same places in both apps.
-                drag((min(x, 1050), max(y, 60)), r.choice([20, 90]), place())
+                drag((min(x, 1050), min(max(y, 60), LOWEST)), r.choice([20, 90]), place())
             say(r.choice(["key enter", "key enter", "key delete"]))  # after Escape the next pull could paint
             say(f"dump piece{n}.bloodraw")
     say("dump end.bloodraw")

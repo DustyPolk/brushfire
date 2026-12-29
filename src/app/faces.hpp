@@ -13,6 +13,7 @@
 #include "look/board.hpp"
 #include "look/color.hpp"
 #include "paint/brush.hpp"
+#include "paint/stencil.hpp"
 
 namespace app {
 
@@ -81,6 +82,7 @@ struct RowFace {
     uint64_t id;
     std::string name;
     bool shown, locked, chosen;
+    bool clipped = false;
     bool operator==(const RowFace&) const = default;
 };
 
@@ -90,7 +92,7 @@ struct LayersFace {
     std::vector<RowFace> rows;
     size_t all, above;  // how many layers there are, and how many of them are above the ones with a row
     float opacity;
-    bool locked, multiplies, can_merge;
+    bool locked, clipped, can_clip, multiplies, can_merge;
     std::optional<uint64_t> naming;
     Line line;
     bool operator==(const LayersFace&) const = default;
@@ -122,6 +124,18 @@ struct QuestionFace {
     bool operator==(const QuestionFace&) const = default;
 
     static QuestionFace of(const App& a);
+    look::Board draw(const look::Font& font) const;
+};
+
+struct AreaFace {
+    double scale;
+    std::optional<Spot> hover;
+    Outline outline;
+    paint::Joins joins;
+    bool has_area;
+    bool operator==(const AreaFace&) const = default;
+
+    static AreaFace of(const App& a);
     look::Board draw(const look::Font& font) const;
 };
 

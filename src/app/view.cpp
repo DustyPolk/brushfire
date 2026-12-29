@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <string_view>
 
 #include "paint/numbers.hpp"
 
@@ -66,14 +67,21 @@ View::View(look::Font font, int w, int h) : font_(std::move(font)), samples_(Sam
     if (!renderer_) throw NoWindow("draw in the window");
     // Without these the app still works.
     SDL_SetWindowMinimumSize(window_.get(), 480, 320);
-    SDL_SetRenderVSync(renderer_.get(), 1);
+    // On Wayland the screen always shows whole pictures, and takes the last one it was given. Waiting for it there would
+    // only make them old: SDL waits when a picture is drawn already, so the pen would be a picture further by then.
+    const char* driver = SDL_GetCurrentVideoDriver();
+    waits_ = !(driver && std::string_view(driver) == "wayland" && SDL_SetRenderVSync(renderer_.get(), 0));
+    if (waits_) SDL_SetRenderVSync(renderer_.get(), 1);
     SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
     constexpr SDL_SystemCursor KINDS[] = {SDL_SYSTEM_CURSOR_DEFAULT, SDL_SYSTEM_CURSOR_CROSSHAIR, SDL_SYSTEM_CURSOR_MOVE};
     for (size_t i = 0; i < cursors_.size(); i++) cursors_[i].reset(SDL_CreateSystemCursor(KINDS[i]));
     const SDL_BlendMode under = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE_MINUS_DST_ALPHA, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD,
                                                            SDL_BLENDFACTOR_ONE_MINUS_DST_ALPHA, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+    const SDL_BlendMode atop = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_DST_ALPHA, SDL_BLENDFACTOR_ONE_MINUS_SRC_ALPHA, SDL_BLENDOPERATION_ADD,
+                                                          SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
     if (Texture t = blank_tile()) {
         if (SDL_SetTextureBlendMode(t.get(), under)) under_ = under;
+        if (SDL_SetTextureBlendMode(t.get(), atop)) atop_ = atop;
         keep_spare(std::move(t));
     }
 }
@@ -94,6 +102,13 @@ void View::turn_fullscreen() { SDL_SetWindowFullscreen(window_.get(), (SDL_GetWi
 
 // A picture that cannot be shown is skipped. The next one may do better.
 void View::present() { SDL_RenderPresent(renderer_.get()); }
+
+uint64_t View::beat_ns() const {
+    if (waits_) return 0;
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window_.get()));
+    const double hz = mode ? double(mode->refresh_rate) : 0;
+    return uint64_t(1e9 / (hz >= 20 ? std::min(hz, 500.0) : 60));
+}
 
 void View::draw(App& a) {
     now_++;
@@ -149,16 +164,12 @@ void View::draw_canvas(App& a) {
     const Box box = in_sight(a);
     const Sight s{level, paint::whole_number<int64_t>(std::floor(box.x / coarse)) - 1, paint::whole_number<int64_t>(std::floor(box.y / coarse)) - 1,
                   int64_t(std::ceil(box.w / coarse)) + 3, int64_t(std::ceil(box.h / coarse)) + 3};
-    SDL_Texture* const sheet = sheet_for(int(s.w), int(s.h));
+    SDL_Texture* const sheet = ground_for(sheet_, s.w, s.h);
     if (!sheet) return;
     SDL_SetRenderTarget(r, sheet);
     SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
     SDL_RenderClear(r);
-    const auto& layers = a.drawing.layers();
-    const bool multiplies = std::any_of(layers.begin(), layers.end(), [](const paint::Layer& l) { return l.shows() && l.mix == paint::Mix::Multiply; });
-    if (multiplies && !under_) draw_flat(a.drawing, s);
-    else
-        for (size_t i = 0; i < layers.size(); i++) draw_layer(a.drawing, i, s);
+    draw_layers(a.drawing, s, sheet);
     SDL_SetRenderTarget(r, nullptr);
     SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
     SDL_RenderClear(r);
@@ -185,6 +196,7 @@ void View::draw_canvas(App& a) {
     const SDL_FRect from = rect(0, 0, w, h);
     SDL_RenderTextureRotated(r, sheet, &from, &to, in_degrees(c.turn), nullptr, flip_of(c));
     draw_refs(a, true);
+    draw_veil(a, s, from, to);
     std::erase_if(refs_, [&](const auto& t) { return !a.drawing.reference(t.first); });
     if (tiles_.size() <= MOST_TILES) return;
     std::erase_if(tiles_, [&](auto& t) {
@@ -194,23 +206,63 @@ void View::draw_canvas(App& a) {
     });
 }
 
-// Lays the tiles of a layer that are in sight over what is there already.
-void View::draw_layer(paint::Drawing& d, size_t i, const Sight& s) {
-    const paint::Layer& l = d.layers()[i];
-    if (!l.shows()) return;
+// Puts the layers together on the sheet, which is what is drawn on now and is empty.
+void View::draw_layers(paint::Drawing& d, const Sight& s, SDL_Texture* sheet) {
+    using paint::Mix;
+    const auto& layers = d.layers();
+    bool multiplies = false, clips = false;
+    for (size_t i = 0; i < layers.size(); i++) {
+        if (!d.shows(i)) continue;
+        multiplies |= layers[i].mix == Mix::Multiply;
+        clips |= d.is_clipped(i);
+    }
+    SDL_Texture* const group = clips && atop_ ? ground_for(group_, s.w, s.h) : nullptr;
+    if ((multiplies && !under_) || (clips && !group)) return draw_flat(d, s);
+    for (size_t i = 0, end = 0; i < layers.size(); i = end) {
+        const paint::Layer& base = layers[i];
+        bool alone = true;
+        for (end = i + 1; end < layers.size() && layers[end].clipped; end++) alone &= !layers[end].shows();
+        if (!base.shows()) continue;
+        if (alone) {
+            draw_layer(d, i, s, base.opacity, base.mix, false);
+            continue;
+        }
+        SDL_SetRenderTarget(renderer_.get(), group);
+        SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, 0);
+        SDL_RenderClear(renderer_.get());
+        draw_layer(d, i, s, 1, Mix::Normal, false);
+        for (size_t k = i + 1; k < end; k++)
+            if (layers[k].shows()) draw_layer(d, k, s, layers[k].opacity, layers[k].mix, true);
+        SDL_SetRenderTarget(renderer_.get(), sheet);
+        const SDL_FRect all = rect(0, 0, double(s.w), double(s.h));
+        put(group, &all, all, base.opacity, base.mix);
+    }
+}
+
+// Lays the tiles of a layer that are in sight over what is there already, or only `atop` of the paint that is.
+void View::draw_layer(paint::Drawing& d, size_t i, const Sight& s, float opacity, paint::Mix mix, bool atop) {
+    const uint64_t id = d.layers()[i].id;
     s.each_tile([&](paint::Key key, SDL_FRect to) {
         const paint::Tile* tile = d.shown_tile(i, s.level, key);
-        SDL_Texture* const t = tile ? upload({l.id, s.level, key}, tile->pixels, tile->rev) : nullptr;
+        SDL_Texture* const t = tile ? upload({id, s.level, key}, tile->pixels, tile->rev) : nullptr;
         if (!t) return;
-        set_opacity(t, l.opacity);
-        if (l.mix == paint::Mix::Multiply && under_) {
-            SDL_SetTextureBlendMode(t, SDL_BLENDMODE_MUL);
-            SDL_RenderTexture(renderer_.get(), t, nullptr, &to);
-            // That was for the places where something is. The others take it as it is.
-            SDL_SetTextureBlendMode(t, *under_);
-        } else SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        if (!atop) return put(t, nullptr, to, opacity, mix);
+        set_opacity(t, opacity);
+        SDL_SetTextureBlendMode(t, mix == paint::Mix::Multiply ? SDL_BLENDMODE_MUL : *atop_);
         SDL_RenderTexture(renderer_.get(), t, nullptr, &to);
     });
+}
+
+// Lays something over what is there already.
+void View::put(SDL_Texture* t, const SDL_FRect* from, const SDL_FRect& to, float opacity, paint::Mix mix) {
+    set_opacity(t, opacity);
+    if (mix == paint::Mix::Multiply && under_) {
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_MUL);
+        SDL_RenderTexture(renderer_.get(), t, from, &to);
+        // That was for the places where something is. The others take it as it is.
+        SDL_SetTextureBlendMode(t, *under_);
+    } else SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+    SDL_RenderTexture(renderer_.get(), t, from, &to);
 }
 
 // The same for all layers at once, put together without the graphics card. This is slow, and only for one that cannot
@@ -246,6 +298,58 @@ void View::draw_refs(const App& a, bool above) {
     }
 }
 
+// Grays out what is beside the selected area, with stripes, so that it is not taken for paint. `from` and `to` are how the
+// canvas is shown.
+void View::draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const SDL_FRect& to) {
+    const paint::Stencil* const area = a.drawing.area();
+    // What was in there is on its way to another place.
+    if (!area || a.drawing.has_moved_piece()) return;
+    SDL_Renderer* const r = renderer_.get();
+    const double w = a.w * a.scale, h = a.h * a.scale;
+    SDL_Texture *const beside = ground_for(group_, s.w, s.h), *const veil = ground_for(veil_, int64_t(std::ceil(w)), int64_t(std::ceil(h)));
+    if (!beside || !veil) return;
+    SDL_SetRenderTarget(r, beside);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255);
+    SDL_RenderClear(r);
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+    s.each_tile([&](paint::Key key, SDL_FRect at) {
+        const paint::Stencil::Part& part = area->part(s.level, key);
+        if (part.much == paint::Stencil::Much::All) SDL_RenderFillRect(r, &at);
+        if (part.much != paint::Stencil::Much::Some) return;
+        SDL_Texture* const t = upload({std::numeric_limits<uint64_t>::max() - 1, s.level, key}, part.pixels, a.drawing.area_no());
+        if (!t) return;
+        set_opacity(t, 1);
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+        SDL_RenderTexture(r, t, nullptr, &at);
+    });
+    SDL_SetRenderTarget(r, veil);
+    SDL_RenderClear(r);
+    set_opacity(beside, 1);
+    SDL_SetTextureBlendMode(beside, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+    SDL_SetTextureScaleMode(beside, a.camera.zoom * double(1 << s.level) >= SQUARES ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    SDL_RenderTextureRotated(r, beside, &from, &to, in_degrees(a.camera.turn), nullptr, flip_of(a.camera));
+    if (atop_) {
+        // The stripes are as wide on the screen however close the canvas is.
+        std::vector<SDL_Vertex> corners;
+        auto band = [&](double x0, double x1, double lean, float light) {
+            const SDL_FColor c{light, light, light, 1};
+            const SDL_FPoint p[] = {{float(x0 + lean), 0}, {float(x1 + lean), 0}, {float(x1), float(h)}, {float(x0), float(h)}};
+            for (int i : {0, 1, 2, 0, 2, 3}) corners.push_back({p[i], c, {}});
+        };
+        band(0, w, 0, 0.45f);
+        const double step = 14 * a.scale;
+        for (double x = -h; x < w; x += step) band(x, x + step / 2.8, h, 0.8f);
+        SDL_SetRenderDrawBlendMode(r, *atop_);
+        SDL_RenderGeometry(r, nullptr, corners.data(), int(corners.size()), nullptr, 0);
+    }
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderTarget(r, nullptr);
+    set_opacity(veil, atop_ ? 0.3f : 0.15f);
+    const SDL_FRect all = rect(0, 0, w, h);
+    SDL_RenderTexture(r, veil, &all, &all);
+}
+
 // Textures
 
 Texture View::texture(SDL_TextureAccess access, int w, int h) {
@@ -255,15 +359,17 @@ Texture View::texture(SDL_TextureAccess access, int w, int h) {
     return t;
 }
 
-// What the canvas is put together on, made bigger if it has to be.
-SDL_Texture* View::sheet_for(int w, int h) {
-    if (sheet_ && sheet_w_ >= w && sheet_h_ >= h) return sheet_.get();
+// Is made bigger if it has to be.
+SDL_Texture* View::ground_for(Ground& g, int64_t wide, int64_t high) {
+    const int w = int(wide), h = int(high);
+    if (g.texture && g.w >= w && g.h >= h) return g.texture.get();
     // Somewhat more than is needed, so that a slow zoom does not make a new one every time.
-    sheet_w_ = std::max(sheet_w_, w + w / 8);
-    sheet_h_ = std::max(sheet_h_, h + h / 8);
-    sheet_.reset();
-    sheet_ = texture(SDL_TEXTUREACCESS_TARGET, sheet_w_, sheet_h_);
-    return sheet_.get();
+    g.w = std::max(g.w, w + w / 8);
+    g.h = std::max(g.h, h + h / 8);
+    g.texture.reset();
+    g.texture = texture(SDL_TEXTUREACCESS_TARGET, g.w, g.h);
+    if (g.texture) SDL_SetTextureScaleMode(g.texture.get(), SDL_SCALEMODE_NEAREST);
+    return g.texture.get();
 }
 
 // A tile on the graphics card, the way it is now.
@@ -392,6 +498,7 @@ void View::show_pane(const Pane<Face>& p, double x, double y, double scale) {
 
 void View::draw_panels(const App& a) {
     const double s = a.scale;
+    if (const auto f = a.frame(Panel::Area)) draw_pane(area_, a), show_pane(area_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Brushes)) draw_pane(brushes_, a, samples_), show_pane(brushes_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Colors)) draw_pane(colors_, a), show_pane(colors_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Layers)) draw_pane(layers_, a), show_pane(layers_, f->x, f->y, s);
@@ -406,7 +513,9 @@ void View::draw_panels(const App& a) {
     if (const auto f = a.frame(Panel::Question)) draw_pane(question_, a), show_pane(question_, f->x, f->y, s);
     if (!a.note.empty()) {
         draw_pane(note_, a);
-        show_pane(note_, (a.w - (note_.w - 2 * note_.edge) / s) / 2, a.h - 58, s);
+        // Above the bar for areas, if that is there.
+        const double low = a.frame(Panel::Area) ? AREA_H + AREA_LIFT : 0;
+        show_pane(note_, (a.w - (note_.w - 2 * note_.edge) / s) / 2, a.h - 58 - low, s);
     }
 }
 

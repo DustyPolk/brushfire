@@ -49,5 +49,17 @@ inline uint32_t over(uint32_t low, uint32_t top, float opacity, bool multiply) {
     o[3] = t[3] + l[3] * left;
     return whole(o[0], o[1], o[2], o[3]);
 }
+// The same, but only as far as there is something below, which stays as see-through as it was.
+inline uint32_t atop(uint32_t low, uint32_t top, float opacity, bool multiply) {
+    const float part = 1.0f / 255.0f;
+    float t[4], l[4], o[3];
+    for (int i = 0; i < 4; i++) {
+        t[i] = channel(top, i * 8) * opacity;
+        l[i] = channel(low, i * 8);
+    }
+    const float left = 1.0f - t[3] * part;
+    for (int i = 0; i < 3; i++) o[i] = t[i] * (multiply ? l[i] : l[3]) * part + l[i] * left;
+    return whole(o[0], o[1], o[2], l[3]);
+}
 
 }  // namespace paint

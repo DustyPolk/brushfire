@@ -55,7 +55,7 @@ struct Outline {  // all that a file holds of a drawing besides pixels and image
         uint64_t id;
         std::string name;
         float opacity;
-        bool shown, locked;
+        bool shown, locked, clipped;
         paint::Mix mix;
         std::vector<paint::Key> keys;
     };

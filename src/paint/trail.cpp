@@ -101,8 +101,8 @@ void Trail::go_on(std::vector<Link>& way) {
     finish(way);
 }
 
-void Trail::lift(std::vector<Link>& way) {
-    tip_ = hand_;
+void Trail::run_ahead(double part, std::vector<Link>& way) {
+    tip_ = part >= 1 ? hand_ : mix(tip_, hand_, part);
     add(tip_, way);
     finish(way);
 }

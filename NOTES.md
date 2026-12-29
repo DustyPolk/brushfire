@@ -58,6 +58,29 @@ how, and takes the place of section 7 of the specification. What follows from it
 - **Drawings** are the same kind of file as before, and both apps open those of the other one.
 - **Comparisons.** Scripts that paint or click on panels cannot come out the same any more. `tools/compare.py --opened` compares the rest.
 
+## Clipped layers, selected areas and a quicker pen
+
+The present app has none of these. They work much like in Procreate, because the user asked for that.
+
+- **14.1, files.** A clipped layer has flag 8, and a drawing with one is written as version 5, which the present app refuses to open. Without
+  a clipped layer a drawing is written as before, and both apps open it.
+- **Clipping** is only about how layers are shown. A clipped layer keeps all of its paint. A group is put together first: what is clipped goes
+  atop its base, by its own opacity and way of mixing, and then the group goes on the rest with those of the base. If the base is hidden, all of
+  the group is.
+- **Merging down** is not offered where it would change the picture: a base with layers clipped to it into the one below, or a layer that is
+  not clipped into one that is.
+- **A selected area** is kept as the lines that were drawn around it, not as pixels, so it can be as large as it likes. It is no part of the
+  drawing: it is not saved, and there is no way back to an earlier one. It holds for all layers.
+- **An area and a piece.** `M` still takes up what is inside of the line. Taking a brush sets that down first, and in the present app only the
+  next stroke does. If it was not moved, the area stays.
+- **An area can be selected where nothing is**, or on a locked layer. The present app says that there is nothing in there.
+- **19.7, keys.** `J`, `Shift+M`, `Ctrl+D` and `Ctrl+I` are new. While areas are selected, Alt takes away from the area and does not pick a
+  color; the switch of the pen and `I` still do.
+- **11.5, fill.** The edge of the area closes a place off like a line, so an empty area can be filled.
+- **18.1, panels.** The buttons of the Layers panel take two rows. In a window 800 high it shows 2 layers before it scrolls.
+- **21, pictures.** On Wayland the app no longer waits for the screen after each picture, since that made a line up to two pictures old. It
+  counts the time itself, and draws at most about two pictures for each one of the screen. On X11 it waits as before.
+
 ## Better than the present app, as the specification asks
 
 - **14.2.** Saving keeps the access rights of a file, and its owner where that is allowed. The present app makes a new file with the usual rights.
@@ -86,6 +109,7 @@ No tablet, pen or touch screen was there, and every pen event in the tests was m
 
 - a real tablet on Wayland and on X11: pressure, the eraser end, the two switches, and a pen that leaves and comes back;
 - tilt: the side of the pencil. On X11, whether 64 is the right factor (section 26);
+- whether the line keeps up with a real pen, and whether its end is calm while it runs ahead;
 - how the brushes feel: pressure, smoothing, the airbrush, and the blending brush. The numbers come from measurements of Photoshop that others
   made (`docs/brushes.md`), not from Photoshop beside this app;
 - a touch screen: painting with a finger until a pen was seen, and moving the canvas with a finger after that;
