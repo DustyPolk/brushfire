@@ -1,0 +1,28 @@
+// Images from other programs, and PNG files for them.
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+
+#include "files/disk.hpp"
+
+namespace files {
+
+struct Image {
+    uint32_t w = 0, h = 0;
+    Bytes pixels;  // straight RGBA, row by row
+};
+struct Decoded {
+    Image image;
+    Bytes raw;  // the file as it was, or a PNG of it if that kind of file is not compressed
+};
+
+// PNG, JPEG, WebP, GIF, BMP, QOI or PPM, told by the bytes. Throws BadFile.
+Decoded decode_image(std::span<const uint8_t> bytes);
+Decoded load_image(const std::string& path);
+
+// A picture that hides all behind it is written without alpha. Empty if it cannot be done.
+Bytes encode_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels);
+
+}  // namespace files

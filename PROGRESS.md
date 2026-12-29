@@ -12,3 +12,4 @@ The present app's script driver is `reference/drive-blood`, built with
 | 1 Project, numbers, tiles, camera | done | camera and sheet tests, the numbers of 24.1 for them |
 | 2 Brushes and strokes | done | all 15 stroke hashes of 24.2 and the numbers of 24.1, with GCC, Clang and the sanitizers |
 | 3 Layers and undo | done | `paint_tests` (33) and `layer_tests` (20 of 21; the one with a shape comes with step 5) |
+| 4 File format | done | `format_tests`, `image_tests`; the two smallest files byte for byte; the tour drawing and one with four images went through both apps, both ways, with the same pixels; 26 images of all kinds compared with the present app (only JPEG differs, see NOTES.md); 810,000 damaged files opened under the sanitizers without a fault |

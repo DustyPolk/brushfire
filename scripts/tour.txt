@@ -1,0 +1,89 @@
+size 1280 800 1
+pen on
+to 300 200
+down
+path 400 380 260 460 200 500 340 420 480
+up
+pen off
+to 1112 520
+down
+up
+key 3
+to 200 560
+down
+path 300 320 600 520 540 700 600
+up
+key r
+to 560 180
+down
+path 200 860 420
+up
+key g
+to 1159 520
+down
+up
+to 700 300
+down
+up
+key k
+key 4
+to 1230 520
+down
+up
+to 600 260
+down
+path 300 720 330 840 250
+up
+key k
+key m
+to 520 140
+down
+path 300 900 140 900 460 520 460 530 150
+up
+to 710 300
+down
+path 200 660 380
+up
+key enter
+key 6
+to 300 230
+down
+path 400 420 300 500 420
+up
+pen on 60
+key 2
+to 880 560
+down
+path 300 960 500 1020 620
+up
+pen off
+to 1086 594
+down
+up
+to 1143 713
+down
+up
+key 3
+to 1183 520
+down
+up
+to 360 300
+down
+path 300 560 340 760 260
+up
+key h
+key 1
+to 400 700
+down
+path 200 600 640 700 720
+up
+key ,
+to 500 650
+down
+path 150 560 600
+up
+dump tour.bloodraw
+export tour.png
+export bare.png bare 0 0 600 400
+shot tour-window.png
+clock

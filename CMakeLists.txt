@@ -35,6 +35,17 @@ add_library(paint STATIC ${PAINT_SOURCES})
 target_compile_options(paint PUBLIC -ffp-contract=off PRIVATE -O3 -march=x86-64-v3)
 target_link_libraries(paint PUBLIC ours)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
+pkg_check_modules(PNG REQUIRED IMPORTED_TARGET libpng)
+pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
+
+file(GLOB FILES_SOURCES CONFIGURE_DEPENDS src/files/*.cpp)
+add_library(files STATIC ${FILES_SOURCES})
+target_include_directories(files SYSTEM PRIVATE third_party/stb third_party/qoi)
+target_link_libraries(files PUBLIC paint PRIVATE PkgConfig::ZSTD PkgConfig::PNG PkgConfig::WEBP)
+set_source_files_properties(src/files/stb.cpp PROPERTIES COMPILE_OPTIONS "-w")
+
 enable_testing()
 add_test(NAME borders COMMAND ${CMAKE_SOURCE_DIR}/tests/borders.sh ${CMAKE_SOURCE_DIR}/src)
 
@@ -56,3 +67,10 @@ function(module_tests module)
 endfunction()
 
 module_tests(paint paint)
+module_tests(files files)
+
+# Tools for comparing the two apps. The app itself does not need them.
+foreach(tool repack pixels fuzz)
+  add_executable(${tool} tools/${tool}.cpp)
+  target_link_libraries(${tool} PRIVATE files)
+endforeach()
