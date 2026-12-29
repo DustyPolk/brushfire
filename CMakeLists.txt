@@ -57,8 +57,11 @@ target_link_libraries(app PUBLIC paint look)
 
 # What is around it: the window, the hand and the keys. Only this knows SDL.
 find_package(SDL3 3.4 REQUIRED CONFIG)
-add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/desk.cpp)
+add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/desk.cpp)
 target_link_libraries(shell PUBLIC app files SDL3::SDL3)
+
+add_executable(bloodraw src/app/main.cpp)
+target_link_libraries(bloodraw PRIVATE shell)
 
 # The app without a screen and without a hand, see scripts/.
 add_executable(drive src/drive/main.cpp)

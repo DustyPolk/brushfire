@@ -1,16 +1,17 @@
 // Holds the app, its window and its files together.
 #pragma once
 
+#include <memory>
+#include <optional>
 #include <string>
 
 #include "app/app.hpp"
 #include "app/input.hpp"
+#include "app/picker.hpp"
 #include "app/view.hpp"
+#include "files/rescue.hpp"
 
 namespace app {
-
-// What a file is picked for.
-enum class Picking { Open, Save, Export, Ref };
 
 // Reads one of the usual fonts, or the one that the system names. Throws look::BadFont.
 look::Font find_font();
@@ -20,19 +21,38 @@ public:
     Desk(look::Font font, int w, int h);  // in a new window. Throws NoWindow
 
     void take(const SDL_Event& e);  // something happened
+    void attend();                  // looks whether a file was picked, and does what the app wishes for
     // A file was picked, or none if there is no path.
     void picked(Picking picking, const std::string& path);
-    void load(const std::string& path);
+    void load(const std::string& path);  // or what was not saved of it when an app ended too early
     void add_ref_file(const std::string& path);
+
+    // What is not saved.
+
+    // Shows a drawing that an app left behind: the one that belongs to a file, or the latest one if there is no path. Says
+    // whether there was one.
+    bool bring_back(const std::string& path);
+    std::optional<uint64_t> copy_due() const;  // when the copy has to be made again
+    std::optional<files::Job> next_copy(uint64_t now_ns);
+    void take_copy(files::Job job);
+    // The app ends. If it could not ask any more, the next one has to bring back what is not saved, and else nobody needs a
+    // copy.
+    void finish(uint64_t now_ns);
 
     View view;
     App app;
     Input input;
+    files::Rescue rescue;
+    std::unique_ptr<Picker> picker;
     bool over = false;  // the app is done
 
 private:
+    void pick(Picking picking);
+    std::string suggestion(Picking picking) const;
     void save(const std::string& path);
     void export_to(const std::string& path);
+    void paste();
+    bool paste_files();
 
     bool cut_off_ = false;  // it ends without having asked about what is not saved
 };

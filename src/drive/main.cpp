@@ -4,6 +4,7 @@
 // The app gets the same events as from a real hand, and the clock it sees goes by the script. Section 23 of the
 // specification lists the commands.
 #include <SDL3/SDL.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <charconv>
@@ -149,9 +150,20 @@ void Driver::act(const Words& words) {
         d_.add_ref_file(name_in(words));
         frame();
     } else if (what == "dump") dump(name_in(words));
-    else if (what == "die") std::_Exit(0);
+    else if (what == "rescue") {
+        d_.rescue = files::Rescue(name_in(words), ::getpid());
+        d_.bring_back("");
+        frame();
+    } else if (what == "die") std::_Exit(0);
     else if (what == "leave") leave(name_in(words));
     else throw BadScript("what is " + what + "?");
+    // The copies of what is not saved, which the app makes beside its work.
+    while (!d_.app.is_busy()) {
+        auto job = d_.next_copy(now_);
+        if (!job) break;
+        job->run();
+        d_.take_copy(std::move(*job));
+    }
 }
 
 // The pointer goes to a place. `press` is how hard a pen presses there.
@@ -276,6 +288,7 @@ void Driver::leave(const std::string& path) {
     e.type = SDL_EVENT_QUIT;
     send(e);
     frame();
+    d_.finish(now_);
     dump(path);
     std::_Exit(0);
 }

@@ -32,6 +32,8 @@ Opened open(const std::string& path);
 // A path with an ending, if its name has none yet.
 std::string with_ending(const std::string& path, const std::string& ending);
 
+bool is_utf8(std::span<const uint8_t> text);
+
 // The same in parts, for whoever cannot wait until all tiles are packed.
 
 struct Place {  // a tile of one of the layers

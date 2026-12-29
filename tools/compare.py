@@ -156,9 +156,8 @@ def main():
         for (name, _, _), (n, told, problems, small) in zip(jobs, pool.map(lambda j: compare(j[0], j[1], driver, j[2]), jobs)):
             files, lines, bad = files + n, lines + told, bad + bool(problems)
             rounded += bool(small) and not problems
-            pixels = [t for t in small if "pixels" in t]
-            if pixels:
-                print(f"{name}: rounding: {'; '.join(pixels[:3])}")
+            if small:
+                print(f"{name}: rounding: {'; '.join(small[:3])}")
             if problems:
                 print(f"{name}: DIFFERS")
                 for p in problems[:8]:

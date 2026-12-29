@@ -36,23 +36,6 @@ void put(Bytes& out, const std::string& text) {
 
 [[noreturn]] void damaged() { throw BadFile("it is damaged"); }
 
-bool is_utf8(std::span<const uint8_t> s) {
-    for (size_t i = 0; i < s.size();) {
-        const uint8_t c = s[i];
-        const int more = c < 0x80 ? 0 : c >= 0xc2 && c < 0xe0 ? 1 : c >= 0xe0 && c < 0xf0 ? 2 : c >= 0xf0 && c < 0xf5 ? 3 : -1;
-        if (more < 0 || s.size() - i <= size_t(more)) return false;
-        for (int k = 1; k <= more; k++)
-            if ((s[i + size_t(k)] & 0xc0) != 0x80) return false;
-        // Too long for what they say, halves of pairs, and beyond the last one.
-        if (c == 0xe0 && s[i + 1] < 0xa0) return false;
-        if (c == 0xed && s[i + 1] >= 0xa0) return false;
-        if (c == 0xf0 && s[i + 1] < 0x90) return false;
-        if (c == 0xf4 && s[i + 1] >= 0x90) return false;
-        i += size_t(more) + 1;
-    }
-    return true;
-}
-
 class Reader {
 public:
     explicit Reader(std::span<const uint8_t> data) : left_(data) {}
@@ -149,6 +132,23 @@ uint32_t version_of(const Outline& o) {
 }
 
 }  // namespace
+
+bool is_utf8(std::span<const uint8_t> s) {
+    for (size_t i = 0; i < s.size();) {
+        const uint8_t c = s[i];
+        const int more = c < 0x80 ? 0 : c >= 0xc2 && c < 0xe0 ? 1 : c >= 0xe0 && c < 0xf0 ? 2 : c >= 0xf0 && c < 0xf5 ? 3 : -1;
+        if (more < 0 || s.size() - i <= size_t(more)) return false;
+        for (int k = 1; k <= more; k++)
+            if ((s[i + size_t(k)] & 0xc0) != 0x80) return false;
+        // Too long for what they say, halves of pairs, and beyond the last one.
+        if (c == 0xe0 && s[i + 1] < 0xa0) return false;
+        if (c == 0xed && s[i + 1] >= 0xa0) return false;
+        if (c == 0xf0 && s[i + 1] < 0x90) return false;
+        if (c == 0xf4 && s[i + 1] >= 0x90) return false;
+        i += size_t(more) + 1;
+    }
+    return true;
+}
 
 struct Packer::Impl {
     std::unique_ptr<ZSTD_CCtx, size_t (*)(ZSTD_CCtx*)> zstd{ZSTD_createCCtx(), ZSTD_freeCCtx};

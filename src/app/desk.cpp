@@ -1,7 +1,12 @@
 #include "app/desk.hpp"
 
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <filesystem>
 
+#include "app/links.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
 #include "files/picture.hpp"
@@ -21,6 +26,37 @@ float tilt_unit() {
     return driver && std::string_view(driver) == "x11" ? 64 : 1;
 }
 
+// The font that the system would use. Empty if it cannot tell.
+std::string system_font() {
+    std::string told;
+    // Nothing in this line comes from outside.
+    if (FILE* ask = ::popen("fc-match --format='%{file}' sans-serif:fontformat=TrueType 2>/dev/null", "re")) {
+        char some[1024];
+        for (size_t n; (n = std::fread(some, 1, sizeof some, ask)) > 0;) told.append(some, n);
+        ::pclose(ask);
+    }
+    return told;
+}
+
+// What the clipboard has of a type. None if that is nothing, or more than `most` bytes.
+std::optional<files::Bytes> clipboard(const char* type, size_t most) {
+    if (!SDL_HasClipboardData(type)) return {};
+    size_t n = 0;
+    const std::unique_ptr<void, Drop<SDL_free>> data(SDL_GetClipboardData(type, &n));
+    if (!data || n == 0 || n > most) return {};
+    const auto* bytes = static_cast<const uint8_t*>(data.get());
+    return files::Bytes(bytes, bytes + n);
+}
+
+// The folder a new drawing would go to: the one for pictures, if there is one.
+std::string pictures() {
+    const char* home = std::getenv("HOME");
+    if (!home) return "";
+    const std::string folder = (std::filesystem::path(home) / "Pictures").string();
+    std::error_code error;
+    return std::filesystem::exists(folder, error) ? folder + "/" : "";
+}
+
 }  // namespace
 
 look::Font find_font() {
@@ -31,6 +67,10 @@ look::Font find_font() {
             return look::Font(files::read_file(path));
         } catch (const files::BadFile&) {
         }
+    }
+    try {
+        return look::Font(files::read_file(system_font()));
+    } catch (const files::BadFile&) {
     }
     throw look::BadFont("is missing: install Noto Sans");
 }
@@ -44,6 +84,89 @@ void Desk::take(const SDL_Event& e) {
         input.density = view.density();
     } else if (e.type == SDL_EVENT_QUIT) over = cut_off_ = true;
     else input.pass(app, e);
+}
+
+void Desk::attend() {
+    if (picker && app.wish == Wish::StopPicking) {
+        const Picking what = picker->picking;
+        picker.reset();
+        picked(what, "");
+    } else if (picker && picker->is_done()) {
+        // Gone before its answer is used, as that may lead to the next one.
+        const std::unique_ptr<Picker> done = std::move(picker);
+        picked(done->picking, done->answer());
+    }
+    switch (std::exchange(app.wish, Wish::Nothing)) {
+        case Wish::Nothing:
+        case Wish::StopPicking: break;
+        case Wish::Quit: over = true; break;
+        case Wish::FullScreen: view.turn_fullscreen(); break;
+        case Wish::Save: app.path.empty() ? pick(Picking::Save) : save(std::string(app.path)); break;
+        case Wish::SaveAs: pick(Picking::Save); break;
+        case Wish::Open: pick(Picking::Open); break;
+        case Wish::Export: pick(Picking::Export); break;
+        case Wish::AddRef: pick(Picking::Ref); break;
+        case Wish::Paste: paste(); break;
+    }
+}
+
+void Desk::pick(Picking what) {
+    int error = 0;
+    auto p = std::make_unique<Picker>(what, picker_words(what, suggestion(what)), error);
+    if (error != 0) {
+        app.has_not_saved();
+        return app.say(error == ENOENT ? "Install zenity to pick files" : std::string("Could not open the file picker: ") + std::strerror(error));
+    }
+    app.go_away(true);
+    // One at a time, and the newest one counts.
+    picker = std::move(p);
+}
+
+// The path that the picker begins with.
+std::string Desk::suggestion(Picking what) const {
+    if (what == Picking::Ref) return pictures();
+    if (what == Picking::Export) {
+        if (app.path.empty()) return pictures() + "Untitled.png";
+        return (app.path.ends_with(files::ENDING) ? app.path.substr(0, app.path.size() - files::ENDING.size()) : app.path) + ".png";
+    }
+    if (!app.path.empty()) return app.path;
+    return pictures() + (what == Picking::Save ? "Untitled" + files::ENDING : "");
+}
+
+// Puts what the clipboard has onto the canvas, as a reference image.
+void Desk::paste() {
+    for (const char* type : {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/bmp", "image/x-bmp", "image/gif", "image/qoi",
+                             "image/x-portable-pixmap"}) {
+        const auto bytes = clipboard(type, 64'000'000);
+        if (!bytes) continue;
+        try {
+            files::Decoded d = files::decode_image(*bytes);
+            app.place_reference("", d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
+        } catch (const files::BadFile& e) {
+            app.say(std::string("Could not paste image: ") + e.what());
+        }
+        return;
+    }
+    if (!paste_files()) app.say("Nothing in the clipboard is an image");
+}
+
+// File managers copy a list of files. Says whether there was an image among them.
+bool Desk::paste_files() {
+    for (const char* type : {"text/uri-list", "text/plain;charset=utf-8", "text/plain"}) {
+        const auto bytes = clipboard(type, 65'536);
+        if (!bytes) continue;
+        bool some = false;
+        for (const std::string& path : paths_in({reinterpret_cast<const char*>(bytes->data()), bytes->size()})) {
+            try {
+                files::Decoded d = files::load_image(path);
+                app.place_reference(last_part(path), d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
+                some = true;
+            } catch (const files::BadFile&) {
+            }
+        }
+        if (some) return true;
+    }
+    return false;
 }
 
 void Desk::picked(Picking picking, const std::string& path) {
@@ -63,6 +186,7 @@ void Desk::picked(Picking picking, const std::string& path) {
 }
 
 void Desk::load(const std::string& path) {
+    if (bring_back(files::real_path(path))) return;
     try {
         files::Opened o = files::open(path);
         app.show(std::move(o.drawing), o.camera, path);
@@ -100,6 +224,46 @@ void Desk::export_to(const std::string& path) {
         app.say("Exported " + name + (shrunk == 1 ? "" : " at 1/" + std::to_string(shrunk) + " of its size, as it is very big"));
     } catch (const files::BadFile& e) {
         app.say("Could not export " + name + ": " + e.what());
+    }
+}
+
+// What is not saved
+
+bool Desk::bring_back(const std::string& path) {
+    try {
+        auto found = rescue.find(path);
+        if (!found) return false;
+        app.bring_back(std::move(found->drawing), found->camera, found->path);
+        rescue.brought_back(found->copy, app.drawing_no);
+        return true;
+    } catch (const files::BadFile& e) {
+        app.say(std::string("Could not bring back the drawing you had not saved: ") + e.what());
+        return false;
+    }
+}
+
+std::optional<uint64_t> Desk::copy_due() const {
+    if (!app.is_unsaved()) return {};
+    return rescue.due(app.drawing, app.drawing_no, app.upright());
+}
+
+std::optional<files::Job> Desk::next_copy(uint64_t now_ns) {
+    if (app.is_unsaved()) return rescue.next_job(app.drawing, app.drawing_no, app.upright(), app.path, now_ns);
+    rescue.forget();
+    return {};
+}
+
+void Desk::take_copy(files::Job job) {
+    if (const auto why = rescue.take(std::move(job))) app.say("Could not keep a copy of what is not saved: " + *why);
+}
+
+void Desk::finish(uint64_t now_ns) {
+    if (!cut_off_) return rescue.forget();
+    app.let_go();
+    rescue.hurry();
+    while (auto job = next_copy(now_ns)) {
+        job->run();
+        take_copy(std::move(*job));
     }
 }
 

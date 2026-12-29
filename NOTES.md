@@ -24,10 +24,17 @@ Decisions, and places where the specification was unclear or differs from the pr
   ones may differ by 1 of 255 from the present app.
 - **17.3, font.** Letters come from a port of the present app's own font reader. The one inside PlutoVG does not check the bounds of the file.
 - **17.3, text that is not UTF-8** is shown with a box or question mark for each wrong byte (U+FFFD).
+- **16.5, a copy's file.** As in the present app, a path at the end of a copy that is not UTF-8 is dropped. The drawing then comes back without
+  a file.
+- **16, tests.** `Rescue` can be told where the system lists its processes, so that its tests can make up some. The test of the long pause after
+  a big copy is one of its own, with a copy that is really big.
 - **19 and 21, tests.** The 18 tests of `app_tests` that need a pen, fingers or SDL's key events are in `tests/shell/input_tests.cpp`. `Input`
   reads SDL's event structures but calls none of its functions. `App` and its tests build without SDL.
 - **19.10, another drawing.** `show` also drops a lasso that is being drawn. The present app would leave its line on the screen.
+- **22.3, the picker** is ended by SIGKILL, as in the present app, so the app never waits for it.
 - **22.5, links.** The bytes of a decoded path are kept as they are, so names that are not UTF-8 can be opened too.
+- **Sanitizers.** On Wayland, the leak sanitizer reports 112 bytes from the graphics driver, below SDL's calls. They are the same after every
+  run. On X11 there are none.
 - **Tools.** `tools/bloodraw_files.py` reads drawings and PNG files without any code of the app, for comparisons. `repack`, `pixels` and
   `fuzz` are small programs for tests; the app does not need them.
 
@@ -46,6 +53,6 @@ Decisions, and places where the specification was unclear or differs from the pr
   with step 9, in a module of their own.
 - **24.2 and 26, math functions.** Section 26 says that the numbers were made with glibc. The present app does not use glibc for `sin`, `cos`
   and the like: Blood brings its own (its driver imports none), and for 1 to 7 of 100 numbers the last bit is another one. All hashes of 24
-  come out equal all the same. In made-up scripts, about 1 of 130 ends with a camera whose last digit differs, all of them with a turned
-  view. `tools/compare.py` counts these as "rounding" and allows, as section 26 does, 1 of 255 in a pixel.
+  come out equal all the same. In 2 of 500 made-up scripts the last digit of the camera or of an image's place
+  differs, after the view was turned. `tools/compare.py` counts these as "rounding" and allows, as section 26 does, 1 of 255 in a pixel.
 - **14.5, JPEG again.** A color picked from a JPEG image can differ by a level or two, and so does what is then painted with it.

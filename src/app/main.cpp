@@ -1,0 +1,137 @@
+// Bloodraw: a few brushes, a palette, and a canvas without edges.
+#include <signal.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
+#include <system_error>
+#include <thread>
+
+#include "app/desk.hpp"
+
+namespace {
+
+using namespace app;
+
+// How long to wait before looking again whether a file was picked, or whether a copy is made.
+constexpr uint64_t LOOK_NS = 40'000'000, COPY_LOOK_NS = 4'000'000, FOREVER = std::numeric_limits<uint64_t>::max();
+
+// Makes the copies of what is not saved beside the app, so that nobody has to wait for the disk.
+class Copier {
+public:
+    explicit Copier(Desk& d) : d_(d) {}
+    ~Copier() { if (thread_.joinable()) thread_.join(); }
+    Copier(const Copier&) = delete;
+    Copier& operator=(const Copier&) = delete;
+
+    bool is_at_it() const { return thread_.joinable(); }
+
+    void keep() {
+        if (is_at_it() && !done_) return;
+        take();
+        if (d_.over || d_.app.is_busy()) return;
+        auto job = d_.next_copy(SDL_GetTicksNS());
+        if (!job) return;
+        job_ = std::move(*job);
+        done_ = false;
+        try {
+            thread_ = std::thread([this] {
+                job_.run();
+                done_ = true;
+            });
+        } catch (const std::system_error&) {  // no thread to be had
+            job_.run();
+            d_.take_copy(std::move(job_));
+        }
+    }
+    void take() {  // waits for the copy that is being made
+        if (!is_at_it()) return;
+        thread_.join();
+        d_.take_copy(std::move(job_));
+    }
+
+private:
+    Desk& d_;
+    files::Job job_;  // belongs to the thread until that is done
+    std::atomic<bool> done_ = false;
+    std::thread thread_;
+};
+
+// How many milliseconds to wait for something to happen. Below 0 there is nothing else to do.
+int patience(const Desk& d, const Copier& copier) {
+    if (d.app.is_busy()) return 0;
+    const uint64_t now = SDL_GetTicksNS();
+    uint64_t wait = FOREVER;
+    auto until = [&](uint64_t t) { wait = std::min(wait, t > now ? t - now : 0); };
+    if (d.picker) wait = LOOK_NS;
+    if (copier.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
+    else if (const auto due = d.copy_due()) until(*due);
+    if (!d.app.note.empty()) until(d.app.note_until);
+    return wait == FOREVER ? -1 : int(std::min<uint64_t>(wait / 1'000'000 + 1, std::numeric_limits<int>::max()));
+}
+
+// The folder for what is not saved yet. Empty if there is no place for it.
+std::string state_folder() {
+    if (const char* s = std::getenv("XDG_STATE_HOME"); s && *s) return std::string(s) + "/bloodraw";
+    if (const char* s = std::getenv("HOME"); s && *s) return std::string(s) + "/.local/state/bloodraw";
+    return "";
+}
+
+void show(Desk& d) {
+    d.view.draw(d.app);
+    d.view.present();
+}
+
+void run(const char* path) {
+    Desk d(find_font(), 1280, 800);
+    d.rescue = files::Rescue(state_folder(), ::getpid());
+    if (path) d.load(path);
+    else d.bring_back("");
+    show(d);
+    Copier copier(d);
+    while (!d.over) {
+        SDL_Event e;
+        bool some = SDL_WaitEventTimeout(&e, patience(d, copier));
+        const bool stale = some || d.app.is_busy();
+        // All of them, before the next picture.
+        for (; some; some = SDL_PollEvent(&e)) d.take(e);
+        if (d.over) break;
+        const uint64_t now = SDL_GetTicksNS();
+        const bool noted = !d.app.note.empty(), away = d.app.away;
+        d.attend();
+        d.app.tick(now);
+        // Nothing is drawn while nothing happens.
+        if (stale || noted || !d.app.note.empty() || d.app.away != away) show(d);
+        copier.keep();
+    }
+    d.picker.reset();
+    copier.take();
+    d.finish(SDL_GetTicksNS());
+}
+
+int complain(const std::string& what) {
+    std::fprintf(stderr, "bloodraw: %s\n", what.c_str());
+    return 1;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    // The app outlives the terminal it was started from. When the session ends, that goes away first, and the drawing still
+    // has to be put away.
+    struct sigaction hangup {};
+    hangup.sa_handler = [](int) {};
+    hangup.sa_flags = SA_RESTART;
+    ::sigaction(SIGHUP, &hangup, nullptr);
+    try {
+        run(argc > 1 ? argv[1] : nullptr);
+    } catch (const NoWindow& e) {
+        return complain(e.what());
+    } catch (const look::BadFont& e) {
+        return complain(std::string("the font ") + e.what());
+    }
+    return 0;
+}
