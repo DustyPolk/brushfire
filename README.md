@@ -75,6 +75,7 @@ window. `src/drive` runs the app by a script, without a screen: see `scripts/`.
 - `docs/spec.md` says in full how the app works, and `NOTES.md` where it does something else by now.
 - `docs/brushes.md` explains the brushes.
 - `PROGRESS.md` tells what was checked and how, and what is open.
+- `tools/trailer.py` paints and films the trailer above.
 
 ## License
 

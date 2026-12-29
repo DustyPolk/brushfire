@@ -2262,6 +2262,7 @@ One on each line, words separated by blanks. Empty lines and lines that begin wi
 | `text WORDS` | typed text |
 | `wait MS` | time goes by, a picture at a time |
 | `shot FILE` | the window as PNG |
+| `film` | the window to the standard output, as rows of red, green and blue bytes |
 | `open FILE`, `save FILE`, `ref FILE` | as if it had been picked |
 | `export FILE [bare] [X0 Y0 X1 Y1]` | the same, without paper, only an area of the canvas |
 | `dump FILE` | saves the drawing without the app knowing |
@@ -2269,6 +2270,19 @@ One on each line, words separated by blanks. Empty lines and lines that begin wi
 | `die` | ends at once, like a crash |
 | `leave FILE` | ends like the session does, then dumps |
 | `clock` | writes to the error output how many pictures there were since the last one, their mean and longest time, the wish, whether the drawing is unsaved, and the note |
+
+These came later, for the trailer (`tools/trailer.py`). They reach into the app where a hand would need the panels, so they do not test those:
+
+| Command | Does |
+| --- | --- |
+| `at X Y [PRESSURE]` | the pointer goes to a place of the canvas, wherever that is in the window |
+| `by DX DY` | the pointer goes on by some px |
+| `corner N` | the pointer goes to a corner of the box around what is taken up, 0 to 3 |
+| `gone` | the pointer is outside of the window |
+| `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
+| `brush TOOL SIZE OPACITY SMOOTH HARD FLOW` | takes a tool, 1 to 6 like the keys, and sets it |
+| `color RRGGBB` | paints with that color |
+| `layer NAME`, `name NAME`, `mark NAME` | adds a layer with that name, names the marked one, marks the one with that name. One word each |
 
 ### 23.2 Time
 
