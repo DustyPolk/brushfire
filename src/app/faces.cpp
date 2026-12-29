@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
+#include "app/app.hpp"
 #include "look/icons.hpp"
-#include "paint/drawing.hpp"
 
 namespace app {
 
@@ -140,6 +141,9 @@ void draw_row(Board& b, const RowFace& r, double y, const std::optional<Spot>& h
     b.text(font, font.fit(r.name, 12.5, room), 36, y + 19.5, 12.5, ink);
 }
 
+// What the pointer is on, if that is a part of this panel.
+std::optional<Spot> on(const App& a, Panel p) { return a.hover && a.hover->panel() == p ? a.hover : std::nullopt; }
+
 std::vector<uint64_t> ids_of(const std::vector<RowFace>& rows) {
     std::vector<uint64_t> out;
     for (const RowFace& r : rows) out.push_back(r.id);
@@ -191,6 +195,16 @@ Samples Samples::make(double window_scale) {
         out.strokes.push_back(std::move(stroke));
     }
     return out;
+}
+
+BarFace BarFace::of(const App& a) {
+    return {.w = a.w, .scale = a.scale, .hover = on(a, Panel::Bar), .brush = a.brush(), .draws = a.draws, .rgb = a.color.rgb(),
+            .percent = int(std::lround(a.camera.zoom * 100)), .degrees = int(std::lround(a.camera.turn * 180 / std::numbers::pi)),
+            .flipped = a.camera.flipped, .upright = a.camera.is_upright(), .cutting = a.cutting,
+            .can_undo = a.drawing.can_undo(), .can_redo = a.drawing.can_redo(),
+            .brushes_open = a.frame(Panel::Brushes).has_value(), .colors_open = a.frame(Panel::Colors).has_value(),
+            .layers_open = a.frame(Panel::Layers).has_value(), .refs_open = a.frame(Panel::Refs).has_value(),
+            .name = a.name(), .unsaved = a.is_unsaved()};
 }
 
 std::string BarFace::label(What what) const {
@@ -271,6 +285,8 @@ Board BarFace::draw(const Font& font) const {
     return b;
 }
 
+BrushesFace BrushesFace::of(const App& a) { return {a.scale, a.tool, a.draws, on(a, Panel::Brushes)}; }
+
 Board BrushesFace::draw(const Font& font, const Samples& samples) const {
     Board b = titled(BRUSHES_H, scale, "Brush", hover, font);
     const double line = 1 / scale, wide = PANEL_W - 2 * line;
@@ -298,6 +314,8 @@ Board BrushesFace::draw(const Font& font, const Samples& samples) const {
     }
     return b;
 }
+
+ColorsFace ColorsFace::of(const App& a) { return {a.scale, a.color, a.recent, on(a, Panel::Colors), a.tool == paint::Tool::Eraser, a.picking}; }
 
 Board ColorsFace::draw(const Font& font) const {
     Board b = titled(COLORS_H, scale, "Color", hover, font);
@@ -331,6 +349,18 @@ Board ColorsFace::draw(const Font& font) const {
     return b;
 }
 
+LayersFace LayersFace::of(const App& a) {
+    const auto& layers = a.drawing.layers();
+    const paint::Layer& marked = a.drawing.layer();
+    std::vector<RowFace> rows;
+    for (uint64_t id : a.rows())
+        for (const paint::Layer& l : layers)
+            if (l.id == id) rows.push_back({id, l.name, l.shown, l.locked, id == marked.id});
+    return {.scale = a.scale, .hover = on(a, Panel::Layers), .rows = std::move(rows), .all = layers.size(), .above = a.first_row(),
+            .opacity = marked.opacity, .locked = marked.locked, .multiplies = marked.mix == paint::Mix::Multiply, .can_merge = a.drawing.can_merge(),
+            .naming = a.naming, .line = a.naming ? a.line : Line{}};
+}
+
 Board LayersFace::draw(const Font& font) const {
     Board b = titled(LIST_HEAD + double(rows.size()) * ROW_H + LIST_FOOT, scale, "Layers", hover, font);
     for (const Part& p : layer_parts(ids_of(rows), all == 1)) {
@@ -361,6 +391,15 @@ Board LayersFace::draw(const Font& font) const {
     }
     draw_bar_beside(b, all, above, rows.size());
     return b;
+}
+
+RefsFace RefsFace::of(const App& a) {
+    std::vector<RowFace> rows;
+    for (uint64_t id : a.ref_rows())
+        if (const paint::Reference* r = a.drawing.reference(id)) rows.push_back({id, r->name, r->shown, false, a.selected_ref == id});
+    const paint::Reference* chosen = a.selected_ref ? a.drawing.reference(*a.selected_ref) : nullptr;
+    return {.scale = a.scale, .hover = on(a, Panel::Refs), .rows = std::move(rows), .all = a.drawing.references().size(), .above = a.first_ref_row(),
+            .has_chosen = chosen != nullptr, .opacity = chosen ? chosen->opacity : 1, .behind = chosen && !chosen->above};
 }
 
 Board RefsFace::draw(const Font& font) const {
@@ -396,6 +435,8 @@ Board RefsFace::draw(const Font& font) const {
     return b;
 }
 
+QuestionFace QuestionFace::of(const App& a) { return {a.scale, !a.question || a.question->exports, a.name(), a.bare, on(a, Panel::Question)}; }
+
 Board QuestionFace::draw(const Font& font) const {
     Board b = body(QUESTION_W, QUESTION_H, ROUND, scale);
     b.frame(0, 0, QUESTION_W, QUESTION_H, ROUND, 1, {EDGE});
@@ -420,6 +461,8 @@ Board QuestionFace::draw(const Font& font) const {
     }
     return b;
 }
+
+NoteFace NoteFace::of(const App& a) { return {a.scale, a.note}; }
 
 Board NoteFace::draw(const Font& font) const {
     const double w = font.width(text, 13) + 32;

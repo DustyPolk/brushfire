@@ -17,3 +17,4 @@ The present app's script driver is `reference/drive-blood`, built with
 | 6 Fill and pieces | done | `fill_tests`, `lift_tests`, and `smear_tests` for the blending brush of step 2; D and turned D of 24.2 |
 | 7 References, export | done | `reference_tests`, all 16 `files_tests` (in `format_tests` and `picture_tests`); the tour drawing exported by `repack` has the pixels of the present app's `tour.png` |
 | 8 Colors, icons, boards, panels | done | `look_tests`; all panels, the question and a note beside screenshots of the present app at scale 1, 1.5 and 2 with `tools/shots.py`: no block of 8×8 pixels differs by more than 3.5 of 255 on average, and by eye they are the same |
+| 9 App state | done | `app_tests`, `layers_tests`, `refs_tests`, and `input_tests` for the tests that come from SDL events: all 91 names of 24.4, and 2 more. `app.cpp` and `hand.cpp` were read against `app.blood` line by line |

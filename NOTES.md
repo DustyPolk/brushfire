@@ -20,6 +20,14 @@ Decisions, and places where the specification was unclear or differs from the pr
 - **14.5, PPM.** Read by a port of the present app's reader instead of stb_image, which makes white darker in files whose largest value is
   not 255 (252 instead of 255 at 100, 238 at 15).
 - **14.5, GIF.** Pictures smaller than their canvas were compared with the present app and are the same.
+- **17.2, colors on boards.** PlutoVG keeps red and blue the other way round than the textures, so it is given swapped colors. Translucent
+  ones may differ by 1 of 255 from the present app.
+- **17.3, font.** Letters come from a port of the present app's own font reader. The one inside PlutoVG does not check the bounds of the file.
+- **17.3, text that is not UTF-8** is shown with a box or question mark for each wrong byte (U+FFFD).
+- **19 and 21, tests.** The 18 tests of `app_tests` that need a pen, fingers or SDL's key events are in `tests/shell/input_tests.cpp`. `Input`
+  reads SDL's event structures but calls none of its functions. `App` and its tests build without SDL.
+- **19.10, another drawing.** `show` also drops a lasso that is being drawn. The present app would leave its line on the screen.
+- **22.5, links.** The bytes of a decoded path are kept as they are, so names that are not UTF-8 can be opened too.
 - **Tools.** `tools/bloodraw_files.py` reads drawings and PNG files without any code of the app, for comparisons. `repack`, `pixels` and
   `fuzz` are small programs for tests; the app does not need them.
 
@@ -27,9 +35,12 @@ Decisions, and places where the specification was unclear or differs from the pr
 
 - **14.2.** Saving keeps the access rights of a file, and its owner where that is allowed. The present app makes a new file with the usual rights.
 - **14.2.** Saving through a link changes the file behind it. The present app replaces the link by a file.
+- **19.6.** A wheel that is only pushed to its side changes nothing on a slider. The present app makes the brush smaller by 1.
 
 ## Where the specification was unclear or wrong
 
 - **14.5, JPEG.** The decoders differ: with stb_image some pixels are up to 4 of 255 levels away from the present app's. Drawings keep the
   JPEG file itself, so files stay the same; only the pixels on the screen and in exports differ by that much.
 - **14.3.** The compressed bytes of a tile are not those of the present app, as the zstd versions differ. Unpacked they are equal.
+- **25, step 9.** It asks for all `app` tests "without SDL", but 18 of them feed SDL events to `Input` (section 21, step 10). They were done
+  with step 9, in a module of their own.

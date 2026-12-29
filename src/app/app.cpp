@@ -1,0 +1,746 @@
+#include "app/app.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include "paint/numbers.hpp"
+
+namespace app {
+
+using namespace paint;
+
+namespace {
+
+// How long a message stays, and how much longer for each of its bytes, so that a long one can be read as well.
+constexpr uint64_t NOTE_NS = 2'000'000'000, LETTER_NS = 50'000'000;
+constexpr uint64_t TWICE_NS = 400'000'000;  // two presses that are no farther apart than this belong together
+constexpr uint64_t ROW_NS = 120'000'000;    // how long a row takes to go by while a layer is carried past the end
+constexpr double STOP = 0.05;               // a canvas that is turned by hand stops this close to upright, in radians
+constexpr double LEAST = 4;                 // units that the hand has to go for a part of the canvas
+
+std::string quoted(const std::string& name) { return "“" + name + "”"; }
+
+// The nearest whole percent, from none to all.
+float percent(double t) { return float(std::round(std::clamp(t, 0.0, 1.0) * 100)) / 100; }
+
+template <class T>
+size_t index_of(const std::vector<T>& all, uint64_t id) {
+    return size_t(std::find_if(all.begin(), all.end(), [&](const T& t) { return t.id == id; }) - all.begin());
+}
+
+}  // namespace
+
+std::string last_part(const std::string& path) { return path.substr(path.rfind('/') + 1); }
+
+App::App(double w_, double h_, double scale_) : w(w_ / scale_), h(h_ / scale_), scale(scale_), saved_(drawing.mark()) {
+    place_of(Panel::Refs).open = false;
+    arrange();
+}
+
+// Panels
+
+// Puts them under each other on the right side of the window, and beside that if it is not high enough.
+void App::arrange() {
+    const double top = BAR_H + GAP;
+    double x = w - PANEL_W - GAP, y = top;
+    for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
+        // The layers panel wants room for some layers.
+        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + 4 * ROW_H + LIST_FOOT;
+        const double left = x - PANEL_W - GAP;
+        if (y + high > h && y > top && left >= 0) x = left, y = top;
+        place_of(p) = kept_in({x, y, place_of(p).open});
+        y += high + GAP;
+    }
+    place_of(Panel::Refs) = kept_in({GAP, top, place_of(Panel::Refs).open});
+}
+
+// The window has another size. Panels that were moved keep their distance to the side they are nearer to.
+void App::resize(double w_, double h_, double scale_) {
+    const double was = w;
+    w = w_ / scale_;
+    h = h_ / scale_;
+    scale = scale_;
+    if (tidy_) arrange();
+    for (Place& p : places_) {
+        if (!tidy_ && p.x + PANEL_W / 2 > was / 2) p.x += w - was;
+        p = kept_in(p);
+    }
+    point();
+}
+
+// Where a panel has to be so that enough of it stays in the window to get hold of it.
+App::Place App::kept_in(Place p) const {
+    return {std::clamp(p.x, 0.0, std::max(w - PANEL_W, 0.0)), std::clamp(p.y, BAR_H, std::max(h - TITLE_H, BAR_H)), p.open};
+}
+
+std::optional<Frame> App::frame(Panel p) const {
+    if (p == Panel::Bar) return Frame{0, 0, w, BAR_H};
+    if (p == Panel::Question) {
+        if (!question) return {};
+        return Frame{std::round((w - QUESTION_W) / 2), std::round((h - QUESTION_H) / 2), QUESTION_W, QUESTION_H};
+    }
+    const Place& at = place_of(p);
+    if (!at.open) return {};
+    double high = 0;
+    switch (p) {
+        case Panel::Brushes: high = BRUSHES_H; break;
+        case Panel::Colors: high = COLORS_H; break;
+        case Panel::Refs: high = LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT; break;
+        default: high = LIST_HEAD + double(row_count()) * ROW_H + LIST_FOOT; break;
+    }
+    return Frame{at.x, at.y, PANEL_W, high};
+}
+
+std::vector<Part> App::parts(Panel p) const {
+    switch (p) {
+        case Panel::Bar: return bar_parts(w);
+        case Panel::Brushes: return brush_parts();
+        case Panel::Colors: return color_parts();
+        case Panel::Layers: return layer_parts(rows(), drawing.layers().size() == 1);
+        case Panel::Refs: return ref_parts(ref_rows());
+        case Panel::Question: break;
+    }
+    return question ? question_parts(question->exports) : std::vector<Part>{};
+}
+
+// How many layers have a row in sight: as many as there is room for under the panel's title.
+size_t App::row_count() const {
+    const double room = (h - place_of(Panel::Layers).y - LIST_HEAD - LIST_FOOT - 8) / ROW_H;
+    return std::min(drawing.layers().size(), size_t(std::clamp(room, 3.0, 12.0)));
+}
+
+size_t App::ref_row_count() const {
+    const double room = (h - place_of(Panel::Refs).y - LIST_HEAD - LIST_FOOT - 8) / ROW_H;
+    return std::min(drawing.references().size(), size_t(std::clamp(room, 3.0, 8.0)));
+}
+
+size_t App::first_row() const { return std::min(size_t(std::round(scroll_)), drawing.layers().size() - row_count()); }
+size_t App::first_ref_row() const { return std::min(size_t(std::round(ref_scroll_)), drawing.references().size() - ref_row_count()); }
+
+std::vector<uint64_t> App::rows() const {
+    std::vector<uint64_t> out;
+    const size_t end = drawing.layers().size() - first_row();
+    for (size_t i = 1; i <= row_count(); i++) out.push_back(drawing.layers()[end - i].id);
+    return out;
+}
+
+std::vector<uint64_t> App::ref_rows() const {
+    std::vector<uint64_t> out;
+    const size_t end = drawing.references().size() - first_ref_row();
+    for (size_t i = 1; i <= ref_row_count(); i++) out.push_back(drawing.references()[end - i].id);
+    return out;
+}
+
+// What is at a place in the window, in units. None is the canvas.
+std::optional<Spot> App::spot_at(double x, double y) const {
+    // The ones on top come first.
+    for (Panel p : {Panel::Question, Panel::Bar, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes}) {
+        if (is_waiting() && p != Panel::Question) return Spot::blank(Panel::Question);
+        if (auto f = frame(p); f && f->has(x, y)) return spot_on(p, parts(p), x - f->x, y - f->y);
+    }
+    return {};
+}
+
+void App::point() { hover = pointer ? spot_at(pointer->x / scale, pointer->y / scale) : std::nullopt; }
+
+void App::leave_window() {
+    pointer.reset();
+    point();
+}
+
+void App::toggle(Panel p) {
+    bool& open = place_of(p).open;
+    open = !open;
+    if (p == Panel::Refs) refs_dismissed_ = !open;
+    point();
+}
+
+void App::press_on(Spot spot, const Hand& hand) {
+    hold_ = Pressing{spot};
+    if (spot.slides()) slide(spot, hand);
+    switch (spot.what) {
+        case What::Title:
+            if (auto f = frame(spot.panel())) hold_ = Dragging{spot.panel(), hand.x / scale - f->x, hand.y / scale - f->y};
+            break;
+        // These answer at once, the rest when they are let go.
+        case What::Row: use_tool(Tool(spot.n)); break;
+        case What::Draws: draws = Draws(spot.n); break;
+        case What::Swatch: choose(SWATCHES[spot.n]); break;
+        case What::Recent:
+            if (spot.n < recent.size()) choose(recent[spot.n]);
+            break;
+        case What::Layer: press_layer(spot.n, hand); break;
+        case What::Ref: select_ref(spot.n); break;
+        default: break;
+    }
+}
+
+// Moves what is held on a slider or on the wheel to where the hand is.
+void App::slide(Spot spot, const Hand& hand) {
+    const auto f = frame(spot.panel());
+    if (!f) return;
+    const double x = hand.x / scale - f->x, y = hand.y / scale - f->y;
+    if (spot.what == What::Ring) return paint_with({WHEEL.hue_at(x, y), color.s, color.v});
+    if (spot.what == What::Triangle) return paint_with(WHEEL.color_at(color.h, x, y));
+    Brush& b = brushes[size_t(tool)];
+    for (const Part& p : parts(spot.panel())) {
+        if (p.spot != spot) continue;
+        const double t = std::clamp((x - p.at.x - SLIDER_PAD) / (p.at.w - 2 * SLIDER_PAD), 0.0, 1.0);
+        switch (spot.what) {
+            case What::Size: b.size = size_at(t); break;
+            case What::Opacity: b.opacity = std::max(percent(t), 0.01f); break;
+            case What::Smooth: b.smooth = percent(t); break;
+            case What::RefFade:
+                if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
+                break;
+            default: drawing.fade_layer(percent(t)); break;
+        }
+    }
+}
+
+void App::click(Spot spot) {
+    switch (spot.what) {
+        case What::Brush: toggle(Panel::Brushes); break;
+        case What::Color: toggle(Panel::Colors); break;
+        case What::Layers: toggle(Panel::Layers); break;
+        case What::Refs: toggle(Panel::Refs); break;
+        case What::Close: toggle(spot.panel()); break;
+        case What::Zoom: zoom_home(); break;
+        case What::Undo: undo(); break;
+        case What::Redo: redo(); break;
+        case What::New: leave_for(Next::New); break;
+        case What::Open: leave_for(Next::Open); break;
+        case What::Save: wish = Wish::Save; break;
+        case What::Export: ask_export(); break;
+        case What::Eraser: toggle_eraser(); break;
+        case What::Dropper: picking = !picking; break;
+        case What::NewLayer: drawing.add_layer(); break;
+        case What::Lock: toggle_lock(); break;
+        case What::Multiply: drawing.mix_layer(drawing.layer().mix == Mix::Multiply ? Mix::Normal : Mix::Multiply); break;
+        case What::Merge: drawing.merge_down(); break;
+        case What::Eye: drawing.toggle_layer(spot.n); break;
+        case What::Delete: delete_layer(spot.n); break;
+        case What::AddRef: wish = Wish::AddRef; break;
+        case What::PasteRef: wish = Wish::Paste; break;
+        case What::RefOrder:
+            if (const Reference* r = chosen_ref()) drawing.set_reference_above(r->id, !r->above);
+            break;
+        case What::RefEye: drawing.toggle_reference(spot.n); break;
+        case What::RefDelete: delete_ref(spot.n); break;
+        case What::Answer: answer(spot.n); break;
+        case What::Bare: bare = !bare; break;
+        default: break;
+    }
+    if (spot.what == What::NewLayer || spot.what == What::Merge || spot.what == What::Delete) reveal();
+    point();
+}
+
+void App::wheel(double dx, double dy, const Hand& hand) {
+    pointer = {hand.x, hand.y};
+    point();
+    if (!hover) {
+        if (dx != 0) camera.pan(-dx * 60 * scale, 0);
+        if (dy != 0) zoom_by(std::pow(1.2, dy), hand.x, hand.y);
+        return;
+    }
+    // A wheel that is only pushed to its side changes nothing on a panel.
+    if (dy == 0) return;
+    Brush& b = brushes[size_t(tool)];
+    switch (hover->what) {
+        case What::Size: grow(dy); break;
+        case What::Opacity: b.opacity = std::max(percent(double(b.opacity) + dy * 0.05), 0.01f); break;
+        case What::Smooth: steady(dy); break;
+        case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
+        case What::RefFade:
+            if (const Reference* r = chosen_ref()) drawing.fade_reference(r->id, percent(double(r->opacity) + dy * 0.05));
+            break;
+        default:
+            if (hover->panel() == Panel::Layers) scroll_by(-dy);
+            else if (hover->panel() == Panel::Refs) scroll_refs_by(-dy);
+            break;
+    }
+}
+
+// The view
+
+// Looks closer by a factor, and stops for a moment where the canvas is as big as life.
+void App::zoom_by(double factor, double x, double y) {
+    const double now = camera.zoom;
+    double next = now * factor;
+    if ((now < 1 && next > 0.98) || (now > 1 && next < 1.02)) next = 1;
+    camera.zoom_to(x, y, next);
+}
+
+// Shows the canvas upright. If it is that already, makes it as big as life, and after that shows all of the drawing.
+void App::zoom_home() {
+    if (!camera.is_upright()) camera = upright();
+    else if (camera.zoom != 1) camera.zoom_to(middle().x, middle().y, 1);
+    else show_all();
+}
+
+// Turns the canvas around the middle of the window. It stops for a moment where its sides go up and across.
+void App::turn_view(double turn) {
+    constexpr double QUARTER = std::numbers::pi / 2;
+    const double exact = std::round(turn / QUARTER) * QUARTER;
+    camera.turn_to(middle().x, middle().y, std::abs(turn - exact) < STOP ? exact : turn);
+}
+
+Camera App::upright() const { return camera.upright(w * scale, h * scale); }
+
+void App::show_all() {
+    const auto all = drawing.all_bounds();
+    camera = {};
+    if (!all) return;
+    // The toolbar is in front of the canvas.
+    const double bar = BAR_H * scale;
+    camera = Camera::fit_of(*all, w * scale, h * scale - bar);
+    camera.pan(0, bar);
+}
+
+// The tools
+
+void App::use_tool(Tool t) {
+    // Whoever takes the eraser wants to rub, whatever was drawn before.
+    if (t == Tool::Eraser) draws = Draws::Free;
+    else former_ = t;
+    // These take no brush, so whoever takes one wants to paint.
+    if (draws == Draws::Fill || draws == Draws::Select) draws = Draws::Free;
+    if (takes_color(t)) painter_ = t;
+    tool = t;
+}
+
+// Makes the brush wider by some steps, or thinner.
+void App::grow(double steps) {
+    float& size = brushes[size_t(tool)].size;
+    const double now = double(size);
+    double next = std::round(now * std::pow(1.15, steps));
+    if (next == now) next += steps > 0 ? 1 : -1;
+    size = std::clamp(float(next), 1.0f, 500.0f);
+}
+
+// Takes more of the shaking out of the lines by some steps, or less.
+void App::steady(double steps) {
+    float& smooth = brushes[size_t(tool)].smooth;
+    smooth = percent(double(smooth) + steps * 0.05);
+}
+
+// Whoever chooses a color wants to paint with it, not to rub out or to blend.
+void App::paint_with(look::Hsv c) {
+    color = c;
+    if (takes_color(tool)) return;
+    const Draws was = draws;
+    use_tool(painter_);
+    draws = was;
+}
+
+void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }
+
+// Puts a color that is painted with among the recent ones.
+void App::remember(uint32_t rgb) {
+    if (std::find(recent.begin(), recent.end(), rgb) != recent.end()) return;
+    recent.insert(recent.begin(), rgb);
+    if (recent.size() > RECENTS) recent.pop_back();
+}
+
+// Layers
+
+// Paints on the layer whose row is pressed. Pressing it twice gives it another name.
+void App::press_layer(uint64_t id, const Hand& hand) {
+    const bool twice = last_row_ && last_row_->first == id && hand.at_ns < last_row_->second + TWICE_NS;
+    drawing.choose(id);
+    if (twice) {
+        last_row_.reset();
+        hold_ = Nothing{};
+        naming = id;
+        line = Line::of(drawing.layer().name);
+    } else {
+        last_row_ = {id, hand.at_ns};
+        hold_ = Carrying{id, hand.y, false};
+    }
+}
+
+void App::write(std::string_view text) {
+    if (naming) line.write(text);
+}
+
+// Is done with a name, and keeps it or not. A layer cannot be without one.
+void App::end_naming(bool keep) {
+    if (!naming) return;
+    const uint64_t id = *naming;
+    naming.reset();
+    constexpr const char* BLANKS = " \t\n\r\v\f";
+    const size_t from = line.text.find_first_not_of(BLANKS);
+    if (keep && from != std::string::npos) drawing.rename_layer(id, line.text.substr(from, line.text.find_last_not_of(BLANKS) + 1 - from));
+}
+
+// Puts the layer that the hand carries where the hand is.
+void App::carry(uint64_t id) {
+    const auto f = frame(Panel::Layers);
+    if (!f || !pointer) return;
+    const double row = (pointer->y / scale - f->y - LIST_HEAD) / ROW_H;
+    const size_t down = first_row() + size_t(std::clamp(row, 0.0, double(row_count()) - 1));
+    // Rows are counted from the top, and layers from the lowest one.
+    drawing.move_layer(id, drawing.layers().size() - 1 - down);
+    point();
+}
+
+// Which way the rows have to go because a layer is carried past the end of them. 0 if they can stay.
+double App::rows_pass() const {
+    const Carrying* c = std::get_if<Carrying>(&hold_);
+    const auto f = frame(Panel::Layers);
+    if (!c || !c->goes || !f || !pointer) return 0;
+    const double y = pointer->y / scale - f->y - LIST_HEAD;
+    if (y < 0 && first_row() > 0) return -1;
+    return y > double(row_count()) * ROW_H && first_row() + row_count() < drawing.layers().size() ? 1 : 0;
+}
+
+// Moves the rows of the layers panel up by some rows, or down.
+void App::scroll_by(double rows) {
+    scroll_ = std::clamp(scroll_ + rows, 0.0, double(drawing.layers().size() - row_count()));
+    if (const Carrying* c = std::get_if<Carrying>(&hold_); c && c->goes) carry(c->id);
+    point();
+}
+
+// Gets the row of the layer that is painted on into sight.
+void App::reveal() {
+    const double row = double(drawing.layers().size() - 1 - drawing.at());
+    scroll_ = std::clamp(double(first_row()), std::max(row - double(row_count()) + 1, 0.0), row);
+}
+
+void App::toggle_lock() {
+    drawing.toggle_lock(drawing.layer().id);
+    const Layer& l = drawing.layer();
+    say(quoted(l.name) + (l.locked ? " is locked. Paint only goes on what is there already." : " is no longer locked"));
+}
+
+void App::delete_layer(uint64_t id) {
+    if (const size_t i = index_of(drawing.layers(), id); i < drawing.layers().size()) say("Deleted " + quoted(drawing.layers()[i].name) + ". Ctrl+Z brings it back.");
+    drawing.delete_layer(id);
+}
+
+// Reference images
+
+void App::place_reference(const std::string& name, uint32_t iw, uint32_t ih, std::vector<uint8_t> pixels, std::vector<uint8_t> raw) {
+    const double vw = w * scale / camera.zoom, vh = std::max((h - BAR_H) * scale / camera.zoom, 64.0);
+    const double wide = iw, high = ih, fit = std::min({1.0, vw * 0.65 / wide, vh * 0.65 / high});
+    // However the canvas is turned, the image is upright on the screen.
+    const Pose pose{place_at(w * scale / 2, (BAR_H + (h - BAR_H) / 2) * scale), std::max(wide * fit / 2, 4.0), std::max(high * fit / 2, 4.0), camera.lean()};
+    selected_ref = drawing.add_reference(name, pose, iw, ih, std::move(pixels), std::move(raw));
+    if (!refs_dismissed_) place_of(Panel::Refs).open = true;
+    reveal_ref();
+    point();
+}
+
+// Selects one so that its handles show, or no longer if it is that already.
+void App::select_ref(uint64_t id) {
+    drawing.settle();
+    selected_ref = selected_ref == id ? std::nullopt : std::optional(id);
+    point();
+}
+
+void App::delete_ref(uint64_t id) {
+    if (const Reference* r = drawing.reference(id)) say("Deleted " + quoted(r->name) + ". Ctrl+Z brings it back.");
+    drawing.delete_reference(id);
+    if (selected_ref == id) selected_ref.reset();
+    ref_scroll_ = std::min(ref_scroll_, double(drawing.references().size() - ref_row_count()));
+    point();
+}
+
+void App::scroll_refs_by(double rows) {
+    ref_scroll_ = std::clamp(ref_scroll_ + rows, 0.0, double(drawing.references().size() - ref_row_count()));
+    point();
+}
+
+void App::reveal_ref() {
+    if (!chosen_ref()) return;
+    const double row = double(drawing.references().size() - 1 - index_of(drawing.references(), *selected_ref));
+    ref_scroll_ = std::clamp(double(first_ref_row()), std::max(row - double(ref_row_count()) + 1, 0.0), row);
+}
+
+// The drawing
+
+// A change was undone, or made again.
+void App::has_turned() {
+    // The hand must not go on with what was undone.
+    const Pressing* p = std::get_if<Pressing>(&hold_);
+    if (holds<Carrying, Shaping, Pulling, Posing>() || (p && (p->spot.what == What::Fade || p->spot.what == What::RefFade))) hold_ = Nothing{};
+    if (!chosen_ref()) selected_ref.reset();
+    reveal();
+    reveal_ref();
+    point();
+    if (!drawing.layer().shows()) say(quoted(drawing.layer().name) + " is hidden, so you may not see what changed");
+}
+
+std::string App::name() const { return path.empty() ? "Untitled" : last_part(path); }
+
+void App::leave_for(Next next) {
+    // A stroke that is being made is a part of the drawing, and so is a name.
+    end_naming(true);
+    drawing.settle();
+    if (is_unsaved()) question = Question{false, next};
+    else go(next);
+    point();
+}
+
+void App::go(Next next) {
+    switch (next) {
+        case Next::New: show(Drawing(), {}, ""); break;
+        case Next::Open: wish = Wish::Open; break;
+        case Next::Quit: wish = Wish::Quit; break;
+    }
+}
+
+void App::answer(uint64_t i) {
+    if (!question) return;
+    const Question asked = *question;
+    question.reset();
+    after_saving_.reset();
+    point();
+    if (asked.exports) {
+        part.reset();
+        cutting = i == 1;
+        if (i == 0) wish = Wish::Export;
+        if (cutting) say("Drag a box around what should be in the picture. Esc stops.");
+    } else if (i == 0) {
+        after_saving_ = asked.next;
+        wish = Wish::Save;
+    } else if (i == 1) go(asked.next);
+}
+
+// Asks what a picture should show.
+void App::ask_export() {
+    end_naming(true);
+    // Nothing that is still being changed should be in the way of choosing a part.
+    drawing.settle();
+    selected_ref.reset();
+    cutting = false;
+    question = Question{true};
+    point();
+}
+
+// The part of the canvas between where the hand began to choose one and where it is now, in whole places.
+std::optional<Area> App::cut_area() const {
+    const Cutting* c = std::get_if<Cutting>(&hold_);
+    if (!c || !pointer) return {};
+    const Point a = c->from, b = place_at(pointer->x, pointer->y);
+    auto whole = [](double x) { return whole_number<int64_t>(std::round(x)); };
+    return Area{whole(std::min(a.x, b.x)), whole(std::min(a.y, b.y)), whole(std::max(a.x, b.x)), whole(std::max(a.y, b.y))};
+}
+
+std::optional<std::array<Point, 4>> App::cut_box() const {
+    const auto t = cut_area();
+    if (!t) return {};
+    const double x0 = double(t->x0), y0 = double(t->y0), x1 = double(t->x1), y1 = double(t->y1);
+    return std::array{camera.to_window(x0, y0), camera.to_window(x1, y0), camera.to_window(x1, y1), camera.to_window(x0, y1)};
+}
+
+// The hand has chosen a part of the canvas, if it went far enough for that.
+void App::end_cut() {
+    const auto t = cut_area();
+    if (!t) return;
+    const double least = std::max(LEAST * scale / camera.zoom, 1.0);
+    if (double(t->x1 - t->x0) < least || double(t->y1 - t->y0) < least) return;
+    if (const auto all = drawing.bounds(); all && !t->meets(*all)) return say("Nothing is drawn there. Drag a box around something, or press Esc to stop.");
+    cutting = false;
+    part = t;
+    wish = Wish::Export;
+}
+
+void App::has_saved(const std::string& to) {
+    path = to;
+    saved_ = drawing.mark();
+    say("Saved " + name());
+    if (const auto next = std::exchange(after_saving_, std::nullopt)) go(*next);
+}
+
+// A file is being picked in another window, or not any more.
+void App::go_away(bool is_away) {
+    away = is_away;
+    // Whatever was said until now is about something else.
+    note.clear();
+    point();
+}
+
+void App::show(Drawing d, Camera c, const std::string& from) {
+    saved_ = d.mark();
+    drawing = std::move(d);
+    drawing_no++;
+    camera = c;
+    path = from;
+    hold_ = Nothing{};
+    lasso_.clear();
+    naming.reset();
+    selected_ref.reset();
+    ref_scroll_ = 0;
+    last_row_.reset();
+    cutting = false;
+    reveal();
+    point();
+}
+
+void App::bring_back(Drawing d, Camera c, const std::string& from) {
+    show(std::move(d), c, from);
+    saved_.reset();
+    say(from.empty() ? "Brought back the drawing you had not saved" : "Brought back what you had not saved of " + name());
+}
+
+void App::let_go() {
+    end_naming(true);
+    drawing.settle();
+    hold_ = Nothing{};
+}
+
+void App::say(std::string text) {
+    note = std::move(text);
+    note_until = 0;
+}
+
+void App::tick(uint64_t now_ns) {
+    drawing.tick(now_ns);
+    if (const double way = rows_pass(); way != 0 && now_ns >= scrolled_ns_ + ROW_NS) {
+        scrolled_ns_ = now_ns;
+        scroll_by(way);
+    }
+    if (note_until == 0) note_until = now_ns + NOTE_NS + note.size() * LETTER_NS;
+    if (now_ns >= note_until) note.clear();
+}
+
+// Keys
+
+void App::key(uint32_t key, Mods mods, bool again) {
+    hold_down(mods);
+    if (question) {
+        if (key == KEY_ENTER) answer(0);
+        if (key == KEY_ESCAPE) answer(2);
+        return;
+    }
+    if (away) {
+        if (key == KEY_ESCAPE) wish = Wish::StopPicking;
+        return;
+    }
+    if (naming) {
+        const bool is_command = mods.ctrl && key < KEY_NAMELESS && key != 'a';
+        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE || is_command) end_naming(key != KEY_ESCAPE);
+        else line.key(key, mods);
+        if (!is_command) return;
+    }
+    const Point m = middle();
+    if (key == '=' || key == '+' || key == KEY_PAD_PLUS) return zoom_by(1.25, m.x, m.y);
+    if (key == '-' || key == KEY_PAD_MINUS) return zoom_by(0.8, m.x, m.y);
+    if (mods.ctrl) {
+        if (key == 'z') mods.shift ? redo() : undo();
+        else if (key == 'y') redo();
+        else if (!again) command(key, mods);
+        return;
+    }
+    switch (key) {
+        case '[': mods.shift ? steady(-1) : grow(-1); break;
+        case ']': mods.shift ? steady(1) : grow(1); break;
+        // What the hand does must not jump to another place.
+        case ',':
+        case '.':
+            if (!is_holding()) camera.turn_on(m.x, m.y, key == ',' ? -1 : 1);
+            break;
+        default:
+            if (!again) letter(key);
+            break;
+    }
+}
+
+// Ctrl, Alt and Shift count for as long as they are held.
+void App::hold_down(Mods mods) {
+    const bool other = mods.shift != mods_.shift;
+    mods_ = mods;
+    // What the hand draws changes at once, and not only when the hand goes on.
+    if (other) stretch();
+}
+
+void App::command(uint32_t key, Mods mods) {
+    switch (key) {
+        case 's': wish = mods.shift ? Wish::SaveAs : Wish::Save; break;
+        case 'o': leave_for(Next::Open); break;
+        case 'n': leave_for(Next::New); break;
+        case 'q': leave_for(Next::Quit); break;
+        case 'a': select_all(); break;
+        case 'e': ask_export(); break;
+        case 'v': wish = mods.shift ? Wish::AddRef : Wish::Paste; break;
+        case '0': camera.zoom_to(middle().x, middle().y, 1); break;
+        default: break;
+    }
+}
+
+void App::letter(uint32_t key) {
+    switch (key) {
+        case '1':
+        case '2':
+        case '3':
+        case '4':
+        case '5':
+        case '6': use_tool(Tool(key - '1')); break;
+        case 'e': toggle_eraser(); break;
+        case 'i': picking = !picking; break;
+        case 's': perfect(); break;
+        case 'n': toggle_draws(Draws::Line); break;
+        case 'r': toggle_draws(Draws::Rectangle); break;
+        case 'o': toggle_draws(Draws::Ellipse); break;
+        case 't': toggle_draws(Draws::Triangle); break;
+        case 'g': toggle_draws(Draws::Fill); break;
+        case 'm': toggle_draws(Draws::Select); break;
+        case 'b': toggle(Panel::Brushes); break;
+        case 'c': toggle(Panel::Colors); break;
+        case 'l': toggle(Panel::Layers); break;
+        case 'v': toggle(Panel::Refs); break;
+        case 'k': toggle_lock(); break;
+        case 'f':
+        case KEY_HOME: show_all(); break;
+        case 'h':
+            if (!is_holding()) camera.flip(middle().x, middle().y);
+            break;
+        case KEY_SPACE: space_ = true; break;
+        case KEY_F11: wish = Wish::FullScreen; break;
+        case KEY_ENTER:
+            selected_ref.reset();
+            drawing.settle();
+            break;
+        case KEY_DELETE:
+        case KEY_BACKSPACE:
+            if (selected_ref) delete_ref(*selected_ref);
+            else if (!is_holding()) drawing.delete_piece();
+            break;
+        case KEY_ESCAPE:
+            if (cutting) {
+                cutting = false;
+                if (holds<Cutting>()) hold_ = Nothing{};
+                say("");
+                break;
+            }
+            // First the dropper, the selection and the handles go, and then the shapes.
+            if (!picking && !drawing.has_handles() && !selected_ref) draws = Draws::Free;
+            picking = false;
+            selected_ref.reset();
+            drawing.settle();
+            break;
+        case KEY_TAB: {
+            // All away, or all back.
+            const bool open = std::none_of(places_.begin(), places_.end(), [](const Place& p) { return p.open; });
+            for (Place& p : places_) p.open = open;
+            place_of(Panel::Refs).open = open && !drawing.references().empty() && !refs_dismissed_;
+            point();
+            break;
+        }
+        default: break;
+    }
+}
+
+void App::key_up(uint32_t key, Mods mods) {
+    hold_down(mods);
+    if (key == KEY_SPACE) space_ = false;
+}
+
+void App::lose_keys() {
+    space_ = false;
+    mods_ = {};
+}
+
+}  // namespace app
