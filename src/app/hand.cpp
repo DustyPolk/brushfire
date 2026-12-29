@@ -122,7 +122,7 @@ void App::press(Button button, const Hand& hand) {
     }
     // With Shift a straight line leads here from where the last one ended.
     const std::optional<Point> from = mods_.shift ? left_off_ : std::nullopt;
-    if (from && hand.pressure) hold_ = Ruling{*from, hand, hand.at_ns + PRESS_NS};
+    if (from && hand.pressure) hold_ = Ruling{*from, hand, hand.at_ns + PRESS_NS, *hand.pressure};
     else put_down(hand, from);
 }
 
@@ -207,7 +207,10 @@ void App::follow(const Hand& hand) {
     tilt_ = hand.tilt;
     point();
     if (Ruling* r = std::get_if<Ruling>(&hold_)) {
-        if (hand.pressure.value_or(1) > r->to.pressure.value_or(1)) r->to.pressure = hand.pressure.value_or(1), r->until = hand.at_ns + PRESS_NS;
+        const float press = hand.pressure.value_or(1);
+        r->to.pressure = std::max(r->to.pressure.value_or(1), press);
+        // No pen is held quite evenly.
+        if (press > r->pressed + 0.01f) r->pressed = press, r->until = hand.at_ns + PRESS_NS;
         if (far({hand.x, hand.y}, {r->to.x, r->to.y}) >= LEAST * scale) rule();
     }
     if (holds<Stroking>()) {

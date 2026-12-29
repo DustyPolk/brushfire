@@ -52,17 +52,17 @@ void Stroke::follow(Touch t) {
     if (const Link tip = trail_.tip(); at_.x == tip.x && at_.y == tip.y) at_ = tip;  // it may be held differently now
     const Link hand = trail_.hand();
     if (still_ && (length(minus({hand.x, hand.y}, down_)) * zoom_ > 3 || begun_.size() > STILL)) still_ = false;
-    // Leaning alone can make a dot wider but weaker, so only a harder press counts.
+    // Leaning can make a dot wider but weaker, or smaller. So only a harder press counts, and the lean is that of the start.
     if (!still_ || feel_.blends || hand.pressure <= dot_.pressure) return;
-    const Nib n = nib(hand.pressure, hand.tilt), was = nib(dot_.pressure, dot_.tilt);
-    if (n.radius <= was.radius + 0.2f && n.opacity <= was.opacity + 0.04f && n.flow <= was.flow + 0.04f * brush_.flow) return;
+    const Nib n = nib(hand.pressure, dot_.tilt), was = nib(dot_.pressure, dot_.tilt);
+    if (n.radius <= was.radius + std::min(0.2f, 0.02f * brush_.size) && n.opacity <= was.opacity + 0.04f && n.flow <= was.flow + 0.04f * brush_.flow) return;
     // As if the pen had pressed that hard from the start.
     trail_.grip();
     wipe();
     way_.swap(begun_);
     begun_.clear();
-    for (Link& l : way_) l.pressure = hand.pressure, l.tilt = hand.tilt;
-    at_ = {down_.x, down_.y, hand.pressure, hand.tilt};
+    for (Link& l : way_) l.pressure = hand.pressure, l.tilt = dot_.tilt;
+    at_ = {down_.x, down_.y, hand.pressure, dot_.tilt};
     trace_ = {at_};
     touch_down();
     walk(t.at_ns);

@@ -53,15 +53,20 @@ it is the system handing out memory for 72 tiles. The present app takes 13.9 ms 
 
 What they do and where each number comes from is in `docs/brushes.md`. `tests/paint/photoshop_tests.cpp` holds them to it.
 
-- `./check.sh`: 325 test cases with GCC, Clang and the sanitizers. The recorded strokes are new, and the same with both compilers.
+- `./check.sh`: 328 test cases with GCC, Clang and the sanitizers. The recorded strokes are new, and the same with both compilers.
 - Strokes, shapes and fills look different from the present app on purpose. The rest has to be the same as before:
   `tools/compare.py --opened 0 400` runs scripts without painting on drawings of the present app. `tools/exchange.py out/compare/*`,
   `tools/rescue.py` and `tools/live.py` work as before.
-- After the last change to the engine: 230 such scripts, 229 the same to the last bit and 1 but for rounding; 744 drawings opened by the
-  other app without a difference; all rescue cases; `tools/live.py` on X11 and Wayland.
+- After the last change: 300 such scripts, none with a difference but rounding; the drawings of all of them opened by the other app
+  without a difference; all rescue cases; `tools/live.py` on X11 and Wayland.
+- Three reviews by agents that had not written the code. What they found and is not mended is listed under Open.
 - `tools/speed.py 5`, C++, milliseconds a picture and the longest one: ink 0.06 and 0.6, airbrush 0.17 and 0.6, blend 500 px wide 0.58 and
   3.4, fast 2.41 and 3.8. All are within their goals. Other programs were running meanwhile.
 
 ## Open
+
+- On a locked layer with see-through paint, each further click with the fill changes a few pixels at the edges of lines again.
+- A hard line ends up to 0.7 pixels short of the hand with a brush of 40 to 200 pixels, and up to 1 pixel with one of 500.
+- With Shift, a pen that slips 4 pixels or more while it is still being pressed draws the straight line with the pressure so far.
 
 What only a hand can try: see the end of NOTES.md.

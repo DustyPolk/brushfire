@@ -340,7 +340,7 @@ TEST_CASE("a pen that is pressed down slowly leaves the dot of its hardest press
 TEST_CASE("nothing that a pen has painted goes away again while it stays where it is") {
     struct Hold { float from, to, lean_from, lean_to; };
     for (Tool tool : {Tool::Ink, Tool::Pencil, Tool::Marker, Tool::Air})
-        for (Hold h : {Hold{0.7f, 0.7f, 30, 40}, {0.7f, 0.7f, 40, 30}, {0.7f, 0.1f, 35, 45}, {0.7f, 0.1f, 50, 60}, {0.1f, 0.9f, 0, 0}}) {
+        for (Hold h : {Hold{0.7f, 0.7f, 30, 40}, {0.7f, 0.7f, 40, 30}, {0.7f, 0.1f, 35, 45}, {0.7f, 0.1f, 50, 60}, {0.1f, 0.9f, 0, 0}, {0.6f, 0.62f, 42, 36}}) {
             Drawing d;
             uint64_t at = START;
             d.press(FRESH[size_t(tool)], BLACK, 1, {100.5, 100.5, h.from, h.lean_from, at});
@@ -365,6 +365,32 @@ TEST_CASE("nothing that a pen has painted goes away again while it stays where i
             }
             d.lift();
         }
+}
+
+TEST_CASE("a light tap with a thin pen leaves a mark") {
+    for (float size : {1.0f, 1.5f, 2.0f, 3.0f}) for (float hardest : {0.2f, 0.4f, 0.6f, 1.0f}) for (double zoom : {1.0, 4.0}) {
+        const Brush b{Tool::Ink, size, 1, 0};
+        auto ink = [](const Drawing& d) {
+            int sum = 0;
+            for (int64_t y = 95; y < 106; y++)
+                for (int64_t x = 95; x < 106; x++) sum += alpha(d, x, y);
+            return sum;
+        };
+        Drawing once, tap;
+        once.press(b, BLACK, zoom, {100.5, 100.5, hardest, 0, START});
+        once.lift();
+        tap.press(b, BLACK, zoom, {100.5, 100.5, 0.0f, 0, START});
+        for (int i = 1; i <= 16; i++) {
+            const float press = hardest * float(std::min(i, 16 - i)) / 8;
+            tap.follow({100.5, 100.5, press, 0, START + uint64_t(i) * 5 * MS});
+        }
+        tap.lift();
+        CAPTURE(size);
+        CAPTURE(hardest);
+        CAPTURE(zoom);
+        CHECK(ink(once) > 40);
+        CHECK(ink(tap) >= ink(once) * 0.85);
+    }
 }
 
 TEST_CASE("a tiny mark keeps its form while the pen presses harder") {

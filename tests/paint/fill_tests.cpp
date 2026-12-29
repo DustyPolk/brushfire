@@ -328,3 +328,20 @@ TEST_CASE("a second click changes nothing, also if the lines look much like the 
             CHECK(print_of(d.layer().sheet) == before);
         }
 }
+
+TEST_CASE("a second click changes nothing, whatever the lines on another layer look like") {
+    for (uint32_t gray = 0; gray < 256; gray += 15) for (float shown : {1.0f, 0.9f, 0.6f}) {
+        const uint32_t paint = gray * 0x010101u;
+        Drawing d;
+        d.begin_shape(Shape::formed(Form::Rectangle, {100, 100}, {300, 250}, false), FRESH[size_t(Tool::Ink)], BLACK, 1);
+        d.settle();
+        d.add_layer();
+        d.fade_layer(shown);
+        REQUIRE(d.fill(200, 170, paint, SIGHT) == Filled::Done);
+        const auto before = print_of(d.layer().sheet);
+        CAPTURE(gray);
+        CAPTURE(shown);
+        CHECK(d.fill(200, 170, paint, SIGHT) == Filled::Same);
+        CHECK(print_of(d.layer().sheet) == before);
+    }
+}

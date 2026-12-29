@@ -400,6 +400,21 @@ TEST_CASE("a straight line has the hardest press of the tap that draws it") {
     }
 }
 
+TEST_CASE("a straight line does not wait for a hand that is not quite even") {
+    Tester t;
+    set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
+    t.pen_line(100, 300, 1);
+    t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
+    t.pen_moves_to(1000, 700, 300);
+    t.pen_touches(true, 1000, 700, 300);
+    t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.8f, 1005, 700, 300);
+    for (uint64_t k = 1; k <= 14; k++) {
+        t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.8f + 0.0005f * float(k), 1005 + k * 5, 700, 300);
+        t.a.tick(at(1005 + k * 5));
+    }
+    CHECK(std::abs(t.width_at(500, 300) - 24) <= 1);
+}
+
 TEST_CASE("the line leaves the first touch of the pen as wide as that") {
     for (float smooth : {0.0f, 0.1f, 0.5f}) for (bool rests : {false, true}) {
         CAPTURE(smooth);

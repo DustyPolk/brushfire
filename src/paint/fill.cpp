@@ -385,7 +385,8 @@ Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area s
             if (f.sides[3]) on.y1 = std::min(on.y1 + rows, whole.y1);
             continue;
         }
-        if (again && is_all(layer().sheet, on, f.place, own)) return Filled::Same;
+        // Beside a line it is as full as it gets.
+        if (again && is_all(layer().sheet, on, f.place.without(walls.all.grown(UNDER)), own)) return Filled::Same;
         Bits rim = (f.place.grown(1) & walls.below & walls.all).without(f.place);
         Lines lines = under_lines(f.place, walls);
         const Pour pour{on, std::move(lines.out) | rim, std::move(walls), std::move(rim), std::move(lines.thin),

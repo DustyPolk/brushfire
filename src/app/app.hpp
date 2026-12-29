@@ -143,8 +143,9 @@ private:
     // A pen has only just touched, and does not press as hard yet as it is about to. A straight line waits for that.
     struct Ruling {
         paint::Point from;
-        Hand to;  // with the hardest press so far
-        uint64_t until;
+        Hand to;         // with the hardest press so far
+        uint64_t until;  // unless it presses harder than this:
+        float pressed;
     };
     struct Panning { double x, y; };      // by the pixel that was under the hand last
     struct Turning { double behind; };    // around the middle of the window; so far the canvas is behind the hand
