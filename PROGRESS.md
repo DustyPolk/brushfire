@@ -10,3 +10,4 @@ The present app's script driver is `reference/drive-blood`, built with
 | Step | State | Checked |
 | --- | --- | --- |
 | 1 Project, numbers, tiles, camera | done | camera and sheet tests, the numbers of 24.1 for them |
+| 2 Brushes and strokes | done | all 15 stroke hashes of 24.2 and the numbers of 24.1, with GCC, Clang and the sanitizers |
