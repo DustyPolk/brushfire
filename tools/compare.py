@@ -3,6 +3,7 @@
 
     compare.py [--drive PATH] [--keep] SCRIPT...
     compare.py [--drive PATH] [--keep] --random FROM TO       with scripts made up by random_script.py
+    compare.py [--drive PATH] [--keep] --pieces FROM TO       the same, mostly about taking up parts of a layer
 
 Drawings and exported pictures have to hold the same pixels. The present app has math functions of its own, whose last bit
 is another one than glibc's for some numbers: so places may differ by a billionth, and pixels by 1 of 255. That is counted
@@ -145,8 +146,9 @@ def main():
     shared = OUT / "shared"
     if not (shared / "photo.jpg").exists():
         random_script.make_pictures(shared)
-    if args and args[0] == "--random":
-        jobs = [(f"random-{n}", random_script.script(n), not keep) for n in range(int(args[1]), int(args[2]))]
+    if args and args[0] in ("--random", "--pieces"):
+        make = random_script.script if args[0] == "--random" else random_script.piece_script
+        jobs = [(f"{args[0][2:]}-{n}", make(n), not keep) for n in range(int(args[1]), int(args[2]))]
     else:
         jobs = [(Path(p).stem, Path(p).read_text(), False) for p in args]
     if not jobs:

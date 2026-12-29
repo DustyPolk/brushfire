@@ -19,6 +19,68 @@ def make_pictures(folder):
     subprocess.run(["magick", str(folder / "photo.png"), str(folder / "photo.jpg")], check=True)
 
 
+def piece_script(seed):
+    """Takes up parts of layers with a lasso or as a whole, and pulls at them, with some painting and undoing in between."""
+    r = random.Random(seed)
+    lines = ["size 1280 800 1"]
+    say = lines.append
+
+    def place():
+        return r.randint(20, 1050), r.randint(60, 780)
+
+    def drag(a, ms, *places):
+        say(f"to {a[0]} {a[1]}")
+        say("down")
+        say(f"path {ms} " + " ".join(f"{x} {y}" for x, y in places))
+        say("up")
+
+    for tool in r.sample("1234", 2):
+        say(f"key {tool}")
+        for _ in range(r.randint(1, 3)):
+            drag(place(), 80, place(), place())
+    if r.random() < 0.5:
+        say("key r")
+        a, b = place(), place()
+        drag(a, 40, b)
+        say("key enter")
+        say("key g")
+        x, y = (a[0] + b[0]) // 2, (a[1] + b[1]) // 2
+        drag((x, y), 1, (x, y))
+    for n in range(r.randint(3, 7)):
+        k = r.random()
+        if k < 0.25:
+            say(f"wheel {r.choice([-3, -1, 1, 2])}")
+        elif k < 0.45:
+            say(f"key {r.choice([',', '.', 'h', '0 ctrl'])}")
+        x0, y0, x1, y1 = 100, 100, 900, 700
+        if r.random() < 0.6:
+            say("key a ctrl")
+        else:
+            if r.random() < 0.8:
+                say("key m")
+            x0, y0 = place()
+            x1, y1 = x0 + r.randint(40, 500), y0 + r.randint(40, 400)
+            drag((x0, y0), 100, (x1, y0), (x1, y1), (x0, y1))
+        for _ in range(r.randint(1, 4)):
+            # On the piece, or about where a handle of the lasso's box could be.
+            a = r.choice([((x0 + x1) // 2, (y0 + y1) // 2), (x1 + 13, y1 + 13), (x0 - 13, y0 - 13), ((x0 + x1) // 2, y0 - 39), place()])
+            if r.random() < 0.3:
+                say("hold shift")
+            drag(a, r.choice([20, 90]), *(place() for _ in range(r.randint(1, 2))))
+            say("let shift")
+            if r.random() < 0.25:
+                say(r.choice(["key z ctrl", "key y ctrl", "key z ctrl", "key delete", "wait 50"]))
+        say(r.choice(["key enter", "key enter", "key escape", "key 1", "key z ctrl", f"dump piece{n}.bloodraw"]))
+    say("shot shot-end.png")
+    say("dump end.bloodraw")
+    say("export end.png")
+    say("clock")
+    for i in range(6):
+        say("key z ctrl")
+    say("dump undone.bloodraw")
+    return "\n".join(lines) + "\n"
+
+
 def script(seed):
     # Without the JPEG file: the apps decode it a little differently, and a color that is picked from it then differs too.
     r = random.Random(seed)

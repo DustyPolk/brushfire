@@ -85,13 +85,31 @@ std::vector<Key> keys_of(Area a) {
 
 // What a tile holds without the piece that was taken from there.
 Pixels without_piece(const Sheet& s, Key key, const Piece& p, Area home) {
-    Pixels px = s.copy_of(key).pixels;
-    if (px.empty()) return px;
+    const Tile* t = s.tile(0, key);
+    if (!t) return {};
     const int64_t ox = int64_t(key.x) * SIDE, oy = int64_t(key.y) * SIDE;
-    for (int64_t y = std::max(home.y0, oy); y < std::min(home.y1, oy + SIDE); y++)
-        for (int64_t x = std::max(home.x0, ox); x < std::min(home.x1, ox + SIDE); x++)
-            if (p.at(size_t(x - home.x0), size_t(y - home.y0))) px[size_t((y - oy) * SIDE + x - ox)] = 0;
-    if (is_blank(px)) px.clear();
+    const size_t x0 = size_t(std::max(home.x0 - ox, int64_t(0))), x1 = size_t(std::min(home.x1 - ox, int64_t(SIDE)));
+    // Calls f(row of the tile, row of the piece at x0, or nullptr if the piece is not on that row) until it says no.
+    auto each_row = [&](auto f) {
+        for (int64_t y = 0; y < SIDE; y++) {
+            const bool on = y + oy >= home.y0 && y + oy < home.y1;
+            if (!f(size_t(y) * SIDE, on ? &p.pixels[size_t(y + oy - home.y0 + 1) * (p.w + 2) + size_t(int64_t(x0) + ox - home.x0) + 1] : nullptr)) return false;
+        }
+        return true;
+    };
+    // Often all of it was taken. Then there is no need for a copy.
+    if (each_row([&](size_t at, const uint32_t* taken) {
+            const uint32_t* row = &t->pixels[at];
+            if (!taken) return is_blank({row, SIDE});
+            uint32_t left = 0;
+            for (size_t x = x0; x < x1; x++) left |= taken[x - x0] ? 0 : row[x];
+            return left == 0 && is_blank({row, x0}) && is_blank({row + x1, SIDE - x1});
+        })) return {};
+    Pixels px = t->pixels;
+    each_row([&](size_t at, const uint32_t* taken) {
+        for (size_t x = x0; taken && x < x1; x++) px[at + x] = taken[x - x0] ? 0 : px[at + x];
+        return true;
+    });
     return px;
 }
 
@@ -222,26 +240,24 @@ void Lifted::show(Sheet& sheet, bool there) {
     }
     std::vector<Key> now_on;
     // What a tile held can hold the next one.
-    Pixels top(AREA), px(AREA);
+    Pixels top, px;
     for (Key key : all) {
-        std::fill(top.begin(), top.end(), 0);
+        top.assign(AREA, 0);
         const bool drawn = there && draw_piece(drawn_from, across, down, w, h, pose, roughly, key, top.data());
         const auto without = rest.find(key);
         if (!drawn && !(begins && without != rest.end()) && std::find(on.begin(), on.end(), key) == on.end()) continue;
-        const auto was = before.try_emplace(key);
-        if (was.second) was.first->second = sheet.copy_of(key).pixels;
-        const Pixels& under = without != rest.end() ? without->second : was.first->second;
+        const auto was = before.find(key);
+        const Tile* t = sheet.tile(0, key);
+        const Pixels none, &under = without != rest.end() ? without->second : was != before.end() ? was->second : t ? t->pixels : none;
         if (drawn) now_on.push_back(key);
         if (under.empty()) std::swap(px, top);
         else {
-            std::copy(under.begin(), under.end(), px.begin());
+            px = under;
             if (drawn) lay(px.data(), top.data(), 1, Mix::Normal);
         }
         Pixels gone = is_blank(px) ? sheet.exchange(key, {}) : sheet.exchange(key, std::exchange(px, {}));
-        if (px.empty()) {
-            px = std::move(gone);
-            px.resize(AREA);
-        }
+        if (was == before.end()) before.emplace(key, std::move(gone));
+        else if (px.empty()) px = std::move(gone);
     }
     on = std::move(now_on);
     stale = false;
