@@ -1,0 +1,43 @@
+size 1000 700 1.25
+# Saving, opening, the notes about them, and the question about what is not saved.
+key 3
+to 200 300
+down
+path 100 500 200 700 500
+up
+save one
+clock
+shot shot-saved.png
+to 300 200
+down
+path 60 600 400
+up
+save one
+clock
+save one.bloodraw
+clock
+key n ctrl
+shot shot-new.png
+to 300 300
+down
+path 60 600 400
+up
+key n ctrl
+shot shot-question.png
+key escape
+shot shot-no.png
+open one.bloodraw
+clock
+dump reopened.bloodraw
+shot shot-opened.png
+open none.bloodraw
+clock
+open ../../shared/pic.png
+clock
+shot shot-wrong.png
+export part.png 100 100 300 250
+clock
+export ../../nowhere/there/x.png
+clock
+key q ctrl
+clock

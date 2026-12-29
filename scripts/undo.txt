@@ -1,0 +1,62 @@
+size 1280 800 1
+# Undo and redo of strokes, shapes, fills, layers and images, and what a new stroke does to the way forward.
+key 4
+to 200 200
+down
+path 100 400 260 600 200
+up
+key 1
+to 1112 520
+down
+up
+key r
+to 300 300
+down
+path 60 600 500
+up
+key enter
+to 1159 520
+down
+up
+key g
+to 400 400
+down
+up
+dump all.bloodraw
+key z ctrl
+dump back1.bloodraw
+key z ctrl
+dump back2.bloodraw
+key z ctrl
+dump back3.bloodraw
+key z ctrl
+dump back4.bloodraw
+clock
+key z ctrl shift
+key y ctrl
+dump forth2.bloodraw
+key b
+key b
+key n
+key n
+key e
+to 250 180
+down
+path 80 500 420
+up
+key y ctrl
+dump cut.bloodraw
+key z ctrl
+key z ctrl
+key z ctrl
+key z ctrl
+key z ctrl
+shot shot-empty.png
+key y ctrl
+key y ctrl
+key y ctrl
+key y ctrl
+dump end.bloodraw
+export end.png
+shot shot-end.png
+clock

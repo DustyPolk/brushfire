@@ -44,3 +44,8 @@ Decisions, and places where the specification was unclear or differs from the pr
 - **14.3.** The compressed bytes of a tile are not those of the present app, as the zstd versions differ. Unpacked they are equal.
 - **25, step 9.** It asks for all `app` tests "without SDL", but 18 of them feed SDL events to `Input` (section 21, step 10). They were done
   with step 9, in a module of their own.
+- **24.2 and 26, math functions.** Section 26 says that the numbers were made with glibc. The present app does not use glibc for `sin`, `cos`
+  and the like: Blood brings its own (its driver imports none), and for 1 to 7 of 100 numbers the last bit is another one. All hashes of 24
+  come out equal all the same. In made-up scripts, about 1 of 130 ends with a camera whose last digit differs, all of them with a turned
+  view. `tools/compare.py` counts these as "rounding" and allows, as section 26 does, 1 of 255 in a pixel.
+- **14.5, JPEG again.** A color picked from a JPEG image can differ by a level or two, and so does what is then painted with it.

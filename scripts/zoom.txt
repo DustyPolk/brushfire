@@ -1,0 +1,77 @@
+size 1280 800 1
+# Closer, farther, turned and mirrored views, and strokes that are made in them.
+key 4
+to 300 300
+down
+path 120 500 200 700 500
+up
+wheel 3
+shot shot-close.png
+to 640 400
+wheel 4
+wheel 4
+shot shot-squares.png
+key 1
+to 1112 520
+down
+up
+to 500 300
+down
+path 120 700 500
+up
+dump close.bloodraw
+key 0 ctrl
+wheel -4
+shot shot-far.png
+to 200 200
+down
+path 200 900 600 300 700
+up
+wheel -9
+shot shot-farther.png
+wheel -30
+shot shot-farthest.png
+clock
+to 640 400
+down
+path 60 700 420
+up
+dump far.bloodraw
+key 0 ctrl
+key .
+key .
+shot shot-turned.png
+to 300 200
+down
+path 100 600 300
+up
+key h
+to 300 260
+down
+path 100 600 360
+up
+shot shot-mirrored.png
+wheel 2
+shot shot-mirrored-close.png
+key , shift
+key ,
+key r
+to 300 460
+down
+path 100 700 660
+up
+shot shot-shape.png
+key enter
+hold space
+to 600 400
+down
+path 60 400 250
+up
+let space
+shot shot-moved.png
+key home
+shot shot-home.png
+dump end.bloodraw
+export end.png
+shot shot-end.png
+clock

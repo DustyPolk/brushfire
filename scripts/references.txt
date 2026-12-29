@@ -1,0 +1,57 @@
+size 1280 800 1
+# Reference images: placed, moved, resized, turned, faded, above and below, picked from, removed.
+ref ../../shared/pic.png
+dump placed.bloodraw
+shot shot-placed.png
+clock
+to 640 400
+down
+path 60 500 300
+up
+dump moved.bloodraw
+ref ../../shared/small.bmp
+wheel 1
+wheel 1
+shot shot-two.png
+to 640 420
+down
+path 60 720 500
+up
+dump two.bloodraw
+hold shift
+to 720 500
+down
+path 60 760 380
+up
+let shift
+key enter
+key 3
+key 1
+to 420 260
+down
+path 90 640 480 800 300
+up
+shot shot-painted.png
+key v
+shot shot-hidden-panel.png
+key v
+shot shot-refs.png
+key ,
+key ,
+key h
+shot shot-turned.png
+key h
+key 0 ctrl
+to 520 300
+down
+up
+key delete
+dump gone.bloodraw
+key z ctrl
+dump back.bloodraw
+ref ../../shared/photo.jpg
+dump photo.bloodraw
+shot shot-photo.png
+export end.png
+shot shot-end.png
+clock

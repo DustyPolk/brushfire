@@ -1,0 +1,69 @@
+size 1280 800 1
+# Lines, boxes, ellipses, drawn shapes and the lasso, with their handles.
+key n
+key 1
+to 1112 520
+down
+up
+to 150 150
+down
+path 60 500 260
+up
+shot shot-line.png
+to 500 260
+down
+path 40 600 160
+up
+dump line.bloodraw
+key o
+to 200 350
+down
+path 80 520 600
+up
+shot shot-ellipse.png
+key ]
+key ]
+shot shot-bigger.png
+key enter
+key o
+to 640 150
+down
+path 90 800 160 960 150 950 330 640 320 642 152
+up
+shot shot-drawn.png
+key s
+shot shot-shape.png
+hold shift
+to 700 500
+down
+path 60 900 640
+up
+let shift
+dump shapes.bloodraw
+key enter
+key t
+to 860 380
+down
+path 40 1000 560
+up
+shot shot-triangle.png
+key m
+to 120 120
+down
+path 160 640 100 660 340 120 320
+shot shot-rope.png
+up
+shot shot-piece.png
+to 300 200
+down
+path 60 420 420
+up
+shot shot-piece-moved.png
+dump piece.bloodraw
+key enter
+key z ctrl
+dump back.bloodraw
+key y ctrl
+export end.png
+shot shot-end.png
+clock

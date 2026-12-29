@@ -1,0 +1,108 @@
+size 1280 800 1
+# Layers: new, copied, moved, hidden, locked, faded, multiplied, merged, renamed and removed.
+key 3
+key 4
+to 200 200
+down
+path 100 400 300 700 220
+up
+to 1086 594
+down
+up
+key 6
+key 1
+to 1112 520
+down
+up
+to 300 120
+down
+path 100 420 300 380 520
+up
+shot shot-two.png
+# Multiply, and the opacity
+to 1143 713
+down
+up
+to 1213 623
+down
+path 40 1150 623
+up
+dump faded.bloodraw
+shot shot-faded.png
+# A third one
+to 1086 594
+down
+up
+to 1159 520
+down
+up
+key r
+to 500 200
+down
+path 40 820 500
+up
+key enter
+dump three.bloodraw
+# Its eye, twice
+to 1090 653
+down
+up
+shot shot-hidden.png
+to 900 300
+down
+path 40 950 400
+up
+dump hidden.bloodraw
+clock
+to 1090 653
+down
+up
+# The lock
+to 1092 743
+down
+up
+key r
+to 350 160
+down
+path 60 850 460
+up
+dump locked.bloodraw
+shot shot-locked.png
+# Pulled below the others
+to 1160 653
+down
+path 60 1160 712
+up
+dump moved.bloodraw
+shot shot-moved.png
+# A new name
+to 1130 683
+down
+up
+down
+up
+text Himmel über Berlin
+shot shot-naming.png
+key enter
+dump named.bloodraw
+# Merged, removed, and all of that taken back
+to 1222 743
+down
+up
+dump merged.bloodraw
+to 1256 653
+down
+up
+dump removed.bloodraw
+key z ctrl
+key z ctrl
+key z ctrl
+key z ctrl
+dump back.bloodraw
+key y ctrl
+key y ctrl
+dump forth.bloodraw
+export end.png
+export bare.png bare
+shot shot-end.png
+clock
