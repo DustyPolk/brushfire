@@ -34,22 +34,30 @@ A solid core, and around it a shoulder that falls off as `exp(-u)`, `u = ((d - c
 - `edge = max(min(1.2, 0.3 R), 0.25)` pixels. The core ends at least `edge` inside of the radius, and the shoulder is at least `edge` wide.
 - `exp(-u)` is `(1 - u/64)^64`, six squarings, so that every compiler gives the same bits. The tip ends at `core + 2.6 shoulder`.
 - With a radius below 3 pixels, a pixel gets the mean of 4×4 places in it. Otherwise thin lines have beads.
+- A brush of size 1 has a square tip of one pixel instead, whatever its hardness. It is shared out by area over the pixels it lies on, so in the
+  middle of a pixel it fills that one alone. Its dabs are a pixel apart. A mouse means the middle of the pixel of the window it is on. (The
+  last is a choice.)
 - The ring around the pointer is where the tip is half as strong as in its middle: `core + 0.83 shoulder`.
 
 ## Dabs along the way
 
 - The gap between two dabs is a quarter of the width that the dab before has (Photoshop's 25 %), a tenth for the airbrush, and at
   least half a pixel.
-- Large hard tips would leave bumps along the edge with that, as they do in Photoshop. Ours are closer together where it would show:
-  `gap = min(gap, sqrt(0.8 * R * shoulder))`. The flow is made smaller to match, `1 - (1 - flow)^(gap / full gap)`, so that a stroke is no
-  darker for it. (choice)
+- Large hard tips would leave bumps along the edge with that, as they do in Photoshop. At full flow ours are closer together where it would
+  show: the gap is halved until it is at most `1.2 * sqrt(0.8 * R * shoulder)`. Each dab then leaves so much less that a stroke is no wider or
+  darker for it: `v` becomes `1 - sqrt(1 - v)` for each halving. A tip of 100 % hardness needs no such thing, as its shoulder only makes the
+  edge look smooth. (choice)
+- With less flow the dabs of a hard tip show as discs, as in Photoshop.
+- A line ends with a dab where the hand left. It is a half, a quarter ... of one, by how far the last one is away. (choice)
 - The way from the last dab is carried over from one piece of the way to the next.
 
 ## Pressure
 
 - A mouse and a finger press fully, always. The speed of the hand changes nothing.
 - A pen changes the width, the opacity or the flow of a dab, from the least of the tool's row at no pressure up to all of it.
-- Whoever sets down the pen and presses harder without moving gets the dot that the hardest press makes. (choice)
+- A stroke begins when the pen touches, before it is pressed. As long as it stays within 3 pixels of the window and presses harder, the stroke
+  begins again with that pressure. So a dot is the one of the hardest press, however long that took, and a line is not thin at its start.
+  (choice)
 
 | Tool | In Photoshop | Gap | Least width | Least opacity | Least flow | |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -73,9 +81,10 @@ Tilt works on the pencil as before: up to 7 times as wide and 0.55 weaker with i
 
 ## Airbrush (measured)
 
-A click sets down two dabs. After that it sets down ten a second while it is held still. Photoshop does not count the time while the hand
-moves, so a line has only the dabs along its way and no darker spots. A pen is never quite still, so ours goes by the dabs: whenever there was
-none for a tenth of a second, there is one. (choice)
+A click sets down two dabs. After that it sets down ten a second while it is held still. How Photoshop counts the time while the hand moves was
+not measured for a brush. A pen is never quite still, so ours goes by the dabs: whenever there was none for a tenth of a second, there is one,
+and the next one along the way is a gap from there. A line drawn at a normal speed has only the dabs along its way, and one that is
+drawn more slowly gets darker little by little. (choice)
 
 ## Paper
 
@@ -98,10 +107,12 @@ With each place that the hand reports, the tip goes a part of its way toward the
 - After 50 ms without a new place the tip goes on toward the hand itself, one step for every 50 ms (Stroke Catch-Up), a little with each
   picture.
 - Pressure and tilt trail along with the place, so thick and thin stay where the pen pressed.
-- When the hand leaves, the line goes on to where it was (Catch-Up on Stroke End). Photoshop has a switch for that; we have it always on.
+- When the hand leaves, the line goes on to where it was (Catch-Up on Stroke End). Photoshop has a switch for that, which is off at first. Ours
+  is always on, or a line would stop short of the hand. (choice)
 
 The places of the tip are joined by a centripetal Catmull-Rom curve through all of them. No handle is longer than 1.5 thirds of the shorter
-chord at its place. A stretch is drawn once the next place is known, or after 50 ms of rest, or at the end, so what is painted does not
+chord at its place. With smoothing the way is only round where it goes on turning one way: a stretch between two turns that go opposite ways is
+straight, and so is the first one. At 0 % every stretch is round. A stretch is drawn once the next place is known, or after 50 ms of rest, or at the end, so what is painted does not
 depend on when pictures are made.
 
 ## Blending (measured)

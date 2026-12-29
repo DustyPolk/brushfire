@@ -337,14 +337,26 @@ std::optional<Old> poured_tile(const Drawing& d, const Pour& f, size_t col, size
     return tile;
 }
 
+// Whether the pixels at all these places of the plot have one color.
+bool is_all(const Sheet& sheet, const Plot& on, const Bits& places, uint32_t color) {
+    for (int64_t ty = on.y0; ty < on.y1; ty++)
+        for (int64_t tx = on.x0; tx < on.x1; tx++) {
+            const Tile* t = sheet.tile(0, {int32_t(tx), int32_t(ty)});
+            for (size_t y = 0; y < size_t(SIDE); y++)
+                for (size_t x = 0; x < size_t(SIDE); x++) {
+                    if (!places.has(size_t(tx - on.x0) * SIDE + x, size_t(ty - on.y0) * SIDE + y)) continue;
+                    if (!t || t->pixels[y * SIDE + x] != color) return false;
+                }
+        }
+    return true;
+}
+
 }  // namespace
 
 Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area sight) {
     settle();
     const uint32_t own = layer().sheet.pixel(x, y);
     if (!color && own == 0) return Filled::Same;
-    // Filling again would take the soft edges of the lines for a part of the place.
-    if (color && own == (0xff000000u | *color)) return Filled::Same;
     const auto b = bounds();
     if (!b) return Filled::Open;
     const Plot whole = plot_of({b->x0 - EDGE, b->y0 - EDGE, b->x1 + EDGE, b->y1 + EDGE});
@@ -370,6 +382,8 @@ Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area s
             if (f.sides[3]) on.y1 = std::min(on.y1 + rows, whole.y1);
             continue;
         }
+        // Filling again would take the soft edges of the lines for a part of the place.
+        if (color && own == (0xff000000u | *color) && is_all(layer().sheet, on, f.place.without(walls.all.grown(UNDER)), own)) return Filled::Same;
         Bits rim = (f.place.grown(1) & walls.below & walls.all).without(f.place);
         Lines lines = under_lines(f.place, walls);
         const Pour pour{on, std::move(lines.out) | rim, std::move(walls), std::move(rim), std::move(lines.thin),

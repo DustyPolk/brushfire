@@ -42,6 +42,8 @@ private:
     void pull(double part);
     void add(Link to, std::vector<Link>& way);
     void finish(std::vector<Link>& way);
+    std::optional<int> turn_at_a() const;
+    void give(std::optional<Point> next, bool flips, std::vector<Link>& way);
     Point arc(std::optional<Point> arrive, double after, std::vector<Link>& way);
 
     float smooth_;
@@ -52,7 +54,8 @@ private:
     Link a_, b_;
     bool pending_ = false;
     std::optional<Point> heading_;  // of the curve at `a`: how far it goes for each root of a place, as it is centripetal
-    double chord_ = 0;              // the length of the stretch that ends at `a`
+    std::optional<Point> before_;   // the place before `a`, and which way it turned there
+    std::optional<int> turned_;
 };
 
 }  // namespace paint

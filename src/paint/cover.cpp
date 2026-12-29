@@ -22,8 +22,15 @@ inline void add(float* at, F8 v, float opacity) {
     store(at, c < op ? (v < 1.0f ? c + v * (op - c) : op) : c);
 }
 
+// What a part of a dab leaves where the whole one would leave `v`.
+F8 part(F8 v, int halvings) {
+    for (int i = 0; i < halvings; i++) v = 1.0f - root(within(1.0f - v, all(0.0f), all(1.0f)));
+    return v;
+}
+
 // The mean of the tip over 4x4 places in each pixel.
 F8 mean(const Tip& tip, F8 ux, float uy) {
+    if (tip.square) return within(1.0f - (ux < 0.0f ? -ux : ux), all(0.0f), all(1.0f)) * std::max(1.0f - std::abs(uy), 0.0f);
     F8 sum = all(0.0f);
     for (int j = 0; j < 4; j++) {
         const float sy = uy + (float(j) * 0.25f - 0.375f);
@@ -40,6 +47,7 @@ F8 mean(const Tip& tip, F8 ux, float uy) {
 bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
     const Tip& tip = dab.tip;
     const float outer = tip.tiny ? tip.extent + 0.75f : tip.extent;
+    const F8 solid = part(all(dab.flow), dab.halvings);
     bool any = false;
     for (int y = on.y0; y < on.y1; y++) {
         const float uy = float(y) + 0.5f - dab.y;
@@ -59,12 +67,12 @@ bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
             const float left = float(x);
             if (past >= 0 && left >= skip0 && left <= skip1) continue;
             if (core >= 0 && left >= full0 && left <= full1) {
-                add(row + x, all(dab.flow), dab.opacity);
+                add(row + x, solid, dab.opacity);
                 continue;
             }
             const F8 ux = (left - dab.x) + MIDDLES;
             const F8 much = tip.tiny ? mean(tip, ux, uy) : falloff(tip, root(ux * ux + uy * uy));
-            add(row + x, much * dab.flow, dab.opacity);
+            add(row + x, part(much * dab.flow, dab.halvings), dab.opacity);
         }
     }
     return any;

@@ -54,30 +54,30 @@ TEST_CASE("the reference numbers of the paper and the pencil's side") {
 
 TEST_CASE("each of these strokes comes out bit for bit as before") {
     Sheet s;
-    SUBCASE("ink, pen") { draw(s, fresh(Tool::Ink), true); CHECK(print_of(s) == Print{17976446766603998661u, 1, 232982, {39, 52, 212, 147}}); }
-    SUBCASE("ink, mouse") { draw(s, fresh(Tool::Ink), false); CHECK(print_of(s) == Print{5659564232672483504u, 1, 420757, {34, 51, 216, 151}}); }
-    SUBCASE("pencil, pen") { draw(s, fresh(Tool::Pencil), true); CHECK(print_of(s) == Print{3251228605980891860u, 1, 69267, {40, 52, 211, 146}}); }
-    SUBCASE("pencil, mouse") { draw(s, fresh(Tool::Pencil), false); CHECK(print_of(s) == Print{10463341205412300380u, 1, 180329, {38, 54, 212, 147}}); }
-    SUBCASE("pencil, pen, tilt 60") { draw(s, fresh(Tool::Pencil), true, COLOR, 60); CHECK(print_of(s) == Print{6638078939002914519u, 1, 31474, {34, 42, 219, 155}}); }
-    SUBCASE("marker, pen") { draw(s, fresh(Tool::Marker), true); CHECK(print_of(s) == Print{7589415311278557139u, 1, 1076372, {18, 33, 232, 167}}); }
-    SUBCASE("marker, mouse") { draw(s, fresh(Tool::Marker), false); CHECK(print_of(s) == Print{18409417022005387295u, 1, 1047728, {18, 35, 232, 167}}); }
-    SUBCASE("airbrush, pen") { draw(s, fresh(Tool::Air), true); CHECK(print_of(s) == Print{3064574961576763385u, 7, 1459444, {-92, -82, 337, 274}}); }
-    SUBCASE("airbrush, mouse") { draw(s, fresh(Tool::Air), false); CHECK(print_of(s) == Print{9502960692939217724u, 7, 2741625, {-97, -81, 342, 281}}); }
+    SUBCASE("ink, pen") { draw(s, fresh(Tool::Ink), true); CHECK(print_of(s) == Print{8674412434310857561u, 1, 232216, {39, 52, 212, 147}}); }
+    SUBCASE("ink, mouse") { draw(s, fresh(Tool::Ink), false); CHECK(print_of(s) == Print{4351621479898201858u, 1, 419947, {34, 51, 216, 151}}); }
+    SUBCASE("pencil, pen") { draw(s, fresh(Tool::Pencil), true); CHECK(print_of(s) == Print{16126640537111770574u, 1, 69119, {40, 52, 211, 146}}); }
+    SUBCASE("pencil, mouse") { draw(s, fresh(Tool::Pencil), false); CHECK(print_of(s) == Print{4720424804601710147u, 1, 180374, {38, 54, 212, 147}}); }
+    SUBCASE("pencil, pen, tilt 60") { draw(s, fresh(Tool::Pencil), true, COLOR, 60); CHECK(print_of(s) == Print{17518445907123280632u, 1, 31495, {34, 42, 219, 155}}); }
+    SUBCASE("marker, pen") { draw(s, fresh(Tool::Marker), true); CHECK(print_of(s) == Print{5903821265418242546u, 1, 1072901, {18, 33, 232, 167}}); }
+    SUBCASE("marker, mouse") { draw(s, fresh(Tool::Marker), false); CHECK(print_of(s) == Print{1877047942062601214u, 1, 1045931, {18, 35, 232, 167}}); }
+    SUBCASE("airbrush, pen") { draw(s, fresh(Tool::Air), true); CHECK(print_of(s) == Print{8088299074460576482u, 7, 1452049, {-92, -82, 337, 274}}); }
+    SUBCASE("airbrush, mouse") { draw(s, fresh(Tool::Air), false); CHECK(print_of(s) == Print{776867463353841868u, 7, 2739391, {-97, -81, 342, 281}}); }
     SUBCASE("over a marker") {
         draw(s, {Tool::Marker, 60, 1, 0}, true);
-        CHECK(print_of(s) == Print{4830766555417293349u, 1, 4233980, {8, 16, 242, 182}});
-        SUBCASE("eraser, pen") { draw(s, fresh(Tool::Eraser), true); CHECK(print_of(s) == Print{12351892913224393408u, 1, 2678211, {8, 16, 242, 182}}); }
-        SUBCASE("eraser, mouse") { draw(s, fresh(Tool::Eraser), false); CHECK(print_of(s) == Print{12575451995108669883u, 1, 2147944, {8, 16, 242, 182}}); }
+        CHECK(print_of(s) == Print{17574938484425834809u, 1, 4253954, {8, 16, 242, 182}});
+        SUBCASE("eraser, pen") { draw(s, fresh(Tool::Eraser), true); CHECK(print_of(s) == Print{3103893515892044494u, 1, 2692655, {8, 16, 242, 182}}); }
+        SUBCASE("eraser, mouse") { draw(s, fresh(Tool::Eraser), false); CHECK(print_of(s) == Print{2489896204629488705u, 1, 2166898, {8, 16, 242, 182}}); }
         SUBCASE("marker, then blend") {
             draw(s, {Tool::Marker, 20, 1, 0}, true, 0xff4020);
-            CHECK(print_of(s) == Print{4694429463509450932u, 1, 4233980, {8, 16, 242, 182}});
+            CHECK(print_of(s) == Print{15561929026119696839u, 1, 4253954, {8, 16, 242, 182}});
             draw(s, fresh(Tool::Blend), true);
-            CHECK(print_of(s) == Print{12747505930571110048u, 1, 4233082, {8, 14, 246, 184}});
+            CHECK(print_of(s) == Print{6121077124599830530u, 1, 4252980, {8, 14, 246, 184}});
         }
     }
     SUBCASE("ink on a locked layer") {
         draw(s, {Tool::Marker, 30, 0.5f, 0}, true);
         draw(s, {Tool::Ink, 20, 1, 0}, true, 0xff4020, 0, true);
-        CHECK(print_of(s) == Print{8313317920685470656u, 1, 975129, {23, 31, 227, 167}});
+        CHECK(print_of(s) == Print{11712959456511389758u, 1, 975850, {23, 31, 227, 167}});
     }
 }

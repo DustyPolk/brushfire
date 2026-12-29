@@ -28,7 +28,9 @@ Brush App::held_brush() const { return turned_ ? brushes[size_t(Tool::Eraser)] :
 bool App::takes_aim() const { return space_ || mods_.alt || picking || cutting; }
 
 Touch App::touch(const Hand& hand) const {
-    const Point p = place_at(hand.x, hand.y);
+    // With a brush of one pixel a mouse means the pixel it is on, not the corner of it, where four of them meet.
+    const bool aims = !hand.pressure && held_brush().size <= 1;
+    const Point p = aims ? place_at(std::floor(hand.x) + 0.5, std::floor(hand.y) + 0.5) : place_at(hand.x, hand.y);
     return {p.x, p.y, hand.pressure, hand.tilt, hand.at_ns};
 }
 

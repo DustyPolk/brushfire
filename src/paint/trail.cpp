@@ -26,6 +26,13 @@ Link mix(Link a, Link b, double t) {
     return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.pressure, b.pressure, float(t)), lerp(a.tilt, b.tilt, float(t))};
 }
 Point place(Link l) { return {l.x, l.y}; }
+// Which way it turns at `b`: 1, -1, or 0 if it goes straight on.
+int turn_of(Point a, Point b, Point c) {
+    const Point u = minus(b, a), v = minus(c, b);
+    const double x = cross(u, v);
+    return std::abs(x) <= 1e-9 * length(u) * length(v) ? 0 : x > 0 ? 1 : -1;
+}
+bool opposite(std::optional<int> one, int other) { return one && *one * other < 0; }
 Link held(const Touch& t) {  // what tells no pressure, as a mouse, presses fully
     return {t.x, t.y, t.pressure ? clamp(*t.pressure, 0.0f, 1.0f) : 1.0f, t.tilt};
 }
@@ -60,8 +67,9 @@ void Trail::follow(const Touch& t, std::vector<Link>& way) {
     now.tilt = hand_.tilt + (t.tilt - hand_.tilt) * float(1 - std::exp(-ms / 40));
     at_ns_ = std::max(at_ns_, t.at_ns);
     if (now.x == hand_.x && now.y == hand_.y) {  // held differently, but no step
+        const bool there = tip_.x == hand_.x && tip_.y == hand_.y;
         hand_ = now;
-        if (smooth_ <= 0) add(tip_ = now, way);
+        if (there) add(tip_ = now, way);
         return;
     }
     if (smooth_ > 0) {
@@ -101,30 +109,43 @@ void Trail::lift(std::vector<Link>& way) {
 
 // The tip is at a new place. The stretch before it can be given now, as its end heads for this place.
 void Trail::add(Link to, std::vector<Link>& way) {
-    const double next = length(minus(place(to), place(b_)));
-    if (next < 1e-6) {
+    const Point next = place(to);
+    if (length(minus(next, place(b_))) < 1e-6) {
         b_ = to;
         if (!pending_) a_ = to;
         return;
     }
-    if (pending_) {
-        const Point a = place(a_), b = place(b_), c = place(to);
-        const double h0 = std::sqrt(length(minus(b, a))), h1 = std::sqrt(next);
-        const Point heading = plus(minus(times(minus(b, a), 1 / h0), times(minus(c, a), 1 / (h0 + h1))), times(minus(c, b), 1 / h1));
-        heading_ = arc(heading, next, way);
-        chord_ = length(minus(b, a));
-        a_ = b_;
-    }
+    if (pending_) give(next, opposite(turn_at_a(), turn_of(place(a_), place(b_), next)), way);
     b_ = to;
     pending_ = true;
 }
 
 void Trail::finish(std::vector<Link>& way) {
-    if (!pending_) return;
-    heading_ = arc({}, 0, way);
-    chord_ = length(minus(place(b_), place(a_)));
-    a_ = b_;
+    if (pending_) give({}, opposite(turned_, turn_at_a().value_or(0)), way);
     pending_ = false;
+}
+
+std::optional<int> Trail::turn_at_a() const {
+    if (!before_) return {};
+    return turn_of(*before_, place(a_), place(b_));
+}
+
+// Gives the stretch from `a` to `b`, with the place after it if that is known. A smoothed way is only round where it
+// goes on turning one way, as in Photoshop: a stretch between two turns that go opposite ways is straight, and so is the
+// first one.
+void Trail::give(std::optional<Point> next, bool flips, std::vector<Link>& way) {
+    const Point a = place(a_), b = place(b_), chord = minus(b, a);
+    const double h0 = std::sqrt(length(chord));
+    if (smooth_ > 0 && (flips || !before_)) {
+        way.push_back(b_);
+        heading_ = times(chord, 1 / h0);
+    } else if (next) {
+        const double after = length(minus(*next, b)), h1 = std::sqrt(after);
+        heading_ = arc(plus(minus(times(chord, 1 / h0), times(minus(*next, a), 1 / (h0 + h1))), times(minus(*next, b), 1 / h1)), after, way);
+    } else heading_ = arc({}, 0, way);
+    turned_ = turn_at_a();
+    before_ = a;
+    a_ = b_;
 }
 
 // The stretch of a centripetal Catmull-Rom curve from `a` to `b`, in straight pieces. It arrives heading `arrive`, with
@@ -142,7 +163,7 @@ Point Trail::arc(std::optional<Point> arrive, double after, std::vector<Link>& w
     // An end without a heading does not bend there.
     auto loose = [&](Point other) { return times(minus(chord, other), 0.5); };
     Point out = times(chord, 1.0 / 3), in = out;
-    if (heading_) out = handle(*heading_, chord_);
+    if (heading_) out = handle(*heading_, before_ ? length(minus(a, *before_)) : 0);
     if (arrive) in = handle(*arrive, after);
     if (heading_ && !arrive) in = loose(out);
     if (arrive && !heading_) out = loose(in);

@@ -20,6 +20,15 @@ TEST_CASE("the left button paints on the canvas, and not through a panel") {
     CHECK(state(a) == before);
 }
 
+TEST_CASE("a click with a brush of one pixel fills the pixel that the mouse is on") {
+    App a = small();
+    a.use_tool(Tool::Marker);
+    a.brushes[size_t(Tool::Marker)].size = a.brushes[size_t(Tool::Marker)].opacity = 1;
+    drag(a, 200, 300, 200, 300);
+    CHECK(alpha_at(a, 200, 300) == 255);
+    CHECK(alpha_at(a, 199, 300) + alpha_at(a, 200, 299) + alpha_at(a, 199, 299) == 0);
+}
+
 TEST_CASE("a stroke that goes over a panel goes on beneath it") {
     App a = small();
     a.use_tool(Tool::Marker);

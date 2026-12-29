@@ -18,6 +18,7 @@ Tip tip_of(float radius, float hard) {
     Tip t;
     t.core = std::max(std::min((CORE[i] + (CORE[i + 1] - CORE[i]) * part) * radius, radius - edge), 0.0f);
     t.shoulder = std::max((SHOULDER[i] + (SHOULDER[i + 1] - SHOULDER[i]) * part) * radius, edge);
+    t.crisp = t.shoulder <= edge;
     t.sharp = 1 / t.shoulder;
     t.extent = t.core + 2.6f * t.shoulder;
     t.half = t.core + 0.83f * t.shoulder;

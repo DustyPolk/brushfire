@@ -67,9 +67,11 @@ private:
     Nib nib(float pressure, float tilt) const;
     void run(uint64_t until);
     void walk(uint64_t now);
-    void dab(Link l, double share);
+    void begin();
+    void dab(Link l, int halvings);
     void end();
-    void lay(Point at, const Nib& n, const Tip& tip);
+    void wipe();
+    void lay(Point at, const Nib& n, const Tip& tip, int halvings);
     void mix(Point at, const Nib& n, const Tip& tip);
     void note(Link l);
     template <class F> void each_tile(Point at, double reach, F f);
@@ -87,7 +89,7 @@ private:
     Link at_;                // walked up to here
     double gap_ = 1;         // from the last dab to the next
     double gone_ = 0;        // and how far of that is walked
-    double share_ = 1;       // `gap_` as a part of the tool's own gap
+    int halvings_ = 0;       // how often the tool's own gap was halved for it
     struct { Point at; double radius = 0, opacity = 0; } filled_;  // the core of the last dab at full flow
     // A pen that is set down and presses harder where it is gets the dot of the hardest press.
     Point down_;

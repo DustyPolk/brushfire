@@ -124,6 +124,91 @@ TEST_CASE("a tiny dab leaves as much paint wherever it is on a pixel") {
 
 // Flow and opacity
 
+TEST_CASE("a brush of one pixel fills that pixel, or shares it out by area") {
+    for (float hard : {0.0f, 1.0f}) {
+        CAPTURE(hard);
+        Drawing one;
+        click(one, round_tip(1, hard), {100.5, 100.5});
+        CHECK(int(alpha(one, 100, 100)) == 255);
+        CHECK(alpha(one, 99, 100) + alpha(one, 101, 100) + alpha(one, 100, 99) + alpha(one, 100, 101) == 0);
+        Drawing four;
+        click(four, round_tip(1, hard), {100.31, 100.19});
+        const std::pair<Point, int> parts[] = {{{99, 99}, 15}, {{100, 99}, 64}, {{99, 100}, 33}, {{100, 100}, 143}};
+        for (auto [p, part] : parts) CHECK(std::abs(int(alpha(four, int64_t(p.x), int64_t(p.y))) - part) <= 2);
+    }
+    Drawing line;
+    drag(line, round_tip(1, 1), BLACK, {100.5, 100.7}, {200.5, 100.7}, 10);
+    for (int x = 110; x < 190; x++) {
+        CHECK(std::abs(int(alpha(line, x, 100)) - 204) <= 2);
+        CHECK(std::abs(int(alpha(line, x, 101)) - 51) <= 2);
+    }
+}
+
+TEST_CASE("a line at full flow is as wide as dabs a quarter of the brush apart make it") {
+    for (float hard : {0.0f, 0.3f, 0.5f, 0.7f, 0.9f}) {
+        Drawing dot, line;
+        click(dot, round_tip(200, hard), {300, 300});
+        drag(line, round_tip(200, hard), BLACK, {0, 300}, {1200, 300}, 100);
+        for (int r : {70, 80, 90, 100, 110, 120}) {
+            // What such dabs come to beside the middle of the line, on average along it.
+            double want = 0, mean = 0;
+            for (int from = 0; from < 50; from++) {
+                double left = 1;
+                for (int x = from - 200; x < 200; x += 50) {
+                    const double far = std::hypot(double(r), double(x)) - 0.5;
+                    const int64_t at = 300 + int64_t(far);
+                    left *= 1 - std::lerp(double(alpha(dot, at, 300)), double(alpha(dot, at + 1, 300)), far - std::floor(far)) / 255.0;
+                }
+                want += (1 - left) * 255 / 50;
+                mean += (alpha(line, 500 + from, 300 - r) + alpha(line, 500 + from, 299 - r)) / 100.0;
+            }
+            CAPTURE(hard);
+            CAPTURE(r);
+            CHECK(std::abs(mean - want) < 4);
+        }
+    }
+}
+
+TEST_CASE("a click that slips by a hair is still one dab") {
+    for (float hard : {0.0f, 0.5f}) {
+        Drawing still, slips;
+        click(still, round_tip(100, hard), {200, 200});
+        slips.press(round_tip(100, hard), BLACK, 1, {200, 200, {}, 0, START});
+        slips.follow({200.3, 200, {}, 0, START + 8 * MS});
+        slips.lift();
+        CAPTURE(hard);
+        for (int64_t y = 120; y < 280; y++) CHECK(std::abs(int(alpha(still, 200, y)) - int(alpha(slips, 200, y))) <= 5);
+    }
+}
+
+TEST_CASE("a line begins and ends alike, wherever the last dab falls") {
+    for (float hard : {0.0f, 0.3f}) for (double end : {500.0, 501.0, 505.0, 512.0, 520.0}) {
+        Drawing d;
+        drag(d, round_tip(100, hard), BLACK, {100, 200}, {end, 200}, 40);
+        for (int out : {30, 50}) {
+            CAPTURE(hard);
+            CAPTURE(end);
+            CAPTURE(out);
+            CHECK(std::abs(int(alpha(d, 100 - out, 200)) - int(alpha(d, int64_t(end) + out, 200))) <= 40);
+        }
+    }
+}
+
+TEST_CASE("a weak line has no darker spot at its start") {
+    for (float hard : {0.7f, 1.0f}) for (float flow : {0.1f, 0.3f}) {
+        Drawing d;
+        drag(d, round_tip(100, hard, flow), BLACK, {100, 200}, {600, 200}, 40);
+        int most = 0;
+        for (int x = 300; x < 400; x++) most = std::max(most, int(alpha(d, x, 200)));
+        for (int x = 40; x < 300; x++) {
+            CAPTURE(hard);
+            CAPTURE(flow);
+            CAPTURE(x);
+            CHECK(int(alpha(d, x, 200)) <= most + 2);
+        }
+    }
+}
+
 TEST_CASE("flow is what one dab leaves, and builds up along a stroke") {
     Drawing d;
     click(d, round_tip(40, 1, 0.1f), {100, 100});
@@ -190,6 +275,72 @@ TEST_CASE("an airbrush adds no spots to a line, and goes on for a hand that trem
     for (int i = 1; i <= 250; i++) dot.follow({200 + (i % 2) * 0.4, 200, {}, 0, START + uint64_t(i) * 8 * MS});
     dot.lift();
     CHECK(int(alpha(dot, 200, 200)) > first * 3);
+}
+
+TEST_CASE("an airbrush that is drawn slowly and unevenly leaves no blotches") {
+    const Brush spray = FRESH[size_t(Tool::Air)];
+    for (double speed : {140.0, 155.0, 170.0, 300.0}) {
+        Drawing d;
+        d.press(spray, BLACK, 1, {200, 300, {}, 0, START});
+        double x = 200;
+        uint64_t at = START;
+        for (int i = 0; x < 1500; i++) {
+            at += 8 * MS;
+            x += speed * 0.008 * (1 + 0.15 * std::sin(i * 0.0114));
+            d.follow({x, 300, {}, 0, at});
+            d.tick(at);
+        }
+        d.lift();
+        int least = 255, most = 0;
+        for (int64_t px = 400; px < 1300; px++) {
+            least = std::min(least, int(alpha(d, px, 300)));
+            most = std::max(most, int(alpha(d, px, 300)));
+        }
+        CAPTURE(speed);
+        CHECK(most <= least * 1.3);
+    }
+}
+
+// The dot of a pen
+
+TEST_CASE("a pen that is pressed down slowly leaves the dot of its hardest press") {
+    for (const Brush b : {Brush{Tool::Ink, 60, 1, 0, 0}, Brush{Tool::Ink, 60, 1, 0, 0.5f}, Brush{Tool::Marker, 60, 1, 0, 0}, Brush{Tool::Air, 60, 1, 0, 0, 0.3f}}) {
+        Drawing at_once;
+        at_once.press(b, BLACK, 1, {100, 100, 0.6f, 0, START});
+        at_once.lift();
+        for (int reports : {4, 10}) {
+            Drawing slowly;
+            slowly.press(b, BLACK, 1, {100, 100, 0.0f, 0, START});
+            for (int i = 1; i <= reports; i++) slowly.follow({100, 100, 0.6f * float(i) / float(reports), 0, START + uint64_t(i) * 8 * MS});
+            slowly.lift();
+            CAPTURE(int(b.tool));
+            CAPTURE(reports);
+            CHECK(alpha(at_once, 100, 100) > 20);
+            for (int x = 40; x < 160; x++) CHECK(std::abs(int(alpha(slowly, x, 100)) - int(alpha(at_once, x, 100))) <= 8);
+            CHECK(slowly.undo());
+            CHECK(slowly.layer().sheet.count() == 0);
+        }
+    }
+}
+
+TEST_CASE("a pen line is as wide at its start as after it") {
+    for (float smooth : {0.0f, 0.1f, 0.5f}) for (double step : {4.0, 15.0, 40.0}) {
+        Drawing d;
+        const Brush b{Tool::Ink, 20, 1, smooth};
+        d.press(b, BLACK, 1, {100, 100, 0.0f, 0, START});
+        // It lands and is pressed down, then it goes.
+        for (int i = 1; i <= 5; i++) d.follow({100, 100, float(i) / 5, 0, START + uint64_t(i) * 8 * MS});
+        for (int i = 1; i <= 30; i++) d.follow({100 + i * step, 100, 1.0f, 0, START + uint64_t(i + 5) * 8 * MS});
+        d.lift();
+        for (int64_t x = 100; x < 200; x++) {
+            int wide = 0;
+            for (int64_t y = 80; y < 120; y++) wide += alpha(d, x, y) > 127;
+            CAPTURE(smooth);
+            CAPTURE(step);
+            CAPTURE(x);
+            CHECK(wide >= 19);
+        }
+    }
 }
 
 // The line
@@ -323,6 +474,36 @@ TEST_CASE("fast curves are round, though the hand tells few places") {
         const double a = (i + 0.5) * 0.5236;
         CHECK(alpha(d, int64_t(std::floor(300 + 149 * std::cos(a))), int64_t(std::floor(300 + 149 * std::sin(a)))) >= 200);
     }
+}
+
+TEST_CASE("a smoothed way is straight between two turns that go opposite ways, and round where it goes on turning") {
+    // How far the way is off the straight lines between the places it goes through.
+    auto off = [](float smooth, const std::vector<Point>& hand) {
+        Trail t(smooth, {hand[0].x, hand[0].y, 1.0f, 0, START});
+        std::vector<Link> way{t.tip()};
+        std::vector<Point> tips{hand[0]};
+        for (size_t i = 1; i < hand.size(); i++) {
+            t.follow({hand[i].x, hand[i].y, 1.0f, 0, START + i * 8 * MS}, way);
+            tips.push_back({t.tip().x, t.tip().y});
+        }
+        double most = 0;
+        for (const Link& l : way) {
+            double least = 1e9;
+            for (size_t i = 1; i < tips.size(); i++) {
+                const Point a = tips[i - 1], u = minus(tips[i], a), v = minus({l.x, l.y}, a);
+                const double along = std::clamp((u.x * v.x + u.y * v.y) / (u.x * u.x + u.y * u.y), 0.0, 1.0);
+                least = std::min(least, length(minus(v, times(u, along))));
+            }
+            most = std::max(most, least);
+        }
+        return most;
+    };
+    std::vector<Point> zigzag, circle;
+    for (int i = 0; i < 12; i++) zigzag.push_back({i * 60.0, i % 2 * 80.0});
+    for (int i = 0; i < 24; i++) circle.push_back({200 * std::cos(i * 0.5), 200 * std::sin(i * 0.5)});
+    CHECK(off(0.01f, zigzag) < 0.01);
+    CHECK(off(0, zigzag) > 1);
+    CHECK(off(0.01f, circle) > 1);
 }
 
 TEST_CASE("a stroke is the same whenever pictures are made") {

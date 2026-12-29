@@ -23,6 +23,7 @@ struct Dab {  // on a tile
     float x, y;
     Tip tip;
     float flow, opacity;
+    int halvings = 0;  // it is a half, a quarter ... of a dab: two halves on one place come to the whole
 };
 struct Disc { float x = 0, y = 0, radius = 0; };  // a part of a tile that needs no more, none if the radius is 0
 

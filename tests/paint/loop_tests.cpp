@@ -36,7 +36,8 @@ struct Any {
     }
     Dab dab(float radius) {
         const float flow = whole(0, 2) == 0 ? 1.0f : real(0, 1), opacity = whole(0, 2) == 0 ? 1.0f : real(0, 1);
-        return {real(-100, 356), real(-100, 356), tip_of(real(0.1f, radius), whole(0, 2) == 0 ? 1.0f : real(0, 1)), flow, opacity};
+        const Tip tip = whole(0, 9) == 0 ? PIXEL : tip_of(real(0.1f, radius), whole(0, 2) == 0 ? 1.0f : real(0, 1));
+        return {real(-100, 356), real(-100, 356), tip, flow, opacity, whole(0, 1) * whole(1, 5)};
     }
 };
 

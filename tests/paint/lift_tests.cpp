@@ -51,7 +51,7 @@ TEST_CASE("a turned piece comes out bit for bit as before") {
     CHECK(d.take_up() == Picked::Done);
     d.pull(TURN, {250, 0}, {400, 60}, true);
     d.settle();
-    CHECK(print_of(d.layer().sheet) == Print{13345102647957865545u, 7, 31699513, {-2, -52, 502, 452}});
+    CHECK(print_of(d.layer().sheet) == Print{8745177291390570995u, 7, 31697179, {-2, -52, 502, 452}});
 }
 
 TEST_CASE("taking up a piece and setting it down changes nothing") {

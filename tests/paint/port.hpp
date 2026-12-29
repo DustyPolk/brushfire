@@ -34,7 +34,8 @@ inline bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
             for (int k = 0; k < 8; k++) {
                 const float ux = (float(x8) - dab.x) + (float(k) + 0.5f);
                 float much = 0;
-                if (!tip.tiny) much = falloff(tip, std::sqrt(ux * ux + uy * uy));
+                if (tip.square) much = clamp(1.0f - std::abs(ux), 0.0f, 1.0f) * std::max(1.0f - std::abs(uy), 0.0f);
+                else if (!tip.tiny) much = falloff(tip, std::sqrt(ux * ux + uy * uy));
                 else {
                     for (int j = 0; j < 4; j++) {
                         const float sy = uy + (float(j) * 0.25f - 0.375f);
@@ -46,7 +47,8 @@ inline bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
                     much *= 1.0f / 16.0f;
                 }
                 float& c = amount[y * SIDE + x8 + k];
-                const float v = much * dab.flow;
+                float v = much * dab.flow;
+                for (int i = 0; i < dab.halvings; i++) v = 1.0f - std::sqrt(clamp(1.0f - v, 0.0f, 1.0f));
                 if (c < dab.opacity) c = v < 1.0f ? c + v * (dab.opacity - c) : dab.opacity;
             }
         }

@@ -41,7 +41,7 @@ TEST_CASE("a filled shape comes out bit for bit as before") {
     Drawing d;
     d.begin_shape(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false), LINER, 0, 1);
     CHECK(d.fill(200, 200, 0x2040ff, {0, 0, 500, 400}) == Filled::Done);
-    CHECK(print_of(d.layer().sheet) == Print{8522331810261644607u, 4, 31706477, {46, 46, 454, 354}});
+    CHECK(print_of(d.layer().sheet) == Print{16397930522431789029u, 4, 31704054, {46, 46, 454, 354}});
 }
 
 TEST_CASE("a closed box is filled into its corners, and nothing around it") {
@@ -291,4 +291,22 @@ TEST_CASE("masks grow like a round spot, and flood only where they may") {
     CHECK(f.has(103, 149));
     CHECK(!f.has(105, 20));
     CHECK((f.sides(4) == std::array{true, true, false, true}));
+}
+
+TEST_CASE("a fill with the color that is under the pointer still fills the rest of the place") {
+    Drawing shaded = boxed(0);
+    CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Done);
+    CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Same);
+    draw(shaded, {Tool::Marker, 40, 0.1f, 0}, BLACK, 1.0f, {{200, 200}, {300, 200}});
+    CHECK(shaded.pixel(250, 200) != solid(GREEN));
+    CHECK(shaded.fill(130, 280, GREEN, SIGHT) == Filled::Done);
+    CHECK(shaded.pixel(250, 200) == solid(GREEN));
+
+    // The color is on the layer below, and a stroke of it on this one.
+    Drawing below = boxed(0);
+    CHECK(below.fill(250, 200, GREEN, SIGHT) == Filled::Done);
+    below.add_layer();
+    draw(below, {Tool::Marker, 40, 1, 0}, GREEN, 1.0f, {{200, 200}, {300, 200}});
+    CHECK(below.fill(250, 200, GREEN, SIGHT) == Filled::Done);
+    CHECK(below.layer().sheet.pixel(130, 280) == solid(GREEN));
 }
