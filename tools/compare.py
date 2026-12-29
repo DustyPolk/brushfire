@@ -4,6 +4,10 @@
     compare.py [--drive PATH] [--keep] SCRIPT...
     compare.py [--drive PATH] [--keep] --random FROM TO       with scripts made up by random_script.py
     compare.py [--drive PATH] [--keep] --pieces FROM TO       the same, mostly about taking up parts of a layer
+    compare.py [--drive PATH] [--keep] --opened FROM TO       the same without any painting, on drawings of the present app
+
+Since the brushes work like those of Photoshop, only the last kind has to come out the same: strokes, shapes and fills look
+different on purpose, and the panels are at other places, so that clicks of the other scripts miss what they aimed at.
 
 Drawings and exported pictures have to hold the same pixels. The present app has math functions of its own, whose last bit
 is another one than glibc's for some numbers: so places may differ by a billionth, and pixels by 1 of 255. That is counted
@@ -146,8 +150,13 @@ def main():
     shared = OUT / "shared"
     if not (shared / "photo.jpg").exists():
         random_script.make_pictures(shared)
-    if args and args[0] in ("--random", "--pieces"):
-        make = random_script.script if args[0] == "--random" else random_script.piece_script
+    for script, drawing in (("tour", "tour"), ("layers", "moved")):
+        if not (shared / f"{drawing}.bloodraw").exists():
+            told = run(BLOOD, ROOT / "scripts" / f"{script}.txt", OUT / "made" / script)
+            shutil.copy(OUT / "made" / script / f"{drawing}.bloodraw", shared)
+    kinds = {"--random": random_script.script, "--pieces": random_script.piece_script, "--opened": random_script.opened_script}
+    if args and args[0] in kinds:
+        make = kinds[args[0]]
         jobs = [(f"{args[0][2:]}-{n}", make(n), not keep) for n in range(int(args[1]), int(args[2]))]
     else:
         jobs = [(Path(p).stem, Path(p).read_text(), False) for p in args]

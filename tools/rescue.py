@@ -18,12 +18,13 @@ import bloodraw_files  # noqa: E402
 OURS = Path(sys.argv[2]).resolve() if sys.argv[1:2] == ["--drive"] else ROOT / "build" / "gcc" / "drive"
 APPS = {"blood": ROOT / "reference" / "drive-blood", "cpp": OURS}
 SIZE = "size 1280 800 1\n"
+NEW_LAYER = {"blood": "1086 594", "cpp": "1086 628"}  # where the button is
 PAINT = """key 3
 to 200 200
 down
 path 100 400 300 700 220
 up
-to 1086 594
+to NEW_LAYER
 down
 up
 to 300 400
@@ -36,7 +37,7 @@ bad = 0
 
 
 def run(app, folder, script):
-    (folder / "script.txt").write_text(SIZE + script)
+    (folder / "script.txt").write_text(SIZE + script.replace("NEW_LAYER", NEW_LAYER[app]))
     env = dict(os.environ, SDL_VIDEODRIVER="offscreen", HOME=str(folder), XDG_STATE_HOME=str(folder))
     done = subprocess.run([APPS[app], folder / "script.txt"], cwd=folder, env=env, capture_output=True, text=True, timeout=60)
     if done.returncode:

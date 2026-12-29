@@ -81,6 +81,63 @@ def piece_script(seed):
     return "\n".join(lines) + "\n"
 
 
+def opened_script(seed):
+    """Opens a drawing and does all but paint: takes up pieces, moves the view and references, takes back and exports."""
+    r = random.Random(seed)
+    lines = ["size 1280 800 1", f"open ../../shared/{r.choice(['tour', 'moved'])}.bloodraw", "key m"]
+    say = lines.append
+
+    def place():
+        return r.randint(20, 1050), r.randint(60, 780)
+
+    def drag(a, ms, *places):
+        say(f"to {a[0]} {a[1]}")
+        say("down")
+        say(f"path {ms} " + " ".join(f"{x} {y}" for x, y in places))
+        say("up")
+
+    for n in range(r.randint(6, 14)):
+        k = r.random()
+        if k < 0.15:
+            say(f"to {' '.join(map(str, place()))}")
+            say(f"wheel {r.choice([-2, -1, 1, 2, 0.5])}")
+        elif k < 0.3:
+            say(f"key {r.choice([',', '.', 'h', '0 ctrl'])}")
+        elif k < 0.4:
+            say("hold space")
+            drag(place(), 60, place(), place())
+            say("let space")
+        elif k < 0.5:
+            say(f"ref ../../shared/{r.choice(['pic.png', 'small.bmp', 'photo.png'])}")
+            drag((640, 420), 60, place())
+            say("key enter")
+        elif k < 0.6:
+            say(r.choice(["key z ctrl", "key z ctrl", "key y ctrl"]))
+        elif k < 0.65:
+            say("clock")
+        else:
+            x0, y0 = place()
+            x1, y1 = x0 + r.randint(40, 500), y0 + r.randint(40, 400)
+            if r.random() < 0.4:
+                say("key a ctrl")
+            else:
+                drag((x0, y0), 100, (x1, y0), (x1, y1), (x0, y1))
+            for _ in range(r.randint(1, 3)):
+                x, y = r.choice([((x0 + x1) // 2, (y0 + y1) // 2), (x1 + 13, y1 + 13), ((x0 + x1) // 2, y0 - 39)])
+                # The panels are not at the same places in both apps.
+                drag((min(x, 1050), max(y, 60)), r.choice([20, 90]), place())
+            say(r.choice(["key enter", "key enter", "key delete"]))  # Escape would leave the lasso, and the next pull would paint
+            say(f"dump piece{n}.bloodraw")
+    say("dump end.bloodraw")
+    say("export end.png")
+    say("export bare.png bare")
+    say("clock")
+    for _ in range(5):
+        say("key z ctrl")
+    say("dump undone.bloodraw")
+    return "\n".join(lines) + "\n"
+
+
 def script(seed):
     # Without the JPEG file: the apps decode it a little differently, and a color that is picked from it then differs too.
     r = random.Random(seed)
