@@ -584,6 +584,7 @@ void App::show(Drawing d, Camera c, const std::string& from) {
     camera = c;
     path = from;
     hold_ = Nothing{};
+    left_off_.reset();
     lasso_.clear();
     naming.reset();
     selected_ref.reset();

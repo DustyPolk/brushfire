@@ -139,7 +139,7 @@ public:
 private:
     // What the hand is holding on to.
     struct Nothing {};
-    struct Stroking {};
+    struct Stroking { std::optional<paint::Point> from; };  // a straight line is still to come from there
     struct Panning { double x, y; };      // by the pixel that was under the hand last
     struct Turning { double behind; };    // around the middle of the window; so far the canvas is behind the hand
     struct Pressing { Spot spot; };       // a thing on a panel
@@ -176,6 +176,7 @@ private:
     paint::Touch touch(const Hand& hand) const;
     paint::Brush held_brush() const;
     bool takes_aim() const;
+    void put_down(const Hand& hand, std::optional<paint::Point> from);
     bool layer_takes_paint();
     void fill_at(const Hand& hand);
     paint::Area sight() const;
@@ -241,6 +242,7 @@ private:
     void command(uint32_t key, Mods mods);
     void letter(uint32_t key);
 
+    std::optional<paint::Point> left_off_;    // where the hand let go of its last line in this drawing
     paint::Tool former_ = paint::Tool::Ink;   // the one before the eraser
     paint::Tool painter_ = paint::Tool::Ink;  // the last one that painted with the chosen color
     std::vector<paint::Point> lasso_;         // what the line around something went through so far

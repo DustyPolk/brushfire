@@ -332,6 +332,22 @@ TEST_CASE("brackets with alt or shift come through") {
     CHECK(ink.size == paint::FRESH[0].size);
 }
 
+TEST_CASE("shift and the tip of the pen draw a line that has the pressure of the pen all along") {
+    Tester t;
+    t.a.brushes[0].size = 40;
+    t.pen_line(100, 300, 1);
+    t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
+    // The pen tells how hard it presses only after it has touched.
+    t.pen_moves_to(200, 700, 300);
+    t.pen_touches(true, 200, 700, 300);
+    t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.2f, 205, 700, 300);
+    t.pen_touches(false, 300, 700, 300);
+    for (int64_t x : {400, 500, 650}) {
+        CHECK(t.width_at(x, 300) > 5);
+        CHECK(t.width_at(x, 300) < 18);
+    }
+}
+
 TEST_CASE("the eraser rubs freely, whatever was drawn before") {
     Tester t;
     click_on(t.a, Panel::Brushes, Spot::draws(Draws::Ellipse));
