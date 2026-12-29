@@ -57,8 +57,12 @@ target_link_libraries(app PUBLIC paint look)
 
 # What is around it: the window, the hand and the keys. Only this knows SDL.
 find_package(SDL3 3.4 REQUIRED CONFIG)
-add_library(shell STATIC src/app/input.cpp)
+add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/desk.cpp)
 target_link_libraries(shell PUBLIC app files SDL3::SDL3)
+
+# The app without a screen and without a hand, see scripts/.
+add_executable(drive src/drive/main.cpp)
+target_link_libraries(drive PRIVATE shell)
 
 enable_testing()
 add_test(NAME borders COMMAND ${CMAKE_SOURCE_DIR}/tests/borders.sh ${CMAKE_SOURCE_DIR}/src)
