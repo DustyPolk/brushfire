@@ -15,6 +15,8 @@ Decisions, and places where the specification was unclear or differs from the pr
   the specification is in `tests/paint/port.hpp`, and `loop_tests` checks that both give the same bits.
 - **7.5, constructor.** `Stroke` only paints its first dab or line in `touch_down()`, as 8.6 asks for.
 - **8.1, `Drawing`.** The fields can only be read from outside. The stroke is held by a pointer, since it refers to a sheet.
+- **12.3, the first pull at a piece.** What a tile held before is taken over instead of copied, and a tile that is left empty is not copied
+  either. The results are the same; the first picture takes 8 ms instead of 14 with a piece of 2000×2000.
 - **14.2, saving.** The new file is written beside the old one as `.bloodraw-PID-N`, and renamed. For exports the disk is not waited for,
   as in the present app.
 - **14.5, PPM.** Read by a port of the present app's reader instead of stb_image, which makes white darker in files whose largest value is
@@ -56,3 +58,18 @@ Decisions, and places where the specification was unclear or differs from the pr
   come out equal all the same. In 2 of 500 made-up scripts the last digit of the camera or of an image's place
   differs, after the view was turned. `tools/compare.py` counts these as "rounding" and allows, as section 26 does, 1 of 255 in a pixel.
 - **14.5, JPEG again.** A color picked from a JPEG image can differ by a level or two, and so does what is then painted with it.
+- **1.4, the goals.** The table does not say which strokes and pulls were measured, so `tools/speed.py` has cases of its own and measures the
+  present app beside this one. The present app misses some of its own goals in them.
+- **14.5, JPEG in the comparisons.** The made-up scripts use PNG and BMP images only, because of the JPEG decoders. `references.txt` has a JPEG.
+
+## Only a hand can try these
+
+No tablet, pen or touch screen was there, and every pen event in the tests was made up by a program:
+
+- a real tablet on Wayland and on X11: pressure, the eraser end, the two switches, and a pen that leaves and comes back;
+- tilt: the side of the pencil. On X11, whether 64 is the right factor (section 26);
+- how the blending brush and the smoothing feel;
+- a touch screen: painting with a finger until a pen was seen, and moving the canvas with a finger after that;
+- a screen with another scale, and moving the window from one screen to another;
+- pasting from the browser and the file manager in daily use. The tests used GTK and `wl-copy` in their place;
+- logging out with an unsaved drawing. The tests sent the signals that come with it.

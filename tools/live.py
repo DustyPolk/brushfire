@@ -87,7 +87,9 @@ class X11:
 
     def title(self):
         w = self.window()
-        return self.ask("-id", str(w), "_NET_WM_NAME").split('"', 1)[1].rsplit('"', 1)[0] if w else ""
+        # A window that was there a moment ago may be gone.
+        parts = self.ask("-id", str(w), "_NET_WM_NAME").split('"', 1) if w else []
+        return parts[1].rsplit('"', 1)[0] if len(parts) > 1 else ""
 
     def flush(self):
         self.x.XSync(self.d, 0)
@@ -260,6 +262,7 @@ class Test:
 
     def ended(self, how):
         code = self.p.wait(8)
+        until("the window to go", lambda: not self.screen.title())
         self.tell(f"{how}: ended with {code}; {self.p.stderr.read().strip()!r}; copies left: {len(self.copies())}")
 
     def copies(self):

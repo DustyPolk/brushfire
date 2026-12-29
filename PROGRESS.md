@@ -23,3 +23,30 @@ The present app's script driver is `reference/drive-blood`, built with
 | 9 App state | done | `app_tests`, `layers_tests`, `refs_tests`, and `input_tests` for the tests that come from SDL events: all 91 names of 24.4, and 2 more. `app.cpp` and `hand.cpp` were read against `app.blood` line by line |
 | 10 Window and script driver | done | the tour of 24.3: all four hashes, and the window beside the present app's; seven more scripts in `scripts/` (undo, layers, references, smoothing, zoom, shapes, files) and 940 made-up ones with `tools/compare.py` for the GCC build, 120 for Clang, 80 with the sanitizers and 16 with SDL's software renderer: no difference but rounding (NOTES.md, 26); 288 drawings opened by the other app with `tools/exchange.py`, none with a difference |
 | 11 Main loop, picker, clipboard, rescue | done | all 15 `rescue_tests`; `tools/rescue.py`: crash (`die`), end of the session (`leave`), a drawing with a file, a tried and a damaged copy, with all four pairs of the two apps; `tools/live.py`: the real program in Xvfb and in sway without a monitor, with clicks, keys, a stand-in for `zenity`, images and links pasted from GTK and `wl-copy`, SIGKILL, SIGHUP and SIGTERM: the same lines as from the present app; the real `zenity` opened in Xvfb and was ended by Escape |
+| 12 Speed and a real hand | done but for the hand | the table below, with the release build. The last round of all checks: 269 test cases with GCC, Clang, the sanitizers and the release build; 8 scripts, 720 made-up ones and 60 about pieces beside the present app, without a difference but rounding in the last digit of the camera (2 scripts); 324 drawings opened by the other app; all rescue cases; `tools/live.py` on X11 and Wayland |
+
+## Speed
+
+`tools/speed.py 9` with the release build at 2560x1440 on a Core i7-12700KF, in milliseconds a picture. Both apps took turns; the median of
+9 rounds. A browser was running meanwhile.
+
+| What                             | Pictures | Goal | Present app | C++ | Goal, longest | Present app | C++ |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Ink stroke                       | 285 | 0.21 | 0.06 | 0.06 | 6.6 | 0.4 | 0.5 |
+| Airbrush                         | 285 | 0.3 | 0.19 | 0.13 | 2.5 | 0.8 | 0.8 |
+| Painting in a turned view        | 285 | 0.21 | 0.06 | 0.06 | 2.5 | 0.5 | 0.6 |
+| Turning the view                 | 214 | 1.6 | 1.66 | 0.43 | 1.8 | 2.8 | 1.0 |
+| Blend, 500 px wide               | 428 | 1.8 | 0.72 | 0.51 | 3.9 | 4.7 | 3.4 |
+| Blend, 500 px wide, fast         | 71 | 4.4 | 2.82 | 2.18 | 7.0 | 5.7 | 5.3 |
+| Moving a piece of 2000x2000      | 230 | 4.4 | 5.05 | 3.58 | 11.6 | 12.2 | 8.9 |
+| Resizing that piece              | 230 | 5.4 | 5.38 | 4.27 | 8.6 | 13.9 | 9.6 |
+| Turning that piece               | 230 | 7.1 | 9.04 | 7.07 | 23 | 15.1 | 12.9 |
+| Fill of a large place            | 2 |  |  |  | 29 | 40.9 | 28.5 |
+| Finding out that a place is open | 2 |  |  |  | 19 | 20.0 | 10.7 |
+
+Only one number is over its goal: the longest picture while a piece is resized, 9.6 ms instead of 8.6. It is the first one, and most of
+it is the system handing out memory for 72 tiles. The present app takes 13.9 ms for the same.
+
+## Open
+
+What only a hand can try: see the end of NOTES.md.
