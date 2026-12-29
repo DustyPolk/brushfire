@@ -24,4 +24,6 @@ jobs:
       - run: ./check.sh
         env:
           # There is no graphics card, and the driver of Mesa that stands in for one leaks, which the sanitizers would blame on us.
+          # So SDL draws without one, and shows without one too.
           SDL_RENDER_DRIVER: software
+          SDL_FRAMEBUFFER_ACCELERATION: 0

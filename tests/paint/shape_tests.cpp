@@ -23,6 +23,9 @@ double off_by(const std::vector<Point>& places, const Shape& s) {
     return most;
 }
 
+// The math library may round the last digit up or down, as the one of Ubuntu does that is made for newer processors.
+doctest::Approx about(double x) { return doctest::Approx(x).epsilon(1e-12); }
+
 template <class T> T meant(const std::vector<Point>& path) {
     auto s = Shape::meant(path, 1);
     REQUIRE(s);
@@ -37,39 +40,41 @@ TEST_CASE("the reference shapes come out as in the old app (24.1)") {
     CHECK(line == Straight{{{0, 0}, {200, 3}}, false});
     Formed box = meant<Formed>({{0, 0}, {100, 3}, {201, 0}, {203, 60}, {200, 121}, {90, 118}, {-2, 120}, {1, 60}, {2, 4}});
     CHECK(box.form == Form::Rectangle);
-    CHECK(box.pose.mid.x == 101.3930203923575);
-    CHECK(box.pose.mid.y == 60.44040508946282);
-    CHECK(box.pose.w == 100.74389564621517);
-    CHECK(box.pose.h == 58.480847447951206);
+    CHECK(box.pose.mid.x == about(101.3930203923575));
+    CHECK(box.pose.mid.y == about(60.44040508946282));
+    CHECK(box.pose.w == about(100.74389564621517));
+    CHECK(box.pose.h == about(58.480847447951206));
     CHECK(box.pose.turn == 0);
     Curve bow = meant<Curve>({{0, 0}, {40, 30}, {85, 48}, {130, 50}, {170, 35}, {200, 0}});
     REQUIRE(bow.places.size() == 4);
     CHECK(bow.places[0] == Point{0, 0});
-    CHECK(bow.places[1].x == 57.866907436672186);
-    CHECK(bow.places[1].y == 52.963851641386086);
-    CHECK(bow.places[2].x == 151.15385654322964);
-    CHECK(bow.places[2].y == 78.55173473880942);
+    CHECK(bow.places[1].x == about(57.866907436672186));
+    CHECK(bow.places[1].y == about(52.963851641386086));
+    CHECK(bow.places[2].x == about(151.15385654322964));
+    CHECK(bow.places[2].y == about(78.55173473880942));
     CHECK(bow.places[3] == Point{200, 0});
     Formed ring = meant<Formed>({{100, 0}, {71, 72}, {0, 101}, {-70, 70}, {-99, 0}, {-71, -70}, {1, -100}, {72, -71}, {101, -3}});
     CHECK(ring.form == Form::Ellipse);
-    CHECK(ring.pose.mid.x == 1.0863418511037366);
-    CHECK(ring.pose.mid.y == 0.07039814160764686);
-    CHECK(ring.pose.w == 95.34026053901637);
-    CHECK(ring.pose.h == 95.34026053901637);
+    CHECK(ring.pose.mid.x == about(1.0863418511037366));
+    CHECK(ring.pose.mid.y == about(0.07039814160764686));
+    CHECK(ring.pose.w == about(95.34026053901637));
+    CHECK(ring.pose.h == about(95.34026053901637));
 }
 
 TEST_CASE("the reference pose is pulled as in the old app (24.1)") {
     const Pose p{{100, 50}, 40, 20, 0.3};
     const Grip corner{GripKind::Edge, 0, 1, 1};
     Pose a = p.pulled(corner, p.at(40, 20), {170, 90}, false, Sides::Stop);
-    CHECK(a.mid == Point{112.10004137277004, 61.58480165260272});
-    CHECK(a.w == 54.98315402184449);
-    CHECK(a.h == 27.491577010922246);
+    CHECK(a.mid.x == about(112.10004137277004));
+    CHECK(a.mid.y == about(61.58480165260272));
+    CHECK(a.w == about(54.98315402184449));
+    CHECK(a.h == about(27.491577010922246));
     Pose b = p.pulled(corner, p.at(40, 20), {170, 90}, true, Sides::Stop);
-    CHECK(b.mid == Point{118.84847228410128, 54.53623097551715});
-    CHECK(b.w == 59.347181252623);
-    CHECK(b.h == 18.763522549365234);
-    CHECK(p.pulled({GripKind::Turn}, {100, 20}, {140, 30}, true, Sides::Stop).turn == 1.308996938995747);
+    CHECK(b.mid.x == about(118.84847228410128));
+    CHECK(b.mid.y == about(54.53623097551715));
+    CHECK(b.w == about(59.347181252623));
+    CHECK(b.h == about(18.763522549365234));
+    CHECK(p.pulled({GripKind::Turn}, {100, 20}, {140, 30}, true, Sides::Stop).turn == about(1.308996938995747));
 }
 
 TEST_CASE("a shaky circle is meant to be a circle, whether its ends meet or not") {
