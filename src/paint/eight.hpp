@@ -1,0 +1,54 @@
+// Eight numbers at once, for the loops that go over pixels. Only the .cpp files of the engine use this.
+//
+// Each lane does exactly what one float does: `least`, `most` and `within` choose like std::min, std::max and `clamp`.
+#pragma once
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#ifdef __AVX__
+#include <immintrin.h>
+#endif
+
+namespace paint {
+
+using F8 = float __attribute__((vector_size(32)));
+using U8 = uint32_t __attribute__((vector_size(32)));
+using I8 = int32_t __attribute__((vector_size(32)));
+
+constexpr F8 MIDDLES = {0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f};  // of eight pixels in a row
+
+inline F8 all(float x) { return F8{x, x, x, x, x, x, x, x}; }
+inline U8 all(uint32_t x) { return U8{x, x, x, x, x, x, x, x}; }
+inline F8 load(const float* p) { F8 v; std::memcpy(&v, p, sizeof v); return v; }
+inline U8 load(const uint32_t* p) { U8 v; std::memcpy(&v, p, sizeof v); return v; }
+inline void store(float* p, F8 v) { std::memcpy(p, &v, sizeof v); }
+inline void store(uint32_t* p, U8 v) { std::memcpy(p, &v, sizeof v); }
+
+inline F8 least(F8 a, F8 b) { return b < a ? b : a; }
+inline F8 most(F8 a, F8 b) { return a < b ? b : a; }
+inline F8 within(F8 x, F8 lo, F8 hi) { return x < lo ? lo : (x > hi ? hi : x); }
+inline F8 root(F8 x) {
+#ifdef __AVX__
+    return F8(_mm256_sqrt_ps(__m256(x)));
+#else
+    for (int i = 0; i < 8; i++) x[i] = std::sqrt(x[i]);
+    return x;
+#endif
+}
+inline bool any_above(F8 x, float than) {
+    bool any = false;
+    for (int i = 0; i < 8; i++) any |= x[i] > than;
+    return any;
+}
+
+// One channel of eight pixels.
+inline F8 channel8(U8 p, int shift) { return __builtin_convertvector(I8((p >> shift) & 255), F8); }
+// The part before the point. Only for numbers from 0 to below 2^31.
+inline U8 cut(F8 x) { return U8(__builtin_convertvector(x, I8)); }
+inline U8 whole8(F8 r, F8 g, F8 b, F8 a) {
+    const F8 half = all(0.5f);
+    return cut(r + half) | cut(g + half) << 8 | cut(b + half) << 16 | cut(a + half) << 24;
+}
+
+}  // namespace paint

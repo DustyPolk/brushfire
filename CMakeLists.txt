@@ -36,10 +36,23 @@ target_compile_options(paint PUBLIC -ffp-contract=off PRIVATE -O3 -march=x86-64-
 target_link_libraries(paint PUBLIC ours)
 
 enable_testing()
-file(GLOB PAINT_TESTS CONFIGURE_DEPENDS tests/paint/*.cpp)
-add_executable(paint_tests tests/main.cpp ${PAINT_TESTS})
-target_include_directories(paint_tests SYSTEM PRIVATE third_party/doctest)
-target_include_directories(paint_tests PRIVATE tests tests/paint)
-target_link_libraries(paint_tests PRIVATE paint)
-add_test(NAME paint COMMAND paint_tests)
 add_test(NAME borders COMMAND ${CMAKE_SOURCE_DIR}/tests/borders.sh ${CMAKE_SOURCE_DIR}/src)
+
+# The tests of one module: one program, which links only what the module may use, and one entry for each of its files,
+# so that they can run at the same time.
+function(module_tests module)
+  file(GLOB files CONFIGURE_DEPENDS tests/${module}/*.cpp)
+  if(NOT files)
+    return()
+  endif()
+  add_executable(${module}_tests tests/main.cpp ${files})
+  target_include_directories(${module}_tests SYSTEM PRIVATE third_party/doctest)
+  target_include_directories(${module}_tests PRIVATE tests tests/${module})
+  target_link_libraries(${module}_tests PRIVATE ${ARGN})
+  foreach(file ${files})
+    get_filename_component(name ${file} NAME_WE)
+    add_test(NAME ${module}/${name} COMMAND ${module}_tests "--source-file=*/${module}/${name}.cpp" --no-intro)
+  endforeach()
+endfunction()
+
+module_tests(paint paint)

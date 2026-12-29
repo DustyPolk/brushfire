@@ -1,12 +1,21 @@
-#!/bin/sh
-# Builds and tests with GCC, with Clang and with the sanitizers. Names on the command line choose some of them.
+#!/bin/bash
+# Builds and tests with GCC, with Clang and with the sanitizers, all three at the same time, and the test files of each
+# at the same time too. Names on the command line choose some of them.
 cd "$(dirname "$0")" || exit 1
 mkdir -p build
-for p in ${*:-gcc clang sanitize}; do
-    echo "== $p"
-    cmake --preset "$p" >build/"$p".log 2>&1 && cmake --build --preset "$p" >>build/"$p".log 2>&1 || { tail -60 build/"$p".log; exit 1; }
-    grep -E 'warning:' build/"$p".log
-    ctest --preset "$p" >build/"$p"-tests.log 2>&1 || { tail -80 build/"$p"-tests.log; exit 1; }
-    tail -3 build/"$p"-tests.log | head -1
-    for t in build/"$p"/*_tests; do printf '%s: ' "$(basename "$t")"; "$t" 2>&1 | grep 'test cases'; done
-done
+jobs=$(( ($(nproc) + 2) / 3 ))
+
+check() {
+    local p=$1 log=build/$1.log tests=build/$1-tests.log
+    { cmake --preset "$p" && cmake --build --preset "$p" -j $jobs; } >"$log" 2>&1 || { echo "== $p: build failed"; grep -A3 -E 'error|undefined reference|CMake Error' "$log" | head -40; return 1; }
+    ctest --preset "$p" -j $jobs >"$tests" 2>&1 || { echo "== $p: tests failed"; tail -80 "$tests"; return 1; }
+    echo "== $p: $(grep -E 'tests passed' "$tests"), $(cat build/"$p"/Testing/Temporary/LastTest.log | awk '/test cases:/ {n += $4} END {print n+0}') test cases, $(grep 'Total Test time' "$tests" | sed 's/.*= *//')"
+    grep -E 'warning:' "$log"
+    return 0
+}
+
+pids=()
+for p in ${*:-gcc clang sanitize}; do check "$p" & pids+=($!); done
+bad=0
+for pid in "${pids[@]}"; do wait "$pid" || bad=1; done
+exit $bad

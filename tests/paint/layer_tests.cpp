@@ -1,0 +1,510 @@
+// Whether the layers of a drawing add up to the right picture, and whether whatever is done to them can be undone.
+#include <bit>
+#include <map>
+
+#include "doctest.h"
+#include "hands.hpp"
+#include "paint/pixels.hpp"
+
+using namespace hands;
+
+namespace {
+
+// The names of the layers, from the lowest one up.
+std::string names(const Drawing& d) {
+    std::string out;
+    for (const Layer& l : d.layers()) out += l.name + ";";
+    return out;
+}
+uint64_t id_of(const Drawing& d, size_t i) { return d.layers()[i].id; }
+
+// A red layer, a blue one that goes over a part of it, and a green one on top that is not over either.
+Drawing three() {
+    Drawing d;
+    stripe(d, FULL, 0x0000ff, 50, 150, 100);
+    d.add_layer();
+    stripe(d, FULL, 0xff0000, 100, 200, 100);
+    d.add_layer();
+    stripe(d, FULL, 0x00ff00, 50, 200, 200);
+    return d;
+}
+// The same with other opacities, each of them a step.
+void fade(Drawing& d, size_t i, float opacity) {
+    size_t at = d.at();
+    d.choose(id_of(d, i));
+    d.fade_layer(opacity);
+    d.lift();
+    d.choose(id_of(d, at));
+}
+
+}  // namespace
+
+TEST_CASE("a new drawing has one layer, and the last layer stays") {
+    Drawing d;
+    CHECK(names(d) == "Layer 1;");
+    CHECK(d.at() == 0);
+    d.delete_layer(d.layer().id);
+    d.merge_down();
+    CHECK(names(d) == "Layer 1;");
+    CHECK(!d.can_undo());
+}
+
+TEST_CASE("brushes and the eraser only touch the layer that is painted on") {
+    Drawing d = three();
+    d.choose(id_of(d, 1));
+    stripe(d, RUBBER, 0, 0, 300, 100);
+    stripe(d, RUBBER, 0, 0, 300, 200);
+    CHECK(d.layers()[0].sheet.pixel(125, 100) == 0xff0000ff);
+    CHECK(d.layers()[1].sheet.count() == 0);
+    CHECK(d.layers()[2].sheet.pixel(125, 200) == 0xff00ff00);
+    // Where blue was rubbed out, the red under it is seen again.
+    CHECK(d.pixel(125, 100) == 0xff0000ff);
+    CHECK(d.pixel(180, 100) == 0);
+}
+
+TEST_CASE("the layer on top hides the ones under it, as well as it may") {
+    Drawing d = three();
+    uint64_t low = id_of(d, 0), mid = id_of(d, 1);
+    CHECK(d.pixel(125, 100) == 0xffff0000);
+    CHECK(d.pixel(75, 100) == 0xff0000ff);
+    CHECK(d.pixel(125, 200) == 0xff00ff00);
+    d.move_layer(low, 1);
+    CHECK(d.pixel(125, 100) == 0xff0000ff);
+    d.move_layer(low, 0);
+    d.choose(mid);
+    d.fade_layer(0.25f);
+    CHECK(d.pixel(125, 100) == 0xff4000bf);
+    CHECK(d.pixel(180, 100) == 0x40400000);
+    d.toggle_layer(mid);
+    CHECK(d.pixel(125, 100) == 0xff0000ff);
+    CHECK(d.pixel(180, 100) == 0);
+    d.fade_layer(0);
+    d.toggle_layer(mid);
+    CHECK(d.pixel(125, 100) == 0xff0000ff);
+    CHECK(!d.layer().shows());
+}
+
+TEST_CASE("a tile of all layers together shows the same as they do pixel by pixel") {
+    Drawing d = three();
+    fade(d, 1, 0.4f);
+    fade(d, 2, 0.7f);
+    Pixels out(AREA, 0x12345678);
+    CHECK(d.flatten(0, {0, 0}, out.data()));
+    int unlike = 0;
+    for (int y = 0; y < SIDE; y++)
+        for (int x = 0; x < SIDE; x++) unlike += out[size_t(y * SIDE + x)] != d.pixel(x, y);
+    CHECK(unlike == 0);
+    Pixels old = out;
+    CHECK(!d.flatten(0, {5, 5}, out.data()));
+    CHECK(out == old);
+    // From farther away there is half of each.
+    CHECK(d.flatten(1, {0, 0}, out.data()));
+    CHECK(out[50 * SIDE + 62] == d.pixel(125, 100));
+}
+
+TEST_CASE("everything that is seen is as big as the layers together, without the hidden ones") {
+    Drawing d = three();
+    CHECK(d.bounds() == Area{30, 80, 220, 220});
+    d.toggle_layer(id_of(d, 2));
+    CHECK(d.bounds() == Area{30, 80, 220, 120});
+    d.toggle_layer(id_of(d, 0));
+    CHECK(d.bounds() == Area{80, 80, 220, 120});
+    d.toggle_layer(id_of(d, 1));
+    CHECK(!d.bounds());
+}
+
+TEST_CASE("new layers go on top of the one that is painted on, with a name of their own") {
+    Drawing d = three();
+    d.choose(id_of(d, 0));
+    d.add_layer();
+    CHECK(names(d) == "Layer 1;Layer 4;Layer 2;Layer 3;");
+    CHECK(d.at() == 1);
+    d.delete_layer(id_of(d, 2));
+    d.add_layer();
+    CHECK(names(d) == "Layer 1;Layer 4;Layer 5;Layer 3;");
+    CHECK(d.at() == 2);
+}
+
+TEST_CASE("after a layer is deleted, the one below it is painted on") {
+    Drawing d = three();
+    d.choose(id_of(d, 1));
+    // Another one than that.
+    d.delete_layer(id_of(d, 2));
+    CHECK(names(d) == "Layer 1;Layer 2;");
+    CHECK(d.at() == 1);
+    d.delete_layer(id_of(d, 1));
+    CHECK(names(d) == "Layer 1;");
+    CHECK(d.at() == 0);
+    CHECK(d.undo());
+    CHECK(d.undo());
+    CHECK(names(d) == "Layer 1;Layer 2;Layer 3;");
+    CHECK(d.at() == 1);
+    // There is none below the lowest one.
+    d.choose(id_of(d, 0));
+    d.delete_layer(id_of(d, 0));
+    CHECK(names(d) == "Layer 2;Layer 3;");
+    CHECK(d.at() == 0);
+}
+
+TEST_CASE("undoing goes back to the layer where the change was made") {
+    Drawing d = three();
+    uint64_t first = id_of(d, 0);
+    d.choose(first);
+    CHECK(d.undo());
+    CHECK(d.at() == 2);
+    CHECK(d.pixel(125, 200) == 0);
+    CHECK(d.undo());
+    CHECK(d.at() == 1);
+    CHECK(d.layers().size() == 2);
+    d.choose(first);
+    CHECK(d.redo());
+    CHECK(d.at() == 2);
+    CHECK(d.layers().size() == 3);
+    d.choose(first);
+    CHECK(d.redo());
+    CHECK(d.at() == 2);
+    CHECK(d.pixel(125, 200) == 0xff00ff00);
+}
+
+TEST_CASE("what the hand goes on with is one step, and none if it ends where it began") {
+    Drawing d = three();
+    uint64_t id = id_of(d, 2), state = d.history().state();
+    for (int i = 1; i <= 50; i++) d.fade_layer(1 - float(i) / 100);
+    d.lift();
+    CHECK(d.layer().opacity == 0.5f);
+    d.fade_layer(0.4f);
+    d.lift();
+    CHECK(d.undo());
+    CHECK(d.layer().opacity == 0.5f);
+    CHECK(d.undo());
+    CHECK(d.layer().opacity == 1);
+    CHECK(d.history().state() == state);
+    d.move_layer(id, 1);
+    d.move_layer(id, 0);
+    d.lift();
+    CHECK(names(d) == "Layer 3;Layer 1;Layer 2;");
+    CHECK(d.at() == 0);
+    CHECK(d.undo());
+    CHECK(names(d) == "Layer 1;Layer 2;Layer 3;");
+    CHECK(d.at() == 2);
+    CHECK(d.history().state() == state);
+    d.move_layer(id, 0);
+    d.move_layer(id, 2);
+    d.fade_layer(0.3f);
+    d.fade_layer(1);
+    d.lift();
+    CHECK(d.history().state() != state);
+    CHECK(d.undo());
+    CHECK(d.history().state() == state);
+    // Nothing is left of a change that was only tried out.
+    d.fade_layer(0.3f);
+    d.fade_layer(1);
+    d.lift();
+    CHECK(d.history().state() == state);
+}
+
+TEST_CASE("hiding a layer is no step, but worth saving") {
+    Drawing d = three();
+    Mark before = d.mark();
+    uint64_t id = id_of(d, 1);
+    d.toggle_layer(id);
+    CHECK(d.mark() != before);
+    CHECK(d.undo());
+    CHECK(!d.layers()[1].shown);
+    CHECK(d.pixel(125, 200) == 0);
+    CHECK(d.redo());
+    d.toggle_layer(id);
+    CHECK(d.mark() == before);
+}
+
+TEST_CASE("merging two layers leaves the picture as it was") {
+    struct Pair { float low, top; };
+    for (Pair w : {Pair{1, 1}, {1, 0.35f}, {0.6f, 1}, {0.45f, 0.8f}, {0, 0.5f}, {0.7f, 0}}) {
+        Drawing d = three();
+        fade(d, 1, w.low);
+        fade(d, 2, w.top);
+        // See-through paint of both, on the same places and on others.
+        stripe(d, faint(FULL, 0.5f), 0x2080f0, 60, 500, 110);
+        d.choose(id_of(d, 1));
+        stripe(d, {Tool::Air, 90, 0.8f, 0}, 0x10c040, 150, 200, 180);
+        d.choose(id_of(d, 2));
+        auto look = [&] {
+            std::vector<uint32_t> out;
+            for (int y = 60; y < 240; y++)
+                for (int x = 20; x < 540; x++) out.push_back(on_paper(d.pixel(x, y)));
+            return out;
+        };
+        auto before = look();
+        uint64_t kept = d.history().kept();
+        d.merge_down();
+        CHECK(names(d) == "Layer 1;Layer 2;");
+        CHECK(d.at() == 1);
+        CHECK(d.layer().opacity == 1);
+        auto merged = look();
+        int most = 0;
+        for (size_t i = 0; i < before.size(); i++) most = std::max(most, apart(before[i], merged[i]));
+        CHECK(most <= 1);
+        // Nothing is kept that nobody sees.
+        for (Key k : d.layer().sheet.keys()) CHECK(!is_blank(d.layer().sheet.tile(0, k)->pixels));
+        CHECK(d.undo());
+        CHECK(names(d) == "Layer 1;Layer 2;Layer 3;");
+        CHECK(d.at() == 2);
+        CHECK(d.history().kept() == kept);
+        CHECK(d.layers()[1].opacity == w.low);
+        CHECK(d.layers()[2].opacity == w.top);
+        CHECK((look() == before));
+    }
+}
+
+TEST_CASE("layers only merge while both are seen, and never downwards from the lowest") {
+    Drawing d = three();
+    CHECK(d.can_merge());
+    d.toggle_layer(id_of(d, 1));
+    CHECK(!d.can_merge());
+    d.merge_down();
+    CHECK(d.layers().size() == 3);
+    d.toggle_layer(id_of(d, 1));
+    d.toggle_layer(id_of(d, 2));
+    CHECK(!d.can_merge());
+    d.choose(id_of(d, 1));
+    CHECK(d.can_merge());
+    d.choose(id_of(d, 0));
+    CHECK(!d.can_merge());
+}
+
+TEST_CASE("a deleted layer takes up room for as long as it can come back") {
+    Drawing d = three();
+    uint64_t all = d.history().kept();
+    d.delete_layer(id_of(d, 2));
+    CHECK(d.history().kept() == all + 1);
+    CHECK(d.undo());
+    CHECK(d.history().kept() == all);
+    while (d.undo()) {}
+    CHECK(d.history().kept() == 0);
+    CHECK(d.layers().size() == 1);
+    CHECK(d.layer().sheet.count() == 0);
+    while (d.redo()) {}
+    CHECK(d.history().kept() == all + 1);
+    CHECK(names(d) == "Layer 1;Layer 2;");
+    CHECK(d.pixel(125, 100) == 0xffff0000);
+}
+
+TEST_CASE("changing the layers in the middle of a stroke keeps the stroke") {
+    Drawing d = three();
+    d.press(FULL, 0, 1, {60, 60, {}, 0, 1'000'000'000});
+    d.follow({90, 60, {}, 0, 1'010'000'000});
+    d.add_layer();
+    CHECK(!d.is_drawing());
+    CHECK(d.layers()[2].sheet.pixel(75, 60) == 0xff000000);
+    CHECK(d.layers()[3].sheet.count() == 0);
+    d.press(FULL, 0, 1, {60, 60, {}, 0, 1'000'000'000});
+    d.move_layer(d.layer().id, 0);
+    CHECK(!d.is_drawing());
+    CHECK(d.at() == 0);
+    CHECK(d.layers()[0].sheet.pixel(60, 60) == 0xff000000);
+}
+
+namespace {
+
+// All of the drawing that a state stands for, boiled down to one number.
+uint64_t print_all(const Drawing& d) {
+    uint64_t h = 0;
+    auto add = [&](uint64_t v) { h = (h ^ v) * 0x100000001b3u; };
+    for (const Layer& l : d.layers()) {
+        add(l.id);
+        add(std::bit_cast<uint32_t>(l.opacity));
+        add(l.mix == Mix::Multiply);
+        for (char c : l.name) add(uint8_t(c));
+        for (Key k : l.sheet.sorted_keys()) {
+            add(uint32_t(k.x));
+            add(uint32_t(k.y));
+            const Pixels& px = l.sheet.tile(0, k)->pixels;
+            // Some rows will do.
+            for (size_t y = 3; y < SIDE; y += 9)
+                for (size_t x = 0; x < SIDE; x++) add(px[y * SIDE + x]);
+        }
+    }
+    return h;
+}
+
+// Numbers that look random but are the same every time.
+struct Dice {
+    uint64_t at;
+    uint64_t roll(uint64_t sides) {
+        at = at * 6364136223846793005u + 1442695040888963407u;
+        return (at >> 33) % sides;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("whatever is done, each state of the way back is one and the same drawing") {
+    for (uint64_t seed = 1; seed <= 6; seed++) {
+        Drawing d;
+        Dice dice{seed * 977};
+        std::map<uint64_t, uint64_t> seen = {{0, print_all(d)}};
+        for (int turn = 0; turn < 120; turn++) {
+            uint64_t any = id_of(d, dice.roll(d.layers().size()));
+            switch (dice.roll(15)) {
+                case 0: case 1: case 2: {
+                    const Brush tools[] = {FULL, RUBBER, faint(FULL, 0.3f)};
+                    double x = double(dice.roll(300));
+                    Brush tool = tools[dice.roll(3)];
+                    uint32_t color = uint32_t(dice.roll(0xffffff));
+                    stripe(d, tool, color, x, x + 40, double(dice.roll(200)));
+                    break;
+                }
+                case 3: case 4: if (d.layers().size() < 6) d.add_layer(); break;
+                case 5: d.delete_layer(any); break;
+                case 6: for (int i = 0; i < 3; i++) d.move_layer(any, dice.roll(7)); break;
+                case 7: for (int i = 0; i < 3; i++) d.fade_layer(float(dice.roll(5)) / 4); break;
+                case 8: d.rename_layer(any, "name " + std::to_string(dice.roll(4))); break;
+                case 9: d.merge_down(); break;
+                case 10: d.choose(any); break;
+                case 11: d.toggle_layer(any); break;
+                case 12: for (uint64_t n = dice.roll(6); n > 0; n--) d.undo(); break;
+                case 13: d.mix_layer(dice.roll(2) == 0 ? Mix::Normal : Mix::Multiply); break;
+                default: for (uint64_t n = dice.roll(6); n > 0; n--) d.redo();
+            }
+            d.lift();
+            REQUIRE(d.at() < d.layers().size());
+            uint64_t now = print_all(d);
+            CHECK(seen.emplace(d.history().state(), now).first->second == now);
+        }
+        CHECK(seen.size() > 30);
+        while (d.undo()) CHECK(seen.at(d.history().state()) == print_all(d));
+        CHECK(d.history().state() == 0);
+        CHECK(d.history().kept() == 0);
+        CHECK(names(d) == "Layer 1;");
+        while (d.redo()) CHECK(seen.at(d.history().state()) == print_all(d));
+    }
+}
+
+// How see-through each pixel of a tile is.
+static std::vector<uint32_t> alphas(const Drawing& d) {
+    std::vector<uint32_t> out;
+    if (const Tile* t = d.layer().sheet.tile(0, {0, 0}))
+        for (uint32_t p : t->pixels) out.push_back(p >> 24);
+    return out;
+}
+
+TEST_CASE("on a locked layer every brush changes the colour of what is there, and nothing else") {
+    for (int i = 0; i < TOOLS; i++) {
+        Tool tool = Tool(i);
+        CAPTURE(name_of(tool));
+        Drawing d;
+        // Soft and hard edges, and paint that one sees through.
+        for (int n = 0; n < 8; n++) stripe(d, {Tool::Air, 60, 1, 0}, 0x0000ff, 60, 190, 100);
+        stripe(d, faint(FULL, 0.7f), 0x00ff00, 60, 190, 180);
+        auto before = alphas(d);
+        uint32_t was = d.pixel(120, 100);
+        d.toggle_lock(d.layer().id);
+        for (double y : {90.0, 130.0, 175.0}) stripe(d, {tool, 50, 0.9f, 0}, 0xff0000, 20, 700, y);
+        CHECK((alphas(d) == before));
+        CHECK(d.layer().sheet.count() == 1);
+        if (tool == Tool::Eraser) {
+            CHECK(d.pixel(120, 100) == was);
+            CHECK(d.history().state() == 9);
+        } else if (tool == Tool::Blend) {
+            // It only mixes, and here that is one colour with nothing, or with itself.
+            CHECK(d.pixel(120, 100) == was);
+        } else {
+            int blue = 0, strong = 0;
+            for (int y = 50; y < 220; y++)
+                for (int x = 20; x < 230; x++) {
+                    uint32_t p = d.pixel(x, y), a = p >> 24;
+                    // No part of a pixel is ever stronger than the pixel.
+                    strong += (p & 255) > a || ((p >> 8) & 255) > a || ((p >> 16) & 255) > a;
+                    blue += ((p >> 16) & 255) > 40;
+                }
+            CHECK(strong == 0);
+            CHECK(blue > 2000);
+            while (d.history().state() != 9) REQUIRE(d.undo());
+            CHECK(d.pixel(120, 100) == was);
+        }
+    }
+}
+
+TEST_CASE("locking a layer is no step, but worth saving") {
+    Drawing d = three();
+    Mark before = d.mark();
+    uint64_t id = id_of(d, 1);
+    d.toggle_lock(id);
+    CHECK(d.layers()[1].locked);
+    CHECK(d.mark() != before);
+    CHECK(d.at() == 2);
+    CHECK(d.undo());
+    CHECK(d.layers()[1].locked);
+    CHECK(d.redo());
+    d.toggle_lock(id);
+    CHECK(d.mark() == before);
+}
+
+TEST_CASE("a layer that multiplies makes what is under it darker, and is itself where nothing is") {
+    Drawing d;
+    stripe(d, FULL, 0x4080ff, 50, 150, 100);
+    d.add_layer();
+    stripe(d, FULL, 0x80ff80, 100, 200, 100);
+    d.mix_layer(Mix::Multiply);
+    // 255 * 128, 128 * 255 and 64 * 128, each of them by 255.
+    CHECK(d.pixel(125, 100) == 0xff208080);
+    CHECK(d.pixel(75, 100) == 0xff4080ff);
+    CHECK(d.pixel(180, 100) == 0xff80ff80);
+    // White does nothing to it, and half of black makes it half as bright.
+    d.fade_layer(0.5f);
+    CHECK(d.pixel(125, 100) == 0xff3080c0);
+    CHECK(d.undo());
+    CHECK(d.undo());
+    CHECK(d.layer().mix == Mix::Normal);
+    CHECK(d.pixel(125, 100) == 0xff80ff80);
+    CHECK(d.redo());
+    CHECK(d.layer().mix == Mix::Multiply);
+    uint64_t state = d.history().state();
+    d.mix_layer(Mix::Multiply);
+    CHECK(d.history().state() == state);
+}
+
+TEST_CASE("a tile, a pixel and merged layers agree where a layer multiplies") {
+    // How the two layers mix, and whether the one below is solid where the other one is.
+    struct Want { Mix low; bool solid; };
+    for (Want w : {Want{Mix::Normal, true}, {Mix::Multiply, true}, {Mix::Multiply, false}}) {
+        Drawing d;
+        for (double y : {60.0, 95.0, 130.0, 165.0, 200.0}) stripe(d, with(FULL, 60), 0x90c0f0, 40, 240, y);
+        d.add_layer();
+        d.mix_layer(w.low);
+        for (double y : {90.0, 120.0, 150.0}) stripe(d, w.solid ? FULL : faint(FULL, 0.6f), 0x30a0e0, 50, 230, y);
+        d.add_layer();
+        d.mix_layer(Mix::Multiply);
+        stripe(d, {Tool::Air, 70, 0.9f, 0}, 0xc04060, 80, 200, 120);
+        stripe(d, faint(FULL, 0.5f), 0x2020ff, 90, 190, 110);
+        d.fade_layer(0.8f);
+        d.lift();
+        Pixels out(AREA, 0);
+        CHECK(d.flatten(0, {0, 0}, out.data()));
+        int unlike = 0;
+        for (int y = 0; y < SIDE; y++)
+            for (int x = 0; x < SIDE; x++) unlike += out[size_t(y * SIDE + x)] != d.pixel(x, y);
+        CHECK(unlike == 0);
+        CHECK(d.can_merge());
+        d.merge_down();
+        CHECK(d.layers().size() == 2);
+        CHECK(d.layer().mix == w.low);
+        int most = 0;
+        for (int y = 90; y < 150; y++)
+            for (int x = 80; x < 200; x++) most = std::max(most, apart(out[size_t(y * SIDE + x)], d.pixel(x, y)));
+        CHECK(most <= 2);
+        CHECK(d.undo());
+        CHECK(d.pixel(120, 120) == out[120 * SIDE + 120]);
+    }
+}
+
+TEST_CASE("a normal layer does not become a part of one that multiplies") {
+    Drawing d = three();
+    d.choose(id_of(d, 1));
+    d.mix_layer(Mix::Multiply);
+    CHECK(d.can_merge());
+    d.choose(id_of(d, 2));
+    CHECK(!d.can_merge());
+    d.mix_layer(Mix::Multiply);
+    CHECK(d.can_merge());
+}
