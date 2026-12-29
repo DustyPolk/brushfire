@@ -39,7 +39,7 @@ template <class T> struct Tries {
         (go_back ? forth : back).push_back(std::move(was));
         return true;
     }
-    bool can_redo() const { return !forth.empty(); }
+    bool can_redo() const { return !held && !forth.empty(); }
 };
 
 }  // namespace paint

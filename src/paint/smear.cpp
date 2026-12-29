@@ -21,8 +21,11 @@ void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bo
         const int at = y * SIDE + x;
         F8 r = load(fine + at), g = load(fine + at + AREA), b = load(fine + at + 2 * AREA), a = load(fine + at + 3 * AREA);
         if (keeps) {
-            F8 was = channel8(load(before.data() + at), 24), k = was / most(a, all(1.0e-6f));
-            r *= k, g *= k, b *= k, a = was;
+            // Where nothing is left that could tell the color, it stays as it was.
+            const U8 old = load(before.data() + at);
+            const F8 was = channel8(old, 24), k = was / most(a, all(1.0e-6f));
+            auto kept = [&](F8 now, int s) { return a > 1.0e-6f ? now * k : channel8(old, s); };
+            r = kept(r, 0), g = kept(g, 8), b = kept(b, 16), a = was;
         }
         if (beside) {
             const U8 old = before.empty() ? all(0u) : load(before.data() + at);
@@ -74,7 +77,9 @@ template <class F> inline void drag(F& pixel, F& carried, F tip, float strength,
     if (first) carried = was;
     else {
         pixel = was + (carried - was) * (tip * strength);
-        carried = carried * strength + was * (1.0f - strength);
+        const F next = carried * strength + was * (1.0f - strength);
+        // It would never get to 0, but to numbers so small that they take the processor many times as long.
+        carried = next > 1.0e-20f ? next : F{};
     }
 }
 
@@ -88,19 +93,20 @@ void rub(Finger& finger, const Rub& r, int64_t y0, int64_t y1) {
         int x = int(std::max<int64_t>(r.on.x0, cx + finger.from[j]));
         const int end = int(std::min<int64_t>(r.on.x1, cx + finger.to[j]));
         float* const row = r.fine + (y - r.oy) * SIDE;
-        const float* const tip = finger.tip.data() + int64_t(j) * side - cx;
-        float* const carried = finger.carried.data() + int64_t(j) * side - cx;
+        // The first pixel there, on the tip and in what is carried.
+        const float* const tip = finger.tip.data() + int64_t(j) * side;
+        float* const carried = finger.carried.data() + int64_t(j) * side;
         for (; x + 8 <= end; x += 8) {
-            const F8 much = load(tip + x);
+            const F8 much = load(tip + (x - cx));
             for (int i = 0; i < 4; i++) {
-                F8 f = load(row + x + i * AREA), c = load(carried + x + i * plane);
+                F8 f = load(row + x + i * AREA), c = load(carried + (x - cx) + i * plane);
                 drag(f, c, much, r.strength, r.first);
                 store(row + x + i * AREA, f);
-                store(carried + x + i * plane, c);
+                store(carried + (x - cx) + i * plane, c);
             }
         }
         for (; x < end; x++)
-            for (int i = 0; i < 4; i++) drag(row[x + i * AREA], carried[x + i * plane], tip[x], r.strength, r.first);
+            for (int i = 0; i < 4; i++) drag(row[x + i * AREA], carried[(x - cx) + i * plane], tip[x - cx], r.strength, r.first);
     }
 }
 
@@ -124,9 +130,13 @@ void smear(Finger& finger, const std::vector<Rub>& rubs) {
         }
         bottom += finger.side;
         const int64_t bands = (bottom - top + BAND - 1) / BAND;
+        size_t from = begin;  // the first one that is not done with all of its rows
         for (int64_t i = 0; i < bands; i++) {
             const int64_t y = top + (up ? bands - 1 - i : i) * BAND;
-            for (size_t k = begin; k < end; k++) rub(finger, rubs[k], y, y + BAND);
+            auto is_done = [&](const Rub& r) { return up ? r.y >= y + BAND : r.y + finger.side <= y; };
+            auto has_begun = [&](const Rub& r) { return up ? r.y + finger.side > y : r.y < y + BAND; };
+            while (from < end && is_done(rubs[from])) from++;
+            for (size_t k = from; k < end && has_begun(rubs[k]); k++) rub(finger, rubs[k], y, y + BAND);
         }
     }
 }

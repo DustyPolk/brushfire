@@ -6,9 +6,6 @@
 
 namespace paint {
 
-// The canvas goes on for this many places each way. Farther out, they could not be told apart to a thousandth.
-constexpr double REACH = 1.0e10;
-
 Point Camera::way(double dx, double dy) const {
     Point v = rotate({dx, dy}, -turn);
     return {(flipped ? -v.x : v.x) / zoom, v.y / zoom};

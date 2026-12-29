@@ -56,11 +56,11 @@ std::string origin_of(const Bytes& data) {
     return is_utf8(path) ? std::string(path.begin(), path.end()) : "";
 }
 
-// When a file was changed, in nanoseconds. None if there is no such file.
-std::optional<int64_t> changed_at(const std::string& path) {
+// When a file was changed. None if there is no such file.
+std::optional<Moment> changed_at(const std::string& path) {
     struct stat s;
     if (::stat(path.c_str(), &s) != 0) return {};
-    return int64_t(s.st_mtim.tv_sec) * 1'000'000'000 + s.st_mtim.tv_nsec;
+    return Moment{s.st_mtim.tv_sec, s.st_mtim.tv_nsec};
 }
 
 bool is_newer(const std::string& path, const std::string& than) {
@@ -102,12 +102,17 @@ std::optional<uint64_t> Rescue::due(const Drawing& d, uint64_t no, const Camera&
     return after_ns_;
 }
 
-std::optional<Job> Rescue::next_job(const Drawing& d, uint64_t no, const Camera& camera, const std::string& path, uint64_t now_ns) {
-    const auto when = due(d, no, camera);
-    if (!when || now_ns < *when) return {};
+Store& Rescue::packed(uint64_t no) {
     // In another drawing, the same numbers stand for other tiles.
     if (no_ != no) store_ = {};
     no_ = no;
+    return store_;
+}
+
+std::optional<Job> Rescue::next_job(const Drawing& d, uint64_t no, const Camera& camera, const std::string& path, uint64_t now_ns) {
+    const auto when = due(d, no, camera);
+    if (!when || now_ns < *when) return {};
+    packed(no);
     for (const Reference& r : d.references())
         if (!store_.images.contains(r.id)) store_.images[r.id] = image_of(r);
     Job j;
@@ -159,6 +164,8 @@ void Job::write() {
 }
 
 std::optional<std::string> Rescue::take(Job j) {
+    // Another drawing may have been saved in the meantime.
+    no_ = j.state_.no;
     store_ = std::move(j.store_);
     if (!j.outline_ && j.fault_.empty()) return {};
     after_ns_ = j.began_ns_ + std::max(REST_NS, j.size_ * BYTE_NS);
@@ -220,6 +227,11 @@ std::vector<Rescue::Left> Rescue::left_behind() const {
     std::error_code error;
     for (std::filesystem::directory_iterator i(folder_, error), end; !error && i != end; i.increment(error)) {
         const std::string name = i->path().filename().string();
+        // Half of a copy, whose app was ended while it wrote.
+        if (name.starts_with(UNDONE)) {
+            const std::string pid = pid_of(name.substr(UNDONE.size()));
+            if (!pid.empty() && name_of(pid).empty()) drop(i->path().string());
+        }
         if (name.starts_with(".") || !name.ends_with(ENDING)) continue;
         const auto names = split(name.substr(0, name.size() - ENDING.size()), '.');
         // Somebody may have put other files here.

@@ -233,3 +233,45 @@ TEST_CASE("being more regular makes squares, circles and lines that go in steps"
     CHECK(std::abs(length(minus(three[1], three[2])) - side) < 0.001);
     CHECK(std::abs(length(minus(three[2], three[0])) - side) < 0.001);
 }
+
+TEST_CASE("a line cannot be made perfect any more once the way back to before it is gone") {
+    std::vector<Layer> all(2);
+    for (int32_t i = 0; i < 1100; i++) all[1].sheet.exchange({100 + i, 100}, Pixels(AREA, 0xff0000ffu));
+    Drawing d(std::move(all), 0);
+    draw(d, {Tool::Ink, 10, 1, 0}, 0, 1.0f, {{0, 0}, {100, 33}, {200, 66}, {300, 100}});
+    const uint64_t before = hash_of(d);
+    d.delete_layer(d.layers()[1].id);  // so big that nothing before it is kept
+    d.undo();
+    REQUIRE(!d.can_undo());
+    CHECK(!d.perfect());
+    CHECK(hash_of(d) == before);
+}
+
+TEST_CASE("a line that goes straight out and back again does not become an endless ellipse") {
+    // A mouse keeps to its row, or to its column.
+    for (bool upright : {false, true}) for (int row = 1; row < 200; row += 7) for (int apart : {0, 1}) {
+        Drawing d;
+        std::vector<Point> places;
+        auto go = [&](double along, double across) { places.push_back(upright ? Point{across, along} : Point{along, across}); };
+        for (int i = 0; i <= 200; i += 10) go(100 + i, row);
+        for (int i = 200; i >= 0; i -= 10) go(100 + i, row + apart);
+        draw(d, INK, BLACK, {}, places);
+        if (!d.perfect()) continue;
+        if (const auto box = d.frame(1)) CHECK(length(minus((*box)[2], (*box)[0])) < 500);
+    }
+}
+
+TEST_CASE("a shape that blends carries paint onto empty tiles, however it is dragged there") {
+    constexpr Brush BLEND{Tool::Blend, 40, 1, 0, 0.5f, 1};
+    const Shape near_one = Shape::line({150, 128}, {180, 128}, false), far_one = Shape::line({150, 128}, {600, 128}, false);
+    Drawing dragged, at_once;
+    for (Drawing* d : {&dragged, &at_once}) draw(*d, with(FULL, 60), RED, 1.0f, {{100, 128}, {200, 128}});
+    dragged.begin_shape(near_one, BLEND, 0, 1);
+    dragged.tick(1);
+    dragged.reshape(far_one);
+    dragged.tick(2);
+    at_once.begin_shape(far_one, BLEND, 0, 1);
+    for (Drawing* d : {&dragged, &at_once}) d->settle();
+    CHECK(alpha(at_once, 300, 128) == 255);
+    CHECK(hash_of(dragged) == hash_of(at_once));
+}

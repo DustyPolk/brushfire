@@ -17,7 +17,7 @@ struct Tester {
     Input i{1, 1};
 
     void mouse_moves(uint64_t ms, double x, double y, SDL_MouseID which = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = SDL_EVENT_MOUSE_MOTION;
         e.motion.timestamp = at(ms);
         e.motion.which = which;
@@ -26,7 +26,7 @@ struct Tester {
         i.pass(a, e);
     }
     void button(bool down, uint64_t ms, double x, double y, SDL_MouseID which = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
         e.button.timestamp = at(ms);
         e.button.which = which;
@@ -36,12 +36,12 @@ struct Tester {
         i.pass(a, e);
     }
     void plain_event(SDL_EventType type) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = type;
         i.pass(a, e);
     }
     void pen_moves_to(uint64_t ms, double x, double y, SDL_PenInputFlags held = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = SDL_EVENT_PEN_MOTION;
         e.pmotion.timestamp = at(ms);
         e.pmotion.pen_state = held;
@@ -50,7 +50,7 @@ struct Tester {
         i.pass(a, e);
     }
     void pen_touches(bool down, uint64_t ms, double x, double y, SDL_PenInputFlags held = 0, SDL_PenID which = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = down ? SDL_EVENT_PEN_DOWN : SDL_EVENT_PEN_UP;
         e.ptouch.timestamp = at(ms);
         e.ptouch.which = which;
@@ -60,7 +60,7 @@ struct Tester {
         i.pass(a, e);
     }
     void pen_switch(bool down, Uint8 n, uint64_t ms, double x, double y, SDL_PenInputFlags held = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = down ? SDL_EVENT_PEN_BUTTON_DOWN : SDL_EVENT_PEN_BUTTON_UP;
         e.pbutton.timestamp = at(ms);
         e.pbutton.button = n;
@@ -70,7 +70,7 @@ struct Tester {
         i.pass(a, e);
     }
     void pen_axis(SDL_PenAxis axis, float value, uint64_t ms = 0, double x = 0, double y = 0, SDL_PenInputFlags held = 0, SDL_PenID which = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = SDL_EVENT_PEN_AXIS;
         e.paxis.timestamp = at(ms);
         e.paxis.which = which;
@@ -82,13 +82,13 @@ struct Tester {
         i.pass(a, e);
     }
     void pen_nears(bool in, SDL_PenID which = 0) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = in ? SDL_EVENT_PEN_PROXIMITY_IN : SDL_EVENT_PEN_PROXIMITY_OUT;
         e.pproximity.which = which;
         i.pass(a, e);
     }
     void key_down(SDL_Keycode code, SDL_Keymod mod) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = SDL_EVENT_KEY_DOWN;
         e.key.key = code;
         e.key.mod = mod;

@@ -19,7 +19,7 @@ namespace files {
 
 namespace {
 
-constexpr uint64_t MOST_PIXELS = 32'000'000;
+constexpr uint64_t MOST_PIXELS = 32'000'000, LONGEST = 1 << 24;  // stb_image reads no longer side
 
 enum class Kind { Png, Jpeg, Gif, Bmp, Ppm, Webp, Qoi, Unknown };
 
@@ -42,7 +42,7 @@ Kind kind_of(std::span<const uint8_t> b) {
 // Looks at the size before any room is taken for the pixels.
 Image sized(uint64_t w, uint64_t h) {
     if (w == 0 || h == 0) throw BadFile("the image is empty");
-    if (w > MOST_PIXELS || h > MOST_PIXELS || w * h > MOST_PIXELS) throw BadFile("the image is too large");
+    if (w > LONGEST || h > LONGEST || w * h > MOST_PIXELS) throw BadFile("the image is too large");
     return {uint32_t(w), uint32_t(h), {}};
 }
 

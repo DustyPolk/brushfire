@@ -226,7 +226,7 @@ Round ellipse_of(const Path& ring) {
     const Part places = Part(ring).first(ring.size() - 1);
     const auto [mid, turn] = spread(places);
     // How much of the squares of both axes makes 1 for every place, as well as it can be.
-    double uu = 0, uv = 0, vv = 0, u1 = 0, v1 = 0;
+    double uu = 0, uv = 0, vv = 0, u1 = 0, v1 = 0, most_u = 0, most_v = 0;
     for (Point p : places) {
         const Point d = rotate(minus(p, mid), -turn);
         const double u = d.x * d.x, v = d.y * d.y;
@@ -235,12 +235,15 @@ Round ellipse_of(const Path& ring) {
         vv += v * v;
         u1 += u;
         v1 += v;
+        most_u = std::max(most_u, u);
+        most_v = std::max(most_v, v);
     }
     const double n = double(places.size());
     const double all = uu * vv - uv * uv;
-    const double a = (u1 * vv - v1 * uv) / all, b = (v1 * uu - u1 * uv) / all;
-    if (!(all > 0 && a > 0 && b > 0)) {
-        // It is as good as flat.
+    const double a = all > 0 ? (u1 * vv - v1 * uv) / all : 0, b = all > 0 ? (v1 * uu - u1 * uv) / all : 0;
+    // A line goes all the way to the ends of an ellipse that it is. One that goes straight out and back fits the middle of
+    // one that may be of any length, so an ellipse over twice as long as the line reaches is none.
+    if (!(a * most_u > 0.25 && b * most_v > 0.25)) {
         return {upright({mid, std::max(std::sqrt(2 * u1 / n), THIN), std::max(std::sqrt(2 * v1 / n), THIN), turn}), 1};
     }
     double off = 0;

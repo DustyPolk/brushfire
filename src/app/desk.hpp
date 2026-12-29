@@ -47,6 +47,7 @@ public:
     bool over = false;  // the app is done
 
 private:
+    template <class F> bool managed(const std::string& what, F f);
     void pick(Picking picking);
     std::string suggestion(Picking picking) const;
     void save(const std::string& path);

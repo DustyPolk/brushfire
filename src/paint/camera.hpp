@@ -7,6 +7,8 @@
 namespace paint {
 
 constexpr double MIN_ZOOM = 0.05, MAX_ZOOM = 32;
+// The canvas goes on for this many places each way. Farther out, they could not be told apart to a thousandth.
+constexpr double REACH = 1.0e10;
 
 struct Camera {
     double x = 0, y = 0;   // the place in the window's top left corner

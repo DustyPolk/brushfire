@@ -84,12 +84,13 @@ void Input::pass_mouse(App& a, const SDL_Event& e) {
     if (moves) return a.follow(hand);
     auto button = button_of(e.button.button);
     if (!button) return;
-    if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) return a.release(*button, hand);
+    if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) return a.release(is_finger ? finger_as_ : *button, hand);
     if (is_finger && has_pen_) {
         a.follow(hand);
         if (!a.hover) button = Button::Middle;
     }
     finger_ = is_finger;
+    if (is_finger) finger_as_ = *button;
     a.press(*button, hand);
 }
 

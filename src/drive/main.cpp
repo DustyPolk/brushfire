@@ -171,14 +171,14 @@ void Driver::go(double x, double y, double press) {
     x_ = x;
     y_ = y;
     if (pen_) {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = SDL_EVENT_PEN_MOTION;
         e.pmotion.pen_state = tip();
         e.pmotion.x = float(x);
         e.pmotion.y = float(y);
         send(e);
         for (const auto& [axis, value] : {std::pair{SDL_PEN_AXIS_PRESSURE, press}, std::pair{SDL_PEN_AXIS_XTILT, tilt_}}) {
-            SDL_Event a{};
+            SDL_Event a = blank_event();
             a.type = SDL_EVENT_PEN_AXIS;
             a.paxis.pen_state = tip();
             a.paxis.x = float(x);
@@ -188,7 +188,7 @@ void Driver::go(double x, double y, double press) {
             send(a);
         }
     } else {
-        SDL_Event e{};
+        SDL_Event e = blank_event();
         e.type = SDL_EVENT_MOUSE_MOTION;
         e.motion.x = float(x);
         e.motion.y = float(y);
@@ -199,7 +199,7 @@ void Driver::go(double x, double y, double press) {
 }
 
 void Driver::button(bool down, const Words& words) {
-    SDL_Event e{};
+    SDL_Event e = blank_event();
     if (pen_) {
         e.type = down ? SDL_EVENT_PEN_DOWN : SDL_EVENT_PEN_UP;
         e.ptouch.pen_state = tip();
@@ -233,7 +233,7 @@ void Driver::path(const Words& words) {
 }
 
 void Driver::wheel(const Words& words) {
-    SDL_Event e{};
+    SDL_Event e = blank_event();
     e.type = SDL_EVENT_MOUSE_WHEEL;
     e.wheel.x = words.size() > 2 ? float(number(words, 2)) : 0;
     e.wheel.y = float(number(words, 1));
@@ -243,7 +243,7 @@ void Driver::wheel(const Words& words) {
 
 void Driver::key(const Words& words) {
     const uint32_t code = key_of(name_in(words));
-    SDL_Event e{};
+    SDL_Event e = blank_event();
     e.key.key = code;
     if (words[0] != "let") {
         e.type = SDL_EVENT_KEY_DOWN;
@@ -264,7 +264,7 @@ void Driver::key(const Words& words) {
 void Driver::type(const Words& words) {
     std::string text;
     for (size_t i = 1; i < words.size(); i++) text += (i > 1 ? " " : "") + words[i];
-    SDL_Event e{};
+    SDL_Event e = blank_event();
     e.type = SDL_EVENT_TEXT_INPUT;
     e.text.text = text.c_str();
     send(e);
@@ -284,7 +284,7 @@ void Driver::export_to(const Words& words) {
 
 // The app ends as if the session did.
 void Driver::leave(const std::string& path) {
-    SDL_Event e{};
+    SDL_Event e = blank_event();
     e.type = SDL_EVENT_QUIT;
     send(e);
     frame();

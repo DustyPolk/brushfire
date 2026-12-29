@@ -53,6 +53,8 @@ private:
         size_t operator()(const Site& s) const { return KeyHash()(s.key) ^ size_t(uint64_t(s.level + 1) * 0x9e3779b97f4a7c15u); }
     };
     Part made(int level, Key key) const;
+    Much gathered(int level, Key key, std::vector<float>& in) const;
+    bool is_anything(int level, Key key) const;
 
     std::vector<Turn> turns_;
     mutable std::unordered_map<Site, Part, SiteHash> parts_;

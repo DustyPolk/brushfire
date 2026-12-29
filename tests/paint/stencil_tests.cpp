@@ -1,5 +1,6 @@
 // The area that was selected: what is in it, and that paint stays in there.
 #include <cmath>
+#include <ctime>
 #include <numbers>
 
 #include "doctest.h"
@@ -236,4 +237,39 @@ TEST_CASE("the area stays while its paint is only taken up, and goes with a piec
     CHECK(d.area());
     CHECK(d.pixel(150, 100) == 0);
     CHECK(d.pixel(250, 100) == 0xff0000ff);
+}
+
+TEST_CASE("an area from which all was taken away is empty, however large it was") {
+    for (double wide : {900.0, 8000.0, 30'000.0}) for (double more : {1.0, 2.0, 8.0, 100.0}) {
+        Stencil s = area_of(boxy(3, 3, wide, wide * 0.6));
+        CHECK(!s.is_empty());
+        s.join(boxy(3 - more, 3 - more, wide + more, wide * 0.6 + more), Joins::Take);
+        CHECK(s.is_empty());
+        s.join(boxy(wide / 2, 5, wide / 2 + 3, 8), Joins::Add);  // a few pixels somewhere in there
+        CHECK(!s.is_empty());
+    }
+    // Something thin is left all around, or on one side.
+    Stencil rim = area_of(boxy(0, 0, 20'000, 20'000));
+    rim.join(boxy(1, 1, 19'999, 19'999), Joins::Take);
+    CHECK(!rim.is_empty());
+    rim.join(boxy(-1, -1, 19'999, 20'001), Joins::Take);
+    CHECK(!rim.is_empty());
+}
+
+TEST_CASE("a line across all of a large area does not make it slow to find out that there is something in it") {
+    // Along the bottom and up the right side, with the hand let go at the top: the last line goes back all the way.
+    std::vector<Point> around;
+    for (double x = 0; x < 76'800; x += 200) around.push_back({x, 43'197});
+    for (double y = 43'200; y > 0; y -= 200) around.push_back({76'797, y});
+    auto took = [](auto f) {
+        const std::clock_t start = std::clock();
+        f();
+        return std::clock() - start;
+    };
+    const Stencil s = area_of(around), other = area_of(around);
+    const auto one = took([&] { CHECK(!s.is_empty()); });
+    // It had to look at 35,000 tiles for that once, and now at a few. These are the ones along the bottom.
+    const auto many = took([&] { for (int x = 0; x < 300; x++) CHECK(other.part(0, {x, 43'197 >> 8}).much == Much::Some); });
+    INFO(one, " and ", many);
+    CHECK(one < many);
 }

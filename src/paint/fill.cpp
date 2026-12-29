@@ -163,20 +163,20 @@ Bits pushed(const Bits& walls, Room at) { return only(walls, at.x, at.y).flooded
 // The first pixel that is in `goal` on the way from a pixel through `way`.
 std::optional<std::array<size_t, 2>> nearest(const Bits& way, const Bits& goal, size_t x, size_t y) {
     Bits seen = only(way, x, y);
-    std::vector<std::array<size_t, 2>> next = {{x, y}};
-    for (size_t i = 0; i < next.size(); i++) {
-        const auto [px, py] = next[i];
-        if (goal.has(px, py)) return next[i];
-        auto go = [&](bool there, size_t qx, size_t qy) {
-            if (!there || seen.has(qx, qy) || !way.has(qx, qy)) return;
-            seen.set(qx, qy);
-            next.push_back({qx, qy});
-        };
-        go(px > 0, px - 1, py);
-        go(px + 1 < way.wide * 64, px + 1, py);
-        go(py > 0, px, py - 1);
-        go(py + 1 < way.high, px, py + 1);
-    }
+    std::vector<std::array<size_t, 2>> next;  // all that are one step farther away
+    for (std::vector<std::array<size_t, 2>> edge = {{x, y}}; !edge.empty(); edge.swap(next), next.clear())
+        for (const auto [px, py] : edge) {
+            if (goal.has(px, py)) return {{px, py}};
+            auto go = [&](bool there, size_t qx, size_t qy) {
+                if (!there || seen.has(qx, qy) || !way.has(qx, qy)) return;
+                seen.set(qx, qy);
+                next.push_back({qx, qy});
+            };
+            go(px > 0, px - 1, py);
+            go(px + 1 < way.wide * 64, px + 1, py);
+            go(py > 0, px, py - 1);
+            go(py + 1 < way.high, px, py + 1);
+        }
     return {};
 }
 

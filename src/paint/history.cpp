@@ -102,26 +102,37 @@ uint64_t Step::weight() const {
 
 void History::add(std::vector<Change> changes, uint64_t before, uint64_t after) {
     open_ = false;
+    aside_.clear();
+    push(std::move(changes), before, after);
+    trim();
+}
+
+void History::push(std::vector<Change> changes, uint64_t before, uint64_t after) {
     changes_++;
     forth_.clear();
     back_.push_back({std::move(changes), state_, before, after});
     kept_ += back_.back().weight();
     state_ = ++last_;
-    // The last step can always be undone, however big it is.
+}
+
+// The last step can always be undone, however big it is.
+void History::trim() {
     while (kept_ > MOST && back_.size() > 1) {
         kept_ -= back_.front().weight();
         back_.pop_front();
     }
 }
 
-void History::go_on(Change c, uint64_t chosen) {
+void History::go_on(Change c, uint64_t chosen, const std::vector<Layer>& layers, const std::vector<Reference>& refs) {
     if (open_ && !back_.empty() && back_.back().changes.size() == 1 && alike(back_.back().changes[0], c)) {
         changes_++;
         return;
     }
+    close(layers, refs);
     std::vector<Change> one;
     one.push_back(std::move(c));
-    add(std::move(one), chosen, chosen);
+    aside_ = std::exchange(forth_, {});
+    push(std::move(one), chosen, chosen);
     open_ = true;
 }
 
@@ -129,6 +140,20 @@ void History::close(const std::vector<Layer>& layers, const std::vector<Referenc
     if (!open_) return;
     open_ = false;
     if (back_.empty()) return;
+    if (!is_as_before(layers, refs)) {
+        aside_.clear();
+        return trim();
+    }
+    state_ = back_.back().state;
+    back_.pop_back();
+    forth_ = std::exchange(aside_, {});
+}
+
+bool History::can_redo(const std::vector<Layer>& layers, const std::vector<Reference>& refs) const {
+    return !forth_.empty() || (open_ && !aside_.empty() && !back_.empty() && is_as_before(layers, refs));
+}
+
+bool History::is_as_before(const std::vector<Layer>& layers, const std::vector<Reference>& refs) const {
     bool same = false;
     for (const Change& c : back_.back().changes)
         std::visit(Cases{
@@ -138,9 +163,7 @@ void History::close(const std::vector<Layer>& layers, const std::vector<Referenc
             [&](const RefOpacityWas& o) { if (auto i = place_of(refs, o.id)) same = refs[*i].opacity == o.was; },
             [](const auto&) {},
         }, c);
-    if (!same) return;
-    state_ = back_.back().state;
-    back_.pop_back();
+    return same;
 }
 
 std::optional<uint64_t> History::undo(std::vector<Layer>& layers, std::vector<Reference>& refs) {

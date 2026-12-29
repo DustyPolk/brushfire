@@ -15,6 +15,8 @@ namespace paint {
 using F8 = float __attribute__((vector_size(32)));
 using U8 = uint32_t __attribute__((vector_size(32)));
 using I8 = int32_t __attribute__((vector_size(32)));
+using U64 = uint64_t __attribute__((vector_size(32)));  // as many bits, in fewer or more numbers
+using U16 = uint16_t __attribute__((vector_size(32)));
 
 constexpr F8 MIDDLES = {0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f};  // of eight pixels in a row
 
@@ -34,6 +36,13 @@ inline F8 root(F8 x) {
 #else
     for (int i = 0; i < 8; i++) x[i] = std::sqrt(x[i]);
     return x;
+#endif
+}
+inline bool is_zero(U8 x) {  // all of them
+#ifdef __AVX__
+    return _mm256_testz_si256(__m256i(x), __m256i(x)) != 0;
+#else
+    return (x[0] | x[1] | x[2] | x[3] | x[4] | x[5] | x[6] | x[7]) == 0;
 #endif
 }
 inline bool any_above(F8 x, float than) {

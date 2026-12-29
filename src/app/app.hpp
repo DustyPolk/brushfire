@@ -270,6 +270,7 @@ private:
     uint64_t scrolled_ns_ = 0;                // when that last changed by itself
     std::optional<std::pair<uint64_t, uint64_t>> last_row_;  // the one that was pressed last, and when
     Hold hold_ = Nothing{};
+    Button holds_with_ = Button::Left;
     bool turned_ = false;  // the pen is held the other way round
     float tilt_ = 0;
     bool space_ = false;

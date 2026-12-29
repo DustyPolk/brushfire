@@ -1,6 +1,10 @@
 // Whether the blending brush mixes what is there, and only that.
+#include <cmath>
+#include <random>
+
 #include "doctest.h"
 #include "hands.hpp"
+#include "paint/smear.hpp"
 
 using namespace hands;
 
@@ -143,4 +147,58 @@ TEST_CASE("a line that was blended can still be made perfect, and taken back") {
     CHECK((part(d, row) == once));
     CHECK(d.undo());
     CHECK((part(d, row) == before));
+}
+
+TEST_CASE("on a locked layer, blending from beside the paint into it keeps its color") {
+    for (float opacity : {0.8f, 1.0f}) for (float hard : {0.0f, 1.0f}) {
+        Drawing d;
+        drag(d, BAND, 0x2040ff, {{200, 128}, {400, 128}});
+        d.toggle_lock(d.layer().id);
+        drag(d, {Tool::Blend, 60, opacity, 0, hard, 1}, 0, {{60, 128}, {320, 128}});
+        int other = 0;
+        for (uint32_t p : part(d, {160, 90, 440, 166})) {
+            if (p >> 24 != 255) continue;
+            const int red = p & 255, green = (p >> 8) & 255, blue = (p >> 16) & 255;
+            other += red < 253 || std::abs(green - 0x40) > 2 || std::abs(blue - 0x20) > 2;
+        }
+        CHECK(other == 0);
+    }
+}
+
+TEST_CASE("many dabs in one go do the same as one after the other") {
+    std::mt19937 dice(7);
+    auto any = [&](int from, int to) { return from + int(dice() % uint32_t(to - from + 1)); };
+    for (int round = 0; round < 30; round++) {
+        std::vector<float> one(4 * AREA), all;
+        for (float& f : one) f = float(dice() % 256);
+        all = one;
+        Finger a = finger_of(tip_of(float(any(1, 40)), 0.5f)), b = a;
+        std::vector<Rub> rubs;
+        // Up, down, level, and to and fro.
+        const int step = round % 4 == 0 ? -any(1, 9) : round % 4 == 1 ? any(1, 9) : 0;
+        int64_t y = step < 0 ? 250 : -20;
+        for (int i = 0; i < 80; i++, y += step) {
+            if (round % 4 == 3) y = any(-30, 260);
+            rubs.push_back({all.data(), ALL, 0, 0, any(-30, 230), y, 0.7f, i == 0});
+        }
+        smear(a, rubs);
+        for (Rub r : rubs) {
+            r.fine = one.data();
+            smear(b, {r});
+        }
+        CHECK((all == one));
+        CHECK((a.carried == b.carried));
+    }
+}
+
+TEST_CASE("a brush that has left the paint carries nothing after a while, and no numbers that are slow to work with") {
+    std::vector<float> fine(4 * AREA, 200);
+    Finger finger = finger_of(tip_of(30, 0));
+    smear(finger, {{fine.data(), ALL, 0, 0, 90, 90, 0.8f, true}});
+    std::fill(fine.begin(), fine.end(), 0.0f);
+    for (int i = 0; i < 1000; i++) smear(finger, {{fine.data(), ALL, 0, 0, 90, 90, 0.8f, false}});
+    int slow = 0;
+    for (const auto* all : {&finger.carried, &fine})
+        for (float f : *all) slow += std::fpclassify(f) == FP_SUBNORMAL;
+    CHECK(slow == 0);
 }

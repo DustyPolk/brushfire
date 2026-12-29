@@ -318,3 +318,42 @@ TEST_CASE("a big piece is only rough while the hand pulls at it") {
     e.settle();
     CHECK(hash_of(e) == hash_of(d));
 }
+
+TEST_CASE("what is as far apart as can be is too much to take up") {
+    std::vector<Layer> all(1);
+    for (int32_t at : {INT32_MIN, 0, INT32_MAX}) all[0].sheet.exchange({at, at}, Pixels(AREA, 0xff000000u));
+    Drawing d(std::move(all));
+    CHECK(d.take_up() == Picked::Vast);
+}
+
+TEST_CASE("a piece stops growing before it is bigger than what could be taken up") {
+    std::vector<Layer> all(1);
+    all[0].sheet.exchange({0, 0}, Pixels(AREA, 0xff000000u));
+    Drawing d(std::move(all));
+    REQUIRE(d.take_up() == Picked::Done);
+    d.pull(CORNER, {256, 256}, {2000, 2000}, false);
+    d.pull(CORNER, {256, 256}, {100'000, 100'000}, false);
+    d.tick(0);
+    const Area most = bounds_of(d);
+    CHECK(most.x1 > 1900);
+    CHECK(double(most.x1 - most.x0) * double(most.y1 - most.y0) < 65e6);
+    d.pull(CORNER, {256, 256}, {300, 300}, false);  // and gets smaller again
+    d.tick(0);
+    CHECK(bounds_of(d).x1 < 310);
+}
+
+TEST_CASE("asking for what was undone does nothing in the middle of a pull") {
+    Drawing d = scene(), other = scene();
+    for (Drawing* one : {&d, &other}) {
+        REQUIRE(one->take_up() == Picked::Done);
+        haul(*one, WHOLE, {200, 300}, {250, 300});
+        one->undo();  // so there would be something
+        one->pull(WHOLE, {200, 300}, {300, 300}, false);
+        one->tick(0);
+        if (one == &d) CHECK(!d.redo());
+        one->pull(WHOLE, {200, 300}, {300, 300}, false);
+        one->lift();
+        one->settle();
+    }
+    CHECK(hash_of(d) == hash_of(other));
+}

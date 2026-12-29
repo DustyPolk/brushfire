@@ -21,16 +21,19 @@ Much covered(std::span<const Point> around, double small, Key key, std::vector<f
     const Point corner{double(key.x) * SIDE, double(key.y) * SIDE};
     auto at = [&](size_t i) { return minus(times(around[i == around.size() ? 0 : i], small), corner); };
     struct Edge { Point up, low; int way; };
-    std::vector<Edge> edges;  // the ones beside the tile, on it or to the left of it
+    auto cross = [](const Edge& e, double y) { return e.up.x + (e.low.x - e.up.x) * (y - e.up.y) / (e.low.y - e.up.y); };
+    std::vector<Edge> edges;  // the ones that are on the rows of the tile, in it or to the left of it
     bool on = false;
     for (size_t i = 0; i < around.size(); i++) {
         const Point p = at(i), q = at(i + 1);
         const Edge e = p.y < q.y ? Edge{p, q, 1} : Edge{q, p, -1};
         if (e.low.y <= 0 || e.up.y >= SIDE || std::min(p.x, q.x) >= SIDE) continue;
+        // A long one can go by far from here, though both of its ends are beyond the tile.
+        const double x0 = e.up.y < 0 ? cross(e, 0) : e.up.x, x1 = e.low.y > SIDE ? cross(e, SIDE) : e.low.x;
+        if (std::min(x0, x1) >= SIDE) continue;
         edges.push_back(e);
-        on |= std::max(p.x, q.x) > 0;
+        on |= std::max(x0, x1) > 0;
     }
-    auto cross = [](const Edge& e, double y) { return e.up.x + (e.low.x - e.up.x) * (y - e.up.y) / (e.low.y - e.up.y); };
     if (!on) {
         // The line does not come here, so all of the tile is what its middle is.
         int turns = 0;
@@ -86,10 +89,11 @@ const Stencil::Part& Stencil::part(int level, Key key) const {
     return parts_.emplace(Site{level, key}, made(level, key)).first->second;
 }
 
-Stencil::Part Stencil::made(int level, Key key) const {
+// How much of a tile is inside. `in` says it for each pixel if that is some.
+Much Stencil::gathered(int level, Key key, std::vector<float>& in) const {
     const double small = 1 / double(uint64_t(1) << level);
     Much much = Much::None;
-    std::vector<float> in, one;  // how much of each pixel is inside so far, if that is some
+    std::vector<float> one;
     for (const Turn& t : turns_) {
         if (t.what == Turn::Invert) {
             if (much == Much::Some) for (float& f : in) f = 1 - f;
@@ -107,7 +111,12 @@ Stencil::Part Stencil::made(int level, Key key) const {
         } else
             for (size_t i = 0; i < in.size(); i++) in[i] = adds ? std::max(in[i], one[i]) : std::min(in[i], 1 - one[i]);
     }
-    if (much != Much::Some) return {much, {}};
+    return much;
+}
+
+Stencil::Part Stencil::made(int level, Key key) const {
+    std::vector<float> in;
+    if (const Much much = gathered(level, key, in); much != Much::Some) return {much, {}};
     Part out{Much::Some, Pixels(AREA)};
     uint32_t least = 255, most = 0;
     for (size_t i = 0; i < in.size(); i++) {
@@ -143,14 +152,24 @@ std::optional<Area> Stencil::bounds() const {
 bool Stencil::is_empty() const {
     const auto b = bounds();
     if (!b) return false;
-    // From far away a large one is seen at once. Only one that is thin or empty is looked at closely.
     int level = 0;
     while (std::max(b->x1 - b->x0, b->y1 - b->y0) >> level > 4 * SIDE) level++;
-    for (; level >= 0; level = level > 4 ? level - 4 : level == 0 ? -1 : 0)
-        for (int64_t y = b->y0 >> level >> 8; y <= b->y1 >> level >> 8; y++)
-            for (int64_t x = b->x0 >> level >> 8; x <= b->x1 >> level >> 8; x++)
-                if (part(level, {int32_t(x), int32_t(y)}).much != Much::None) return false;
+    for (int64_t y = b->y0 >> level >> 8; y <= b->y1 >> level >> 8; y++)
+        for (int64_t x = b->x0 >> level >> 8; x <= b->x1 >> level >> 8; x++)
+            if (is_anything(level, {int32_t(x), int32_t(y)})) return false;
     return true;
+}
+
+// From far away, all or nothing is sure. Where there is a line, something thin may be left or it may only look like that, so
+// there it looks closer.
+bool Stencil::is_anything(int level, Key key) const {
+    std::vector<float> in;
+    const Much much = gathered(level, key, in);
+    if (much != Much::Some) return much == Much::All;
+    if (level == 0) return made(level, key).much != Much::None;
+    for (int i = 0; i < 4; i++)
+        if (is_anything(level - 1, {key.x * 2 + (i & 1), key.y * 2 + (i >> 1)})) return true;
+    return false;
 }
 
 Bits Stencil::marks(Area box) const {

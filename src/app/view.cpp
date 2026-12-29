@@ -16,6 +16,7 @@ namespace {
 
 constexpr size_t MOST_TILES = 800;  // to keep on the graphics card, 200 MB of them. More only if all are on the screen
 constexpr size_t MOST_SPARE = 64;
+constexpr int LONG_ENOUGH = 300;  // pictures for which a ground was much too big, before a smaller one is made
 constexpr double SQUARES = 3;  // from this zoom on the pixels of the canvas are shown as squares
 
 SDL_FRect rect(double x, double y, double w, double h) { return {float(x), float(y), float(w), float(h)}; }
@@ -26,6 +27,18 @@ SDL_FlipMode flip_of(const paint::Camera& c) { return c.flipped ? SDL_FLIP_HORIZ
 void set_opacity(SDL_Texture* t, float opacity) {
     SDL_SetTextureColorModFloat(t, opacity, opacity, opacity);
     SDL_SetTextureAlphaModFloat(t, opacity);
+}
+
+// Makes a picture half as wide and half as high. An odd row or column at the end counts twice.
+void halve(std::vector<uint8_t>& pixels, size_t& w, size_t& h) {
+    const size_t half_w = (w + 1) / 2, half_h = (h + 1) / 2;
+    // No pixel is written before it was read.
+    for (size_t y = 0; y < half_h; y++) for (size_t x = 0; x < half_w; x++) for (size_t k = 0; k < 4; k++) {
+        auto at = [&](size_t dx, size_t dy) { return uint32_t(pixels[(std::min(y * 2 + dy, h - 1) * w + std::min(x * 2 + dx, w - 1)) * 4 + k]); };
+        pixels[(y * half_w + x) * 4 + k] = uint8_t((at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1) + 2) / 4);
+    }
+    w = half_w;
+    h = half_h;
 }
 
 // The box on the canvas that holds all of it that is in sight.
@@ -65,6 +78,8 @@ View::View(look::Font font, int w, int h) : font_(std::move(font)), samples_(Sam
     if (!window_) throw NoWindow("open a window");
     renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
     if (!renderer_) throw NoWindow("draw in the window");
+    const Sint64 most = SDL_GetNumberProperty(SDL_GetRendererProperties(renderer_.get()), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+    if (most > 0) most_ = int(std::min<Sint64>(most, most_));
     // Without these the app still works.
     SDL_SetWindowMinimumSize(window_.get(), 480, 320);
     // On Wayland the screen always shows whole pictures, and takes the last one it was given. Waiting for it there would
@@ -157,13 +172,18 @@ void View::draw_canvas(App& a) {
     }
     SDL_Renderer* const r = renderer_.get();
     const paint::Camera& c = a.camera;
-    // Places of the canvas to one pixel of the copy, and pixels of the window to one of the copy.
-    const int level = c.level();
-    const double coarse = double(1 << level), zoom = c.zoom * coarse;
-    // The part of the copy that is in sight, with some room so that its edges are out of sight.
+    // The part of the copy that is in sight, with some room so that its edges are out of sight. If that is more than the
+    // graphics card can take, a smaller copy has to do.
     const Box box = in_sight(a);
-    const Sight s{level, paint::whole_number<int64_t>(std::floor(box.x / coarse)) - 1, paint::whole_number<int64_t>(std::floor(box.y / coarse)) - 1,
-                  int64_t(std::ceil(box.w / coarse)) + 3, int64_t(std::ceil(box.h / coarse)) + 3};
+    auto seen_at = [&](int level) {
+        const double coarse = double(1 << level);
+        return Sight{level, paint::whole_number<int64_t>(std::floor(box.x / coarse)) - 1, paint::whole_number<int64_t>(std::floor(box.y / coarse)) - 1,
+                     int64_t(std::ceil(box.w / coarse)) + 3, int64_t(std::ceil(box.h / coarse)) + 3};
+    };
+    Sight s = seen_at(c.level());
+    while (std::max(s.w, s.h) > most_ && s.level < paint::LEVELS - 1) s = seen_at(s.level + 1);
+    // Places of the canvas to one pixel of the copy, and pixels of the window to one of the copy.
+    const double coarse = double(1 << s.level), zoom = c.zoom * coarse;
     SDL_Texture* const sheet = ground_for(sheet_, s.w, s.h);
     if (!sheet) return;
     SDL_SetRenderTarget(r, sheet);
@@ -359,16 +379,20 @@ Texture View::texture(SDL_TextureAccess access, int w, int h) {
     return t;
 }
 
-// Is made bigger if it has to be.
+// Is made bigger if it has to be, and smaller once it was much too big for a while, as after the canvas was turned.
 SDL_Texture* View::ground_for(Ground& g, int64_t wide, int64_t high) {
+    if (std::max(wide, high) > most_) return nullptr;
+    g.too_big = int64_t(g.w) * g.h > 3 * wide * high ? g.too_big + 1 : 0;
+    if (g.too_big > LONG_ENOUGH) g = {};
     const int w = int(wide), h = int(high);
-    if (g.texture && g.w >= w && g.h >= h) return g.texture.get();
+    if (g.w >= w && g.h >= h) return g.texture.get();
     // Somewhat more than is needed, so that a slow zoom does not make a new one every time.
-    g.w = std::max(g.w, w + w / 8);
-    g.h = std::max(g.h, h + h / 8);
-    g.texture.reset();
-    g.texture = texture(SDL_TEXTUREACCESS_TARGET, g.w, g.h);
-    if (g.texture) SDL_SetTextureScaleMode(g.texture.get(), SDL_SCALEMODE_NEAREST);
+    const int more_w = std::min(std::max(g.w, w + w / 8), most_), more_h = std::min(std::max(g.h, h + h / 8), most_);
+    g = {};  // first, so that there is room for the new one
+    Texture t = texture(SDL_TEXTUREACCESS_TARGET, more_w, more_h);
+    if (!t) return nullptr;
+    SDL_SetTextureScaleMode(t.get(), SDL_SCALEMODE_NEAREST);
+    g = {std::move(t), more_w, more_h};
     return g.texture.get();
 }
 
@@ -390,15 +414,17 @@ SDL_Texture* View::upload(const Site& at, const paint::Pixels& pixels, uint64_t 
 
 SDL_Texture* View::upload_ref(const paint::Reference& r) {
     if (auto it = refs_.find(r.id); it != refs_.end()) return it->second.get();
-    Texture t = texture(SDL_TEXTUREACCESS_STATIC, int(r.w), int(r.h));
-    if (!t) return nullptr;
     std::vector<uint8_t> pixels(r.pixels.size());
     for (size_t i = 0; i + 3 < pixels.size(); i += 4) {
         const uint32_t alpha = r.pixels[i + 3];
         for (size_t k = 0; k < 3; k++) pixels[i + k] = uint8_t((r.pixels[i + k] * alpha + 127) / 255);
         pixels[i + 3] = uint8_t(alpha);
     }
-    SDL_UpdateTexture(t.get(), nullptr, pixels.data(), int(r.w) * 4);
+    size_t w = r.w, h = r.h;
+    while (std::max(w, h) > size_t(most_)) halve(pixels, w, h);
+    Texture t = texture(SDL_TEXTUREACCESS_STATIC, int(w), int(h));
+    if (!t) return nullptr;
+    SDL_UpdateTexture(t.get(), nullptr, pixels.data(), int(w) * 4);
     return refs_.emplace(r.id, std::move(t)).first->second.get();
 }
 

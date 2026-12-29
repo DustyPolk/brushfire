@@ -17,9 +17,11 @@ float half_width(float radius, float dy) {
     return room > 0 ? std::sqrt(room) : -1;
 }
 
-inline void add(float* at, F8 v, float opacity) {
-    const F8 c = load(at), op = all(opacity);
-    store(at, c < op ? (v < 1.0f ? c + v * (op - c) : op) : c);
+// Goes `v` of the way to the opacity, if that is up. Only a dab `at_full` flow can go all of it.
+template <bool at_full> inline void add(float* at, F8 v, F8 opacity) {
+    const F8 c = load(at), more = c + v * (opacity - c);
+    if constexpr (at_full) store(at, most(c, v < 1.0f ? more : opacity));
+    else store(at, most(c, more));
 }
 
 // What a part of a dab leaves where the whole one would leave `v`.
@@ -42,10 +44,10 @@ F8 mean(const Tip& tip, F8 ux, float uy) {
     return sum * (1.0f / 16.0f);
 }
 
-}  // namespace
-
-bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
-    const Tip& tip = dab.tip;
+// The dab is a copy: the compiler has to know that nothing which is written here changes it.
+template <bool at_full> bool lay(float* amount, Patch on, const Dab dab, Disc done) {
+    const Tip tip = dab.tip;
+    const F8 opacity = all(dab.opacity);
     const float outer = tip.tiny ? tip.extent + 0.75f : tip.extent;
     const F8 solid = part(all(dab.flow), dab.halvings);
     bool any = false;
@@ -67,15 +69,22 @@ bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
             const float left = float(x);
             if (past >= 0 && left >= skip0 && left <= skip1) continue;
             if (core >= 0 && left >= full0 && left <= full1) {
-                add(row + x, solid, dab.opacity);
+                if (at_full) store(row + x, most(load(row + x), opacity));
+                else add<false>(row + x, solid, opacity);
                 continue;
             }
             const F8 ux = (left - dab.x) + MIDDLES;
             const F8 much = tip.tiny ? mean(tip, ux, uy) : falloff(tip, root(ux * ux + uy * uy));
-            add(row + x, part(much * dab.flow, dab.halvings), dab.opacity);
+            add<at_full>(row + x, part(much * dab.flow, dab.halvings), opacity);
         }
     }
     return any;
+}
+
+}  // namespace
+
+bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
+    return dab.flow < 1 ? lay<false>(amount, on, dab, done) : lay<true>(amount, on, dab, done);
 }
 
 void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps,

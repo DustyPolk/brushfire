@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <utility>
 
 namespace files {
 
@@ -21,6 +22,7 @@ struct Fd {
     Fd(const Fd&) = delete;
     Fd& operator=(const Fd&) = delete;
     ~Fd() { if (fd >= 0) ::close(fd); }
+    bool close() { return ::close(std::exchange(fd, -1)) == 0; }
 };
 
 std::string folder_of(const std::string& path) {
@@ -55,8 +57,7 @@ void write_all(int fd, std::span<const uint8_t> data) {
 void replace(const std::string& path, std::span<const uint8_t> data, mode_t mode, const struct stat* like, bool durable) {
     static std::atomic<unsigned> count = 0;
     const std::string folder = folder_of(path);
-    // The dot keeps it out of lists of drawings.
-    const std::string fresh = folder + "/.bloodraw-" + std::to_string(::getpid()) + "-" + std::to_string(count++);
+    const std::string fresh = folder + "/" + UNDONE + std::to_string(::getpid()) + "-" + std::to_string(count++);
     ::unlink(fresh.c_str());  // from a process that had this number before, and crashed
     try {
         Fd f(::open(fresh.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode));
@@ -68,6 +69,8 @@ void replace(const std::string& path, std::span<const uint8_t> data, mode_t mode
         }
         write_all(f.fd, data);
         if (durable && ::fsync(f.fd) != 0) fail_with(errno);
+        // Folders on other computers may only tell now that they had no room. The old file is still there.
+        if (!f.close()) fail_with(errno);
         if (::rename(fresh.c_str(), path.c_str()) != 0) fail_with(errno);
     } catch (...) {
         ::unlink(fresh.c_str());
@@ -84,11 +87,14 @@ void replace(const std::string& path, std::span<const uint8_t> data, mode_t mode
 void fail_with(int error) { throw BadFile(std::strerror(error)); }
 
 Bytes read_file(const std::string& path) {
-    Fd f(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
+    // Pipes would wait here for somebody to write, and devices may never end.
+    Fd f(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK));
     if (f.fd < 0) fail_with(errno);
     struct stat s;
     if (::fstat(f.fd, &s) != 0) fail_with(errno);
     if (S_ISDIR(s.st_mode)) fail_with(EISDIR);
+    if (!S_ISREG(s.st_mode)) throw BadFile("it is not a file");
+    if (uint64_t(s.st_size) > memory()) throw BadFile("it is too large");
     Bytes out;
     size_t have = 0;
     // One byte more than there should be, to see the end.
@@ -119,6 +125,8 @@ void write_private(const std::string& path, std::span<const uint8_t> data) {
     if (e) fail_with(e.value());
     replace(path, data, 0600, nullptr, true);
 }
+
+uint64_t memory() { return uint64_t(::sysconf(_SC_PHYS_PAGES)) * uint64_t(::sysconf(_SC_PAGESIZE)); }
 
 std::string real_path(const std::string& path) {
     char* p = ::realpath(path.c_str(), nullptr);

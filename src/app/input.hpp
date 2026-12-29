@@ -4,12 +4,20 @@
 
 #include <SDL3/SDL_events.h>
 
+#include <cstring>
 #include <optional>
 #include <vector>
 
 #include "app/app.hpp"
 
 namespace app {
+
+// For events that are made by hand. `SDL_Event e{}` is only sure to clear the first member of that union.
+inline SDL_Event blank_event() {
+    SDL_Event e;
+    std::memset(&e, 0, sizeof e);
+    return e;
+}
 
 class Input {
 public:
@@ -51,6 +59,7 @@ private:
     SDL_PenID pen_no_ = 0;         // which pen that is. The two ends of one pen count as two
     bool has_pen_ = false;  // from then on fingers do not paint, as a palm that rests on the screen is one as well
     bool finger_ = false;   // it was a finger, and not the mouse, that took hold of something last
+    Button finger_as_ = Button::Left;  // the button that the finger plays
 };
 
 }  // namespace app

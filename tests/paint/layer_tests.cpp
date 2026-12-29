@@ -194,8 +194,6 @@ TEST_CASE("what the hand goes on with is one step, and none if it ends where it 
     d.fade_layer(0.3f);
     d.fade_layer(1);
     d.lift();
-    CHECK(d.history().state() != state);
-    CHECK(d.undo());
     CHECK(d.history().state() == state);
     // Nothing is left of a change that was only tried out.
     d.fade_layer(0.3f);
@@ -684,4 +682,82 @@ TEST_CASE("merging with clipped layers leaves the picture as it was, or is not d
         for (size_t i = 0; i < before.size(); i++) most = std::max(most, apart(before[i], after[i]));
         CHECK(most <= 2);
     }
+}
+
+namespace {
+
+// A layer that is full of one color on so many tiles each way.
+Layer solid(int32_t x0, int32_t y0, int32_t side) {
+    Layer l;
+    for (int32_t y = 0; y < side; y++)
+        for (int32_t x = 0; x < side; x++) l.sheet.exchange({x0 + x, y0 + y}, Pixels(AREA, 0xff0000ffu));
+    return l;
+}
+
+}  // namespace
+
+TEST_CASE("a slider that comes back to where it was takes away no way back or forth") {
+    Drawing d;
+    draw(d, MARKER, 0, 1.0f, {{0, 0}, {200, 0}});
+    draw(d, MARKER, 0, 1.0f, {{0, 50}, {200, 50}});
+    d.undo();
+    const uint64_t state = d.history().state();
+    d.fade_layer(0.5f);
+    CHECK(!d.can_redo());
+    d.fade_layer(1);
+    d.lift();
+    CHECK(d.history().state() == state);
+    CHECK(d.redo());
+    d.undo();
+    // A wheel does not tell when it is done.
+    d.fade_layer(0.5f);
+    d.fade_layer(1);
+    CHECK(d.can_redo());
+    CHECK(d.redo());
+    CHECK(d.can_undo());
+    CHECK(!d.can_redo());
+    d.undo();
+    d.fade_layer(0.5f);  // but another opacity does
+    d.lift();
+    CHECK(!d.can_redo());
+}
+
+TEST_CASE("one slider after the other there and back takes away no way back or forth either") {
+    Drawing d;
+    const uint64_t image = d.add_reference("", {{0, 0}, 10, 10}, 2, 2, std::vector<uint8_t>(16, 200), {});
+    d.add_layer();
+    d.undo();
+    d.fade_layer(0.5f);
+    d.fade_layer(1);
+    d.fade_reference(image, 0.5f);
+    d.fade_reference(image, 1);
+    CHECK(d.can_redo());
+    CHECK(d.undo());
+    CHECK(d.references().empty());
+}
+
+TEST_CASE("a layer that another one moves back to its place was moved all the same") {
+    Drawing d;
+    d.add_layer();
+    const uint64_t low = d.layers()[0].id, high = d.layers()[1].id;
+    d.move_layer(low, 1);
+    d.move_layer(high, 1);
+    CHECK(d.layers()[0].id == low);
+    d.undo();
+    CHECK(d.layers()[0].id == high);
+    d.undo();
+    CHECK(d.layers()[0].id == low);
+    CHECK(d.layers().size() == 2);
+}
+
+TEST_CASE("a slider that comes back to where it was leaves a deleted layer to be brought back, however big") {
+    std::vector<Layer> all(1);
+    all.push_back(solid(0, 0, 33));
+    Drawing d(std::move(all), 1);
+    d.delete_layer(d.layer().id);
+    d.fade_layer(0.5f);
+    d.fade_layer(1);
+    d.lift();
+    CHECK(d.undo());
+    CHECK(d.layers().size() == 2);
 }

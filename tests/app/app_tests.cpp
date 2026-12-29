@@ -51,6 +51,20 @@ TEST_CASE("space and the middle button move the canvas along with the hand") {
     CHECK(a.cursor() == Cursor::Cross);
 }
 
+TEST_CASE("only the button that took hold of something lets go of it") {
+    App a = small();
+    a.press(Button::Middle, hand(300, 300, 0));
+    click(a, 300, 300);
+    a.follow(hand(400, 300, 60));
+    CHECK(a.camera.to_canvas(400, 300) == paint::Point{300, 300});
+    // The left button is still down when the middle one is let go, and has nothing to end.
+    a.press(Button::Left, hand(400, 300, 70));
+    a.release(Button::Middle, hand(400, 300, 80));
+    CHECK(!a.is_holding());
+    a.release(Button::Left, hand(400, 300, 90));
+    CHECK(is_clean(a));
+}
+
 TEST_CASE("a space key that is let go outside the window does not stay down") {
     App a = small();
     a.key(KEY_SPACE, {}, false);
@@ -315,6 +329,16 @@ TEST_CASE("panels can be moved, closed and opened, and stay in the window") {
     for (Panel p : MOVABLE) CHECK(!a.frame(p));
     plain(a, KEY_TAB);
     for (Panel p : MOVABLE) CHECK(a.frame(p));
+}
+
+TEST_CASE("a panel that is closed with its key while it is dragged stays closed") {
+    App a = small();
+    const Frame f = *a.frame(Panel::Brushes);
+    a.press(Button::Left, hand(f.x + 50, f.y + 10, 0));
+    a.follow(hand(f.x + 60, f.y + 20, 10));
+    plain(a, 'b');
+    a.follow(hand(f.x + 70, f.y + 30, 20));
+    CHECK(!a.frame(Panel::Brushes));
 }
 
 TEST_CASE("panels stay at their side when the window changes its size") {
@@ -799,6 +823,21 @@ TEST_CASE("exporting asks what should be in the picture") {
     CHECK(a.bare);
     plain(a, KEY_ESCAPE);
     CHECK(a.wish == Wish::Nothing);
+}
+
+TEST_CASE("asking again what to export lets go of the box that is being drawn") {
+    App a = small();
+    drag(a, 200, 300, 400, 300);
+    with_ctrl(a, 'e');
+    click_on(a, Panel::Question, {What::Answer, 1});
+    REQUIRE(a.cutting);
+    a.press(Button::Left, hand(150, 250, 0));
+    a.follow(hand(300, 350, 10));
+    with_ctrl(a, 'e');
+    a.release(Button::Left, hand(450, 350, 20));
+    CHECK(a.question);
+    CHECK(a.wish == Wish::Nothing);
+    CHECK(!a.part);
 }
 
 TEST_CASE("a part of the canvas is chosen with a box, however the canvas is seen") {

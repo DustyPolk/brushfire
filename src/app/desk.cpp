@@ -66,6 +66,7 @@ look::Font find_font() {
         try {
             return look::Font(files::read_file(path));
         } catch (const files::BadFile&) {
+        } catch (const look::BadFont&) {
         }
     }
     try {
@@ -84,6 +85,23 @@ void Desk::take(const SDL_Event& e) {
         input.density = view.density();
     } else if (e.type == SDL_EVENT_QUIT) over = cut_off_ = true;
     else input.pass(app, e);
+    // At once, or what comes next may wish for something else.
+    if (app.wish != Wish::Nothing) attend();
+}
+
+// Does something with a file. If it cannot be done, says `what` and why.
+template <class F> bool Desk::managed(const std::string& what, F f) {
+    std::string why = "there is not enough memory";
+    try {
+        f();
+        return true;
+    } catch (const files::BadFile& e) {
+        why = e.what();
+    } catch (const std::bad_alloc&) {
+    } catch (const std::length_error&) {
+    }
+    app.say(what + ": " + why);
+    return false;
 }
 
 void Desk::attend() {
@@ -96,17 +114,20 @@ void Desk::attend() {
         const std::unique_ptr<Picker> done = std::move(picker);
         picked(done->picking, done->answer());
     }
-    switch (std::exchange(app.wish, Wish::Nothing)) {
-        case Wish::Nothing:
-        case Wish::StopPicking: break;
-        case Wish::Quit: over = true; break;
-        case Wish::FullScreen: view.turn_fullscreen(); break;
-        case Wish::Save: app.path.empty() ? pick(Picking::Save) : save(std::string(app.path)); break;
-        case Wish::SaveAs: pick(Picking::Save); break;
-        case Wish::Open: pick(Picking::Open); break;
-        case Wish::Export: pick(Picking::Export); break;
-        case Wish::AddRef: pick(Picking::Ref); break;
-        case Wish::Paste: paste(); break;
+    // One may lead to the next, like saving before the app ends.
+    while (app.wish != Wish::Nothing) {
+        switch (std::exchange(app.wish, Wish::Nothing)) {
+            case Wish::Nothing:
+            case Wish::StopPicking: break;
+            case Wish::Quit: over = true; break;
+            case Wish::FullScreen: view.turn_fullscreen(); break;
+            case Wish::Save: app.path.empty() ? pick(Picking::Save) : save(std::string(app.path)); break;
+            case Wish::SaveAs: pick(Picking::Save); break;
+            case Wish::Open: pick(Picking::Open); break;
+            case Wish::Export: pick(Picking::Export); break;
+            case Wish::AddRef: pick(Picking::Ref); break;
+            case Wish::Paste: paste(); break;
+        }
     }
 }
 
@@ -139,12 +160,10 @@ void Desk::paste() {
                              "image/x-portable-pixmap"}) {
         const auto bytes = clipboard(type, 64'000'000);
         if (!bytes) continue;
-        try {
+        managed("Could not paste image", [&] {
             files::Decoded d = files::decode_image(*bytes);
             app.place_reference("", d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
-        } catch (const files::BadFile& e) {
-            app.say(std::string("Could not paste image: ") + e.what());
-        }
+        });
         return;
     }
     if (!paste_files()) app.say("Nothing in the clipboard is an image");
@@ -162,6 +181,7 @@ bool Desk::paste_files() {
                 app.place_reference(last_part(path), d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
                 some = true;
             } catch (const files::BadFile&) {
+            } catch (const std::bad_alloc&) {
             }
         }
         if (some) return true;
@@ -187,59 +207,49 @@ void Desk::picked(Picking picking, const std::string& path) {
 
 void Desk::load(const std::string& path) {
     if (bring_back(files::real_path(path))) return;
-    try {
+    managed("Could not open " + last_part(path), [&] {
         files::Opened o = files::open(path);
         app.show(std::move(o.drawing), o.camera, path);
-    } catch (const files::BadFile& e) {
-        app.say("Could not open " + last_part(path) + ": " + e.what());
-    }
+    });
 }
 
 void Desk::add_ref_file(const std::string& path) {
-    try {
+    managed("Could not open " + last_part(path), [&] {
         files::Decoded d = files::load_image(path);
         app.place_reference(last_part(path), d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
-    } catch (const files::BadFile& e) {
-        app.say("Could not open " + last_part(path) + ": " + e.what());
-    }
+    });
 }
 
 void Desk::save(const std::string& path) {
     // A stroke that is being made is a part of the drawing.
     app.drawing.settle();
-    try {
-        files::save(app.drawing, app.upright(), path);
-    } catch (const files::BadFile& e) {
-        app.has_not_saved();
-        return app.say("Could not save " + last_part(path) + ": " + e.what());
-    }
-    app.has_saved(path);
+    // Most of it is packed already, for the copy.
+    auto write = [&] { files::save(app.drawing, app.upright(), path, rescue.packed(app.drawing_no)); };
+    if (managed("Could not save " + last_part(path), write)) app.has_saved(path);
+    else app.has_not_saved();
 }
 
 void Desk::export_to(const std::string& path) {
     app.drawing.settle();
     const std::string name = last_part(path);
-    try {
+    managed("Could not export " + name, [&] {
         const int shrunk = files::export_picture(app.drawing, path, app.part, app.bare);
         app.say("Exported " + name + (shrunk == 1 ? "" : " at 1/" + std::to_string(shrunk) + " of its size, as it is very big"));
-    } catch (const files::BadFile& e) {
-        app.say("Could not export " + name + ": " + e.what());
-    }
+    });
 }
 
 // What is not saved
 
 bool Desk::bring_back(const std::string& path) {
-    try {
+    bool some = false;
+    managed("Could not bring back the drawing you had not saved", [&] {
         auto found = rescue.find(path);
-        if (!found) return false;
+        if (!found) return;
         app.bring_back(std::move(found->drawing), found->camera, found->path);
         rescue.brought_back(found->copy, app.drawing_no);
-        return true;
-    } catch (const files::BadFile& e) {
-        app.say(std::string("Could not bring back the drawing you had not saved: ") + e.what());
-        return false;
-    }
+        some = true;
+    });
+    return some;
 }
 
 std::optional<uint64_t> Desk::copy_due() const {

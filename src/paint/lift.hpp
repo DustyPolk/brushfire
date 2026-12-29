@@ -53,7 +53,7 @@ struct Lifted {
 // goes around more than once is inside as well.
 Bits inside(std::span<const Point> places, Area box);
 
-// Draws a piece on an empty tile, where it is in some pose. `w` and `h` are how big it was before it was halved `across`
+// Makes a tile hold a piece in some pose, and nothing else. `w` and `h` are how big it was before it was halved `across`
 // and `down` times. A `rough` one takes the nearest pixels as they are. Says whether any of it is there.
 bool draw_piece(const Piece& p, size_t across, size_t down, size_t w, size_t h, const Pose& pose, bool rough, Key key, uint32_t* to);
 

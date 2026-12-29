@@ -13,6 +13,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(BLOODRAW_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
 if(BLOODRAW_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g)
+  # What is never set is filled with junk, so that a test fails instead of being lucky. The library checks each index.
+  add_compile_options(-ftrivial-auto-var-init=pattern -D_GLIBCXX_ASSERTIONS)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
@@ -32,7 +34,8 @@ target_compile_options(ours INTERFACE -Wall -Wextra -Wpedantic -Wshadow)
 # The engine depends on nothing. Its pixels must come out the same everywhere, so multiply and add are never fused.
 file(GLOB PAINT_SOURCES CONFIGURE_DEPENDS src/paint/*.cpp)
 add_library(paint STATIC ${PAINT_SOURCES})
-target_compile_options(paint PUBLIC -ffp-contract=off PRIVATE -O3 -march=x86-64-v3)
+# Every loop begins at a line of the processor's memory, or a change in one of them could make another one slower.
+target_compile_options(paint PUBLIC -ffp-contract=off PRIVATE -O3 -march=x86-64-v3 -falign-loops=64)
 target_link_libraries(paint PUBLIC ours)
 
 find_package(PkgConfig REQUIRED)

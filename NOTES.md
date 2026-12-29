@@ -86,6 +86,28 @@ The present app has none of these. They work much like in Procreate, because the
 - **14.2.** Saving keeps the access rights of a file, and its owner where that is allowed. The present app makes a new file with the usual rights.
 - **14.2.** Saving through a link changes the file behind it. The present app replaces the link by a file.
 - **19.6.** A wheel that is only pushed to its side changes nothing on a slider. The present app makes the brush smaller by 1.
+- **14.3, names.** An image is called like its file, whose name may be any bytes. The specification calls a drawing with such a name damaged,
+  so an app that saved one could never open it again. Here wrong bytes are written and read as U+FFFD.
+- **14.3, places.** A camera or an image that is more than 1e10 places away, which is as far as the app itself goes, comes back to that.
+  A camera at 1e300 made the first click never end.
+- **14, limits.** Only regular files are read, and none that is larger than the memory of the computer. A drawing that would unpack to more than
+  that is refused before it does. Images have no side over 2^24 pixels, since stb_image could not read the PNG again that is kept of them.
+- **14.2, a full disk.** What closing a new file tells counts as well, before it takes the place of the old one.
+- **8.3, a change that comes to nothing.** A slider that is moved and put back takes away neither what was undone nor the oldest steps. The
+  specification clears both as soon as the slider moves. It is no step either if another slider is moved next without letting go, as with the
+  wheel. The specification keeps an empty step then, and one test of the present app expects that.
+- **12, a piece stops growing** where it would have more pixels than can be taken up at once, 64 million. Zoomed out, one pull at a corner
+  could fill the memory of the computer.
+- **19, leaving.** After "Save" on the way out the app ends at once, and not with the next move of the hand.
+- **19, two wishes at once.** What a key asks for, like saving, is done before the next event is looked at. When two came between two pictures,
+  the first one was lost.
+- **19.4, letting go.** Only the button that took hold of something lets go of it. A click with another one ended a pull or a stroke.
+- **10.4, the ellipse that fits best** is none if it is over twice as long as the line reaches. A nearly straight line could become a huge one.
+- **7.4, blending on a locked layer.** Where a pixel has no paint to speak of, its color stays as it was, and is not made up from almost
+  nothing. A stroke that begins on paint takes that up at once, also where the tile was looked at before.
+- **13, long images.** One with a side that the graphics card cannot take is shown from a smaller copy. It was not shown at all, without a word.
+  The canvas does the same in a very wide window.
+- **14.2, saving is quicker.** Tiles that were packed for the rescue copy already are not packed again.
 
 ## Where the specification was unclear or wrong
 

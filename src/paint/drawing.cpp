@@ -12,7 +12,7 @@ namespace paint {
 
 namespace {
 
-constexpr int64_t MOST_PIXELS = 64'000'000;  // to take up at once: as many as the biggest picture has
+constexpr int64_t MOST_PIXELS = 64'000'000;  // of a piece: as many as the biggest picture has
 
 template <class... C> std::vector<Change> changes_of(C... c) {
     std::vector<Change> out;
@@ -125,7 +125,10 @@ void Drawing::pull(Grip g, Point from, Point to, bool alter) {
         // It moves by whole pixels, so that it stays as sharp as it is.
         const Point way = minus(to, from);
         const Point goal = g.kind == GripKind::Whole ? plus(from, {std::round(way.x), std::round(way.y)}) : to;
-        lifted_->poses.pull([&](const Pose& was) { return goal == from ? was : was.pulled(g, from, goal, alter, Sides::Stop); });
+        lifted_->poses.pull([&](const Pose& was) {
+            const Pose next = goal == from ? was : was.pulled(g, from, goal, alter, Sides::Stop);
+            return next.w * next.h * 4 > double(MOST_PIXELS) ? lifted_->poses.now : next;
+        });
         lifted_->stale = true;
     }
     if (!live_) return;
@@ -152,7 +155,7 @@ bool Drawing::perfect() {
         return true;
     }
     end_piece();
-    if (!last_ || last_->state != history_.state() || last_->layer != layer().id) return false;
+    if (!last_ || last_->state != history_.state() || last_->layer != layer().id || !history_.can_undo()) return false;
     auto shape = Shape::meant(last_->way.places, 1 / last_->zoom);
     if (!shape) return false;
     auto line = history_.lift_last(layers_);
@@ -194,7 +197,7 @@ Picked Drawing::take_up() {
         all = {std::max(all.x0, a->x0), std::max(all.y0, a->y0), std::min(all.x1, a->x1), std::min(all.y1, a->y1)};
         if (all.x0 >= all.x1 || all.y0 >= all.y1) return Picked::Nothing;
     }
-    if ((all.x1 - all.x0) * (all.y1 - all.y0) > MOST_PIXELS) return Picked::Vast;
+    if (all.x1 - all.x0 > MOST_PIXELS / (all.y1 - all.y0)) return Picked::Vast;
     std::optional<Bits> marked;
     if (area_) marked = area_->marks(all);
     auto piece = Lifted::from(sheet, all, marked ? &*marked : nullptr);
@@ -302,7 +305,7 @@ bool Drawing::undo() {
 }
 
 bool Drawing::redo() {
-    if (is_drawing()) return false;
+    if (is_drawing() || !can_redo()) return false;
     lift();
     if (live_) {
         if (!live_->shape.turn(false)) return false;
@@ -328,7 +331,7 @@ bool Drawing::can_undo() const { return has_handles() || history_.can_undo(); }
 bool Drawing::can_redo() const {
     if (live_) return live_->shape.can_redo();
     if (lifted_ && lifted_->poses.can_redo()) return true;
-    return !has_moved_piece() && history_.can_redo();
+    return !has_moved_piece() && history_.can_redo(layers_, references_);
 }
 
 // Layers
@@ -377,9 +380,9 @@ void Drawing::move_layer(uint64_t id, size_t to) {
     size_t goal = std::min(to, layers_.size() - 1);
     if (goal == *i) return;
     uint64_t chosen = layer().id;
+    history_.go_on(PlaceWas{id, *i}, chosen, layers_, references_);
     shift(layers_, *i, goal);
     at_ = place_of(layers_, chosen).value_or(0);
-    history_.go_on(PlaceWas{id, *i}, chosen);
 }
 
 void Drawing::fade_layer(float opacity) {
@@ -388,8 +391,8 @@ void Drawing::fade_layer(float opacity) {
     float was = layer().opacity;
     if (was == opacity) return;
     uint64_t id = layer().id;
+    history_.go_on(OpacityWas{id, was}, id, layers_, references_);
     layers_[at_].opacity = opacity;
-    history_.go_on(OpacityWas{id, was}, id);
 }
 
 void Drawing::rename_layer(uint64_t id, const std::string& name) {
@@ -421,7 +424,8 @@ void Drawing::clip_layer(bool on) {
 
 // The drawing would look different afterwards if one of the two was hidden, or if a normal layer became a part of one
 // that multiplies. The same goes for a layer that would be cut off by the one it becomes a part of, or that has others
-// clipped to it, as they would be seen on all of the two then.
+// clipped to it, as they would be seen on all of the two then. A layer that multiplies may change where the one below is
+// see-through and there is more under it. It can be merged all the same, as in other apps.
 bool Drawing::can_merge() const {
     if (at_ == 0) return false;
     const Layer& low = layers_[at_ - 1];
@@ -488,7 +492,8 @@ void Drawing::fade_reference(uint64_t id, float opacity) {
     end_shape();
     auto i = place_of(references_, id);
     if (!i || references_[*i].opacity == opacity) return;
-    history_.go_on(RefOpacityWas{id, std::exchange(references_[*i].opacity, opacity)}, layer().id);
+    history_.go_on(RefOpacityWas{id, references_[*i].opacity}, layer().id, layers_, references_);
+    references_[*i].opacity = opacity;
 }
 
 void Drawing::pose_reference(uint64_t id, Pose pose) {
@@ -496,7 +501,8 @@ void Drawing::pose_reference(uint64_t id, Pose pose) {
     end_shape();
     auto i = place_of(references_, id);
     if (!i || references_[*i].pose == pose) return;
-    history_.go_on(RefPoseWas{id, std::exchange(references_[*i].pose, pose)}, layer().id);
+    history_.go_on(RefPoseWas{id, references_[*i].pose}, layer().id, layers_, references_);
+    references_[*i].pose = pose;
 }
 
 std::optional<uint64_t> Drawing::reference_at(Point p) const {

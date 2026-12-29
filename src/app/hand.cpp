@@ -65,6 +65,7 @@ void App::press(Button button, const Hand& hand) {
     end_naming(true);
     point();
     if (is_holding()) return;  // one thing at a time
+    holds_with_ = button;
     if (away && !question) return say("Choose a file in the other window, or press Esc to come back");
     if (hover) {
         if (button == Button::Left) press_on(*hover, hand);
@@ -238,7 +239,7 @@ void App::follow(const Hand& hand) {
     else if (const Pressing* p = std::get_if<Pressing>(&hold_)) {
         if (p->spot.slides()) slide(p->spot, hand);
     } else if (const Dragging* d = std::get_if<Dragging>(&hold_)) {
-        place_of(d->panel) = kept_in({hand.x / scale - d->x, hand.y / scale - d->y});
+        place_of(d->panel) = kept_in({hand.x / scale - d->x, hand.y / scale - d->y, place_of(d->panel).open});
         tidy_ = false;
     } else if (Carrying* c = std::get_if<Carrying>(&hold_)) {
         if (!c->goes && std::abs(hand.y - c->y) < SLIPS * scale) return;
@@ -251,8 +252,8 @@ void App::follow(const Hand& hand) {
 }
 
 void App::release(Button button, const Hand& hand) {
-    // The button that does not hold anything has nothing to let go.
-    if (button == Button::Right || (button == Button::Middle && !holds<Panning, Turning>()) || (button == Button::Pick && !holds<Dropping>())) return;
+    // Another button has nothing to let go.
+    if (button != holds_with_) return;
     follow(hand);
     rule();
     if (holds<Cutting>()) end_cut();

@@ -109,6 +109,7 @@ private:
     struct Ground {
         Texture texture;
         int w = 0, h = 0;
+        int too_big = 0;  // for so many pictures already
     };
     SDL_Texture* ground_for(Ground& g, int64_t w, int64_t h);
     SDL_Texture* upload(const Site& at, const paint::Pixels& pixels, uint64_t rev);
@@ -122,6 +123,7 @@ private:
     std::unique_ptr<SDL_Window, Drop<SDL_DestroyWindow>> window_;
     std::unique_ptr<SDL_Renderer, Drop<SDL_DestroyRenderer>> renderer_;
     std::array<std::unique_ptr<SDL_Cursor, Drop<SDL_DestroyCursor>>, 3> cursors_;
+    int most_ = 1 << 24;  // pixels on a side of a texture
     look::Font font_;
     Samples samples_;
     std::unordered_map<Site, Slot, SiteHash> tiles_;

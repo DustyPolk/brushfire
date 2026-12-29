@@ -547,6 +547,7 @@ void App::ask_export() {
     // Nothing that is still being changed should be in the way of choosing a part.
     drawing.settle();
     selected_ref.reset();
+    if (holds<Cutting>()) hold_ = Nothing{};
     cutting = false;
     question = Question{true};
     point();

@@ -177,13 +177,12 @@ TEST_CASE("each kind of damage is told") {
     CHECK(why(with(48, {0, 0, 0xc0, 0x7f})) == "it is damaged");        // the opacity is no number
     CHECK(why(with(48, {0, 0, 0, 0x40})) == "it is damaged");           // or 2
     CHECK(why(with(52, {0xff, 0xff, 0xff, 0x7f})) == "it is damaged");  // a name that does not end
-    CHECK(why(with(56, {0xc0, 0x80})) == "it is damaged");              // letters that are none
-    CHECK(why(with(56, {0xed, 0xa0, 0x80})) == "it is damaged");
     CHECK(why(with(63, {0xff, 0xff, 0xff, 0xff})) == "it is damaged");  // more tiles than there are
     // A mark beyond the last layer means the last one, and a camera that makes no sense is left out.
     CHECK(files::unpack(with(40, {9, 0, 0, 0})).drawing.at() == 0);
     CHECK(files::unpack(with(34, {0, 0})).camera == Camera());
     CHECK(files::unpack(with(18, {0xf8, 0x7f})).camera == Camera());
+    CHECK(files::unpack(with(18, {0x37, 0x7e})).camera == Camera());  // about 1e300, where whole numbers end long before
 
     // The same tile twice.
     Drawing d;
@@ -195,6 +194,58 @@ TEST_CASE("each kind of damage is told") {
     CHECK(why(two) == "it is damaged");
     two[67 + tile.size()] = 1;  // now it is another one
     CHECK(why(two) == "");
+}
+
+TEST_CASE("a name that is no proper text never costs the drawing") {
+    // Files may be called anything, and an image is called like its file.
+    Drawing d;
+    const Bytes png = tiny_png(1, 2, 3, 255);
+    d.add_reference("caf\xe9.png", {{0, 0}, 4, 4, 0}, 4, 4, files::decode_image(png).image.pixels, png);
+    const Bytes file = files::pack(d, Camera());
+    CHECK(files::unpack(file).drawing.references()[0].name == "caf\ufffd.png");
+    // It is written as proper text, which older apps can read as well.
+    CHECK(files::is_utf8(std::span(file).subspan(file.size() - png.size() - 4 - 10, 10)));
+    // Files that were written before that was so are not lost.
+    Bytes old = files::pack(Drawing(), Camera());
+    old[56] = 0xc0;
+    CHECK(files::unpack(old).drawing.layer().name == "\ufffdayer 1");
+}
+
+TEST_CASE("an image beyond the end of the canvas comes back to it") {
+    Drawing d;
+    const Bytes png = tiny_png(1, 2, 3, 255);
+    for (double far : {-1e308, 1e308}) d.add_reference("a", {{far, far}, 1.5e308, 1, 0}, 4, 4, files::decode_image(png).image.pixels, png);
+    const files::Opened o = files::unpack(files::pack(d, Camera()));
+    for (const Reference& r : o.drawing.references()) {
+        CHECK(std::abs(r.pose.mid.x) <= REACH);
+        CHECK(std::abs(r.pose.mid.y) <= REACH);
+        CHECK(r.pose.w <= REACH);
+        CHECK(r.pose.h == 1);
+    }
+    for (double x : {0.0, 1e10, -9e15}) CHECK(!o.drawing.reference_at({x, 5}));
+}
+
+TEST_CASE("only what is a file is read") {
+    const Folder folder;
+    REQUIRE(::mkfifo((folder / "pipe").c_str(), 0600) == 0);
+    for (const std::string& path : {std::string("/dev/zero"), std::string("/dev/null"), folder / "pipe"})
+        CHECK(fault([&] { files::read_file(path); }) == "it is not a file");
+    CHECK(fault([&] { files::read_file(folder.path); }) == "Is a directory");
+    const std::string vast = folder / "vast";
+    files::write_file(vast, {}, false);
+    if (::truncate(vast.c_str(), off_t(files::memory() + 1)) == 0) CHECK(fault([&] { files::read_file(vast); }) == "it is too large");
+}
+
+TEST_CASE("a drawing that would not fit into memory is refused before it fills it") {
+    // Tiles in one color take up next to nothing in a file.
+    Drawing one;
+    line(one, INK, 0, {100, 100}, {120, 100});
+    Bytes file = files::pack(one, Camera());
+    const uint64_t most = files::memory() / (AREA * 4) + 1;
+    REQUIRE(most < 10'000'000);
+    for (size_t i = 0; i < 4; i++) file[63 + i] = uint8_t(most >> (i * 8));
+    file.resize(file.size() + most * 24);  // long enough to have that many
+    CHECK(fault([&] { files::unpack(file); }) == "it needs more memory than there is");
 }
 
 TEST_CASE("names get an ending if they have none") {

@@ -21,16 +21,17 @@ constexpr Tip PIXEL{.extent = 0.75f, .half = 0.5f, .tiny = true, .square = true}
 // How strong the tip is at some distance from its middle, 0 to 1. For one float or eight. No exp, so that every
 // compiler gives the same bits: (1 - u/64)^64 is six squarings.
 template <class F> inline F falloff(const Tip& t, F d) {
-    F x = d > t.core ? (d - t.core) * t.sharp : F{};
+    const F out = d - t.core, x = (out > 0.0f ? out : F{}) * t.sharp;
     F g = 1.0f - x * x * (1.0f / 64.0f);
-    g = g > 0.0f ? g : F{};
+    // What is outside goes first. Its powers would be numbers so small that they take the processor many times as long.
+    g = d < t.extent ? g : F{};
     g *= g;
     g *= g;
     g *= g;
     g *= g;
     g *= g;
     g *= g;
-    return d < t.extent ? g : F{};
+    return g;
 }
 
 }  // namespace paint

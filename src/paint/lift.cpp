@@ -6,6 +6,7 @@
 #include <set>
 
 #include "paint/layer.hpp"
+#include "paint/eight.hpp"
 #include "paint/numbers.hpp"
 
 namespace paint {
@@ -47,6 +48,20 @@ uint64_t mean(uint64_t a, uint64_t b, uint64_t f) {
     return (a * (256 - f) + b * f + 0x0080008000800080) >> 8 & 0x00ff00ff00ff00ff;
 }
 
+// Four pixels at once. Of each there is a pair in 64 bits, and `Shares` are how much of 256 both count.
+struct Shares {
+    U16 each;  // for two channels of the first one, and then of the second one
+    explicit Shares(U64 second) {
+        second |= second << 16;
+        each = U16((0x01000100 - second) | second << 32);
+    }
+};
+// The same mean as above of two channels of each pair, in the lower half of the 64 bits.
+U64 mean(U64 pair, Shares by) {
+    const U64 parts = U64(U16(pair) * by.each);
+    return (parts + (parts >> 32) + 0x00800080) >> 8 & 0x00ff00ff;
+}
+
 constexpr int64_t ONE = 1 << 20;  // the side of a pixel in the numbers that these count in
 int64_t in_ones(double x) { return int64_t(std::round(x * double(ONE))); }
 
@@ -63,14 +78,34 @@ void draw_row(uint32_t* to, size_t n, const uint32_t* from, size_t row, int64_t 
         for (size_t i = 0; i < n; i++, u += du, v += dv) to[i] = from[size_t(v >> 20) * row + size_t(u >> 20)];
         return;
     }
-    for (size_t i = 0; i < n; i++, u += du, v += dv) {
-        const uint32_t* at = from + size_t(v >> 20) * row + size_t(u >> 20);
-        const uint32_t a = at[0], b = at[1], c = at[row], d = at[row + 1];
+    size_t i = 0;
+    const uint64_t u0 = uint64_t(u), v0 = uint64_t(v), step = uint64_t(du), fall = uint64_t(dv);
+    U64 us{u0, u0 + step, u0 + step * 2, u0 + step * 3}, vs{v0, v0 + fall, v0 + fall * 2, v0 + fall * 3};
+    for (; i + 4 <= n; i += 4, u += du * 4, v += dv * 4, us += step * 4, vs += fall * 4) {
+        // The two pixels at each place, and the two below them.
+        auto pair = [&](int64_t k, size_t below) {
+            uint64_t two;
+            std::memcpy(&two, from + (size_t((v + dv * k) >> 20) + below) * row + size_t((u + du * k) >> 20), sizeof two);
+            return two;
+        };
+        const U64 high{pair(0, 0), pair(1, 0), pair(2, 0), pair(3, 0)}, low{pair(0, 1), pair(1, 1), pair(2, 1), pair(3, 1)};
         // Many pixels are like the ones around them.
-        if (a == b && a == c && a == d) {
-            to[i] = a;
+        if (const U8 h = U8(high), l = U8(low), one = all(h[0]); is_zero((h ^ one) | (l ^ one))) {
+            std::memcpy(to + i, &one, 4 * sizeof *to);
             continue;
         }
+        const Shares across(us >> 12 & 255), down(vs >> 12 & 255);
+        auto both = [&](int shift) {
+            constexpr uint64_t EVERY_OTHER = 0x00ff00ff00ff00ff;
+            return mean(mean(high >> shift & EVERY_OTHER, across) | mean(low >> shift & EVERY_OTHER, across) << 32, down);
+        };
+        const U8 out = U8(both(0) | both(8) << 8);
+        const auto four = __builtin_shufflevector(out, out, 0, 2, 4, 6);
+        std::memcpy(to + i, &four, sizeof four);
+    }
+    for (; i < n; i++, u += du, v += dv) {
+        const uint32_t* at = from + size_t(v >> 20) * row + size_t(u >> 20);
+        const uint32_t a = at[0], b = at[1], c = at[row], d = at[row + 1];
         const uint64_t fx = uint64_t(u >> 12) & 255, fy = uint64_t(v >> 12) & 255;
         to[i] = packed(mean(mean(spread_out(a), spread_out(b), fx), mean(spread_out(c), spread_out(d), fx), fy));
     }
@@ -174,9 +209,13 @@ bool draw_piece(const Piece& p, size_t across, size_t down, size_t w, size_t h, 
         };
         while (x0 < x1 && !is_in(x0)) x0++;
         while (x0 < x1 && !is_in(x1 - 1)) x1--;
+        uint32_t* const line = to + y * SIDE;
+        if (x0 >= x1) x0 = x1 = SIDE;
+        std::fill(line, line + x0, 0u);
+        std::fill(line + x1, line + SIDE, 0u);
         if (x0 >= x1) continue;
         any = true;
-        draw_row(to + y * SIDE + x0, size_t(x1 - x0), p.pixels.data(), p.w + 2, in_ones(u + du * x0), in_ones(v + dv * x0),
+        draw_row(line + x0, size_t(x1 - x0), p.pixels.data(), p.w + 2, in_ones(u + du * x0), in_ones(v + dv * x0),
                  in_ones(du), in_ones(dv), rough);
     }
     return any;
@@ -242,7 +281,8 @@ void Lifted::show(Sheet& sheet, bool there) {
     // What a tile held can hold the next one.
     Pixels top, px;
     for (Key key : all) {
-        top.assign(AREA, 0);
+        top.resize(AREA);
+        if (!there) std::fill(top.begin(), top.end(), 0u);
         const bool drawn = there && draw_piece(drawn_from, across, down, w, h, pose, roughly, key, top.data());
         const auto without = rest.find(key);
         if (!drawn && !(begins && without != rest.end()) && std::find(on.begin(), on.end(), key) == on.end()) continue;

@@ -17,6 +17,8 @@
 
 namespace files {
 
+using Moment = std::pair<int64_t, int64_t>;  // seconds and nanoseconds. Together they could be too many for one number
+
 // What there is to do for a copy. It can be done beside the app, which goes on meanwhile.
 class Job {
 public:
@@ -81,11 +83,13 @@ public:
     void brought_back(const std::string& copy, uint64_t no);
 
     const Store& store() const { return store_; }  // what is packed already
+    // The same of the drawing with this number, to save it with. It is empty while a job is out.
+    Store& packed(uint64_t no);
 
 private:
     struct Left {  // a copy whose app is gone
         std::string file;
-        int64_t at;
+        Moment at;
         bool tried;  // that app was only about to bring the drawing back
     };
     std::string name_of(const std::string& pid) const;

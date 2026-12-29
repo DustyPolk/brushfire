@@ -248,7 +248,10 @@ template <class F> void Stroke::each_tile(Point at, double reach, F f) {
 
 // nullptr if the stroke cannot do anything to the tile.
 Cover* Stroke::cover(Key k) {
-    if (auto it = covers_.find(k); it != covers_.end()) return &it->second;
+    if (auto it = covers_.find(k); it != covers_.end()) {
+        if (feel_.blends && !it->second.before.empty()) loaded_ = true;
+        return &it->second;
+    }
     bool rubs = paint_ == 0;
     if (rubs && keeps_) return nullptr;  // nothing is erased on a locked layer
     Cover c;

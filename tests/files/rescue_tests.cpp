@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 
 #include <fstream>
+#include <random>
 
 #include "doctest.h"
 #include "samples.hpp"
@@ -93,6 +94,80 @@ TEST_CASE("a copy is what a saved file would be, and knows where the drawing bel
     struct stat s;
     REQUIRE(::stat((w.state + "/7-100.bloodraw").c_str(), &s) == 0);
     CHECK((s.st_mode & 0777) == 0600);
+}
+
+TEST_CASE("a file that is made from what is packed for the copy already is the same") {
+    World w;
+    w.begin(7, 100);
+    Rescue r = w.rescue(7);
+    Drawing d = sample();
+    auto check = [&](uint64_t no) { CHECK((files::pack(d, VIEW, r.packed(no)) == files::pack(d, VIEW))); };
+    check(0);
+    copy(r, d, 0, "", 0);
+    check(0);
+    dot(d, -100, -100);
+    check(0);
+    d.undo();
+    check(0);
+    dot(d, -100, -90);
+    check(0);
+    d.delete_layer(d.layers()[1].id);
+    check(0);
+    d.undo();
+    d.choose(d.layers()[1].id);
+    d.merge_down();
+    check(0);
+    d.undo();
+    check(0);
+    copy(r, d, 0, "", 20 * SECOND);
+    check(0);
+    d = dotted(1, 1);
+    check(1);
+}
+
+TEST_CASE("whatever is done to a drawing, a file from what was packed before is the same as a new one") {
+    for (unsigned seed = 0; seed < 3; seed++) {
+        std::mt19937 dice(seed);
+        auto any = [&](size_t n) { return size_t(dice() % n); };
+        auto place = [&] { return double(any(700)) - 350; };
+        Drawing d;
+        files::Store store;
+        for (int i = 0; i < 300; i++) {
+            const double x = place(), y = place();
+            switch (any(12)) {
+            case 0: case 1: case 2: line(d, any(2) ? INK : PENCIL, uint32_t(any(1 << 24)), {x, y}, {x + 90, y - 60}); break;
+            case 3: case 4: case 5: d.undo(); break;
+            case 6: d.redo(); break;
+            case 7: if (d.layers().size() < 5) d.add_layer(); break;
+            case 8: d.delete_layer(d.layers()[any(d.layers().size())].id); break;
+            case 9: if (d.can_merge()) d.merge_down(); break;
+            case 10: d.choose(d.layers()[any(d.layers().size())].id); break;
+            case 11:
+                if (d.take_up() == Picked::Done) {
+                    d.pull({GripKind::Whole}, {0, 0}, {x, y}, false);
+                    d.lift();
+                }
+                d.settle();
+                break;
+            }
+            if (any(3) == 0) REQUIRE((files::pack(d, VIEW, store) == files::pack(d, VIEW)));
+        }
+    }
+}
+
+TEST_CASE("a copy that is still being made when another drawing is shown and saved does not get into that") {
+    World w;
+    w.begin(7, 100);
+    Rescue r = w.rescue(7);
+    const Drawing one = dotted(100, 100), two = dotted(100, 150);  // each on the same tile, in its first state
+    auto j = r.next_job(one, 1, VIEW, "", 0);
+    REQUIRE(j);
+    CHECK((files::pack(two, VIEW, r.packed(2)) == files::pack(two, VIEW)));
+    j->run();
+    CHECK(!r.take(std::move(*j)));
+    CHECK((files::pack(two, VIEW, r.packed(2)) == files::pack(two, VIEW)));
+    copy(r, two, 2, "", 20 * SECOND);
+    check_same(two, files::open(w.state + "/7-100.bloodraw").drawing);
 }
 
 TEST_CASE("a big drawing is handed over bit by bit, and then only what changed") {
@@ -256,6 +331,31 @@ TEST_CASE("files of other names in the folder are not copies") {
         CHECK(!r.find(files::real_path(file)));
         CHECK(there(file));
     }
+}
+
+TEST_CASE("half a copy goes when the app that wrote it is gone") {
+    const World w;
+    w.begin(7, 1);
+    w.begin(8, 1);
+    std::filesystem::create_directory(w.state);
+    const auto half = [&](int pid) { return w.state + "/.bloodraw-" + std::to_string(pid) + "-0"; };
+    for (int pid : {7, 8, 9}) write(half(pid), "BLOO");
+    write(w.state + "/.bloodraw-mine", "");
+    CHECK(!w.rescue(7).find(""));
+    CHECK(there(half(7)));
+    CHECK(there(half(8)));
+    CHECK(!there(half(9)));  // there is no such process
+    CHECK(there(w.state + "/.bloodraw-mine"));
+}
+
+TEST_CASE("a clock that is centuries ahead does no harm") {
+    const World w;
+    w.leave(5, dotted(0, 0), "", 10'413'810'000);
+    w.leave(6, dotted(300, 0), "", 1'000'000'000);
+    w.begin(7, 1);
+    auto found = w.rescue(7).find("");
+    REQUIRE(found);
+    check_same(found->drawing, dotted(0, 0));
 }
 
 TEST_CASE("the copy that a drawing came from stays until there is a new one") {

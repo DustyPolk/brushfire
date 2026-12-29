@@ -26,13 +26,13 @@ struct Opened {
 Bytes pack(const paint::Drawing& d, const paint::Camera& camera);
 Opened unpack(std::span<const uint8_t> data);  // throws BadFile
 
-void save(const paint::Drawing& d, const paint::Camera& camera, const std::string& path);
 Opened open(const std::string& path);
 
 // A path with an ending, if its name has none yet.
 std::string with_ending(const std::string& path, const std::string& ending);
 
 bool is_utf8(std::span<const uint8_t> text);
+std::string as_utf8(std::span<const uint8_t> text);  // with U+FFFD for each byte that is wrong
 
 // The same in parts, for whoever cannot wait until all tiles are packed.
 
@@ -74,6 +74,10 @@ struct Outline {  // all that a file holds of a drawing besides pixels and image
 Outline outline_of(const paint::Drawing& d, const paint::Camera& camera);
 // The whole file, once all tiles and images of the outline are in the store.
 Bytes filled(const Outline& o, const Store& store);
+// The same for a drawing. What is not in the store yet, or is there in another state, is packed and put there first.
+Bytes pack(const paint::Drawing& d, const paint::Camera& camera, Store& store);
+void save(const paint::Drawing& d, const paint::Camera& camera, const std::string& path, Store& store);
+void save(const paint::Drawing& d, const paint::Camera& camera, const std::string& path);
 // The bytes to store for a reference image.
 Bytes image_of(const paint::Reference& r);
 

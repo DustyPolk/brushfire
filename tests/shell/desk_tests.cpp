@@ -1,0 +1,140 @@
+// What the app does with files, in a window that nobody sees.
+#include <sys/resource.h>
+#include <unistd.h>
+
+#include <fstream>
+
+#include "app/acting.hpp"
+#include "app/desk.hpp"
+#include "files/samples.hpp"
+
+using namespace app;
+using samples::Folder, samples::INK;
+
+namespace {
+
+struct Hidden : Desk {
+    explicit Hidden(int w = 800, int h = 600) : Desk((SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE), find_font()), w, h) {}
+
+    // What the next picture has at some place, as 0xRRGGBB.
+    uint32_t seen(int x, int y) {
+        app.tick(1);
+        view.draw(app);
+        const SDL_Rect one{x, y, 1, 1};
+        const std::unique_ptr<SDL_Surface, Drop<SDL_DestroySurface>> s(SDL_RenderReadPixels(view.renderer(), &one));
+        REQUIRE(s);
+        uint8_t r = 0, g = 0, b = 0;
+        REQUIRE(SDL_ReadSurfacePixel(s.get(), 0, 0, &r, &g, &b, nullptr));
+        return uint32_t(r) << 16 | uint32_t(g) << 8 | b;
+    }
+    void presses(SDL_Keycode key, SDL_Keymod mods = 0) {
+        SDL_Event e = blank_event();
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.key = key;
+        e.key.mod = mods;
+        take(e);
+    }
+};
+
+// While it lives, there are only so many more bytes to be had.
+struct Scarce {
+    rlimit was;
+    explicit Scarce(rlim_t more) {
+        std::ifstream told("/proc/self/statm");
+        rlim_t pages = 0;
+        told >> pages;
+        ::getrlimit(RLIMIT_AS, &was);
+        const rlimit now{pages * rlim_t(::sysconf(_SC_PAGESIZE)) + more, was.rlim_max};
+        ::setrlimit(RLIMIT_AS, &now);
+    }
+    ~Scarce() { ::setrlimit(RLIMIT_AS, &was); }
+};
+
+}  // namespace
+
+TEST_CASE("once it is saved, the app ends without waiting for the hand") {
+    const Folder folder;
+    Hidden d;
+    d.app.path = folder / "a.bloodraw";
+    samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
+    d.app.key('q', {.ctrl = true}, false);
+    d.attend();
+    CHECK(!d.over);
+    d.app.key(KEY_ENTER, {}, false);  // "Save"
+    d.attend();
+    CHECK(!d.app.is_unsaved());
+    CHECK(d.over);
+}
+
+TEST_CASE("two things wished for before the next picture are both done") {
+    const Folder folder;
+    Hidden d;
+    d.app.path = folder / "a.bloodraw";
+    samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
+    d.presses(SDLK_S, SDL_KMOD_CTRL);
+    d.presses(SDLK_V, SDL_KMOD_CTRL);
+    d.attend();
+    CHECK(!d.app.is_unsaved());
+    CHECK(d.app.note == "Nothing in the clipboard is an image");
+}
+
+TEST_CASE("the canvas is shown in a window as wide as two large screens, however it is zoomed and turned") {
+    Hidden d(7680, 2160);
+    d.app.resize(7680, 2160, 1);
+    const auto camera = d.app.camera;
+    samples::line(d.app.drawing, {paint::Tool::Marker, 200, 1, 0}, 0x0000ff, {960, 1000}, {1040, 1000});
+    CHECK(d.seen(1000, 1000) == 0xff0000);
+    d.app.camera.zoom_to(0, 0, 0.512);
+    CHECK(d.seen(512, 512) == 0xff0000);
+    d.app.camera = camera;
+    samples::line(d.app.drawing, {paint::Tool::Marker, 200, 1, 0}, 0xff0000, {960, 1000}, {1040, 1000});
+    CHECK(d.seen(1000, 1000) == 0x0000ff);
+    d.app.camera.zoom_to(0, 0, 0.512);
+    d.app.camera.turn_to(512, 512, 0.7);
+    CHECK(d.seen(512, 512) == 0x0000ff);
+}
+
+TEST_CASE("the canvas is shown from a smaller copy where the usual one would be over what the graphics card can take") {
+    Hidden d(7680, 4320);
+    d.app.resize(7680, 4320, 1);
+    samples::line(d.app.drawing, {paint::Tool::Marker, 200, 1, 0}, 0x0000ff, {960, 1000}, {1040, 1000});
+    d.app.camera.zoom_to(0, 0, 0.512);
+    d.app.camera.turn_to(512, 512, 0.7);
+    CHECK(d.seen(512, 512) == 0xff0000);
+}
+
+TEST_CASE("a reference image that is longer than the graphics card can take is shown all the same") {
+    Hidden d;
+    d.app.key(KEY_TAB, {}, false);  // no panels in the way
+    constexpr uint32_t LONG = 40'001, HIGH = 41;
+    std::vector<uint8_t> pixels;
+    // Its left half is red, and the other one blue.
+    for (uint32_t y = 0; y < HIGH; y++)
+        for (uint32_t x = 0; x < LONG; x++) {
+            const bool left = x < LONG / 2;
+            pixels.insert(pixels.end(), {uint8_t(left ? 255 : 0), 0, uint8_t(left ? 0 : 255), 255});
+        }
+    d.app.drawing.add_reference("long", {{400, 300}, 380, 40}, LONG, HIGH, std::move(pixels), {});
+    CHECK(d.seen(300, 300) == 0xff0000);
+    CHECK(d.seen(500, 300) == 0x0000ff);
+}
+
+#ifndef __SANITIZE_ADDRESS__  // which needs all addresses for itself
+TEST_CASE("a file that memory is too small for leaves the drawing as it is") {
+    const Folder folder;
+    const std::string big = folder / "big.bloodraw";
+    std::ofstream(big) << "BLOODRAW";
+    REQUIRE(::truncate(big.c_str(), 1'000'000'000) == 0);
+    Hidden d;
+    samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
+    {
+        const Scarce memory(300'000'000);
+        d.load(big);
+        CHECK(d.app.note == "Could not open big.bloodraw: there is not enough memory");
+        d.add_ref_file(big);
+        CHECK(d.app.note == "Could not open big.bloodraw: there is not enough memory");
+    }
+    CHECK(d.app.is_unsaved());
+    CHECK(d.app.drawing.pixel(50, 50) == 0xff000000);
+}
+#endif

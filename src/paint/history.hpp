@@ -49,11 +49,13 @@ public:
     void note_change() { changes_++; }
     uint64_t kept() const { return kept_; }  // weight of the way back
     bool can_undo() const { return !back_.empty(); }
-    bool can_redo() const { return !forth_.empty(); }
+    // Also while the hand is still busy with a change that has come to nothing so far.
+    bool can_redo(const std::vector<Layer>& layers, const std::vector<Reference>& refs) const;
 
     void add(std::vector<Change> changes, uint64_t before, uint64_t after);
-    // For sliders and drags: goes on with the last step if that is the same kind of change of the same thing.
-    void go_on(Change c, uint64_t chosen);
+    // For sliders and drags: goes on with the last step if that is the same kind of change of the same thing. It is called
+    // before the change is made, since the hand is done with the last step otherwise, and that is looked at as it is now.
+    void go_on(Change c, uint64_t chosen, const std::vector<Layer>& layers, const std::vector<Reference>& refs);
     // The hand is done with the last change. If all is as it was before, there was none.
     void close(const std::vector<Layer>& layers, const std::vector<Reference>& refs);
 
@@ -64,8 +66,13 @@ public:
     std::vector<Old> lift_last(std::vector<Layer>& layers);
 
 private:
+    void push(std::vector<Change> changes, uint64_t before, uint64_t after);
+    void trim();
+    bool is_as_before(const std::vector<Layer>& layers, const std::vector<Reference>& refs) const;  // the last step
+
     std::deque<Step> back_;
     std::vector<Step> forth_;
+    std::vector<Step> aside_;  // the way forth, until it is clear whether the hand changes anything
     uint64_t kept_ = 0, state_ = 0, changes_ = 0;
     uint64_t last_ = 0;  // the highest state number given out
     bool open_ = false;  // the hand is still busy with the last step

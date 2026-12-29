@@ -80,8 +80,25 @@ What they do is in `README.md`, and how they differ from the present app in `NOT
   7.1 at most, which is about what a screen with 144 Hz allows. The rest is as fast as before. An area or a clipped layer adds
   less than 0.1.
 
+## A review of all the code
+
+Four agents each read a part of `src/`, and three others the changes that came of it. Nothing was mended without a test or program that failed
+before. How the app behaves differently is in `NOTES.md`.
+
+- `./check.sh`: 392 test cases with GCC and Clang, and 391 with the sanitizers, which cannot run the one that takes memory away. That build is
+  now made by Clang, with checks of the standard library and with new variables filled with a pattern.
+- Once more with other checks: the debug containers of the standard library with both compilers, threads, and memory that was never written.
+  The thread that makes the rescue copies was run beside painting, saving and loading, since no test in here does that.
+- Damaged drawings, images, fonts and texts, made up by libFuzzer: 10.5 million, without a fault.
+- `tools/compare.py --opened 0 300`: all the same to the last bit. `tools/exchange.py`: 4114 drawings, none with a difference.
+  `tools/rescue.py` has no differences. `tools/live.py` tells the same as before the review.
+- Speed, before and after, milliseconds a picture: airbrush 0.51 and 0.46, moving a piece 3.33 and 2.95, resizing it 3.90 and 3.49. The rest is
+  as fast as before. A drawing of 511 tiles that has a rescue copy is saved in 45 ms instead of 467.
+
 ## Open
 
+- Exporting a picture of 13 million pixels holds the app up for 1.6 seconds.
+- If the graphics driver has to start anew, the canvas is not sent to it again. There was no way to cause that here.
 - On a locked layer with see-through paint, each further click with the fill changes a few pixels at the edges of lines again.
 - A hard line ends up to 0.7 pixels short of the hand with a brush of 40 to 200 pixels, and up to 1 pixel with one of 500.
 - With Shift, a pen that slips 4 pixels or more while it is still being pressed draws the straight line with the pressure so far.
