@@ -48,7 +48,7 @@ how, and takes the place of section 7 of the specification. What follows from it
 - **Strokes and shapes** have other pixels, so the hashes of 24.2 for them no longer hold. The numbers in `stroke_tests`, `live_tests`,
   `fill_tests` and `lift_tests` are now those of this app. They only tell when something changes by accident.
 - **11.5, fill.** The edge of a hard line now fades over about 3 pixels instead of 1. So paint goes 3 pixels under a line instead of 2, or
-  clearing a place would leave a faint rim. Filling a place with the color that it has already does nothing.
+  clearing a place would leave a faint rim. Filling a place that is full of the color already does nothing.
 - **18.1, panels.** The Brush panel has a row more, for hardness and flow. In a window 800 high, the Layers panel shows 3 layers before it
   scrolls instead of 4.
 - **19.7, keys.** Shift with `[` and `]` changes the hardness, as in Photoshop. The smoothing went to Alt with `[` and `]`.
