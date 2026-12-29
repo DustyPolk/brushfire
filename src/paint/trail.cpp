@@ -47,6 +47,12 @@ void Trail::pull(double part) {
         tip_ = hand_;
 }
 
+void Trail::grip() {
+    tip_.pressure = b_.pressure = hand_.pressure;
+    tip_.tilt = b_.tilt = hand_.tilt;
+    if (!pending_) a_ = b_;
+}
+
 void Trail::follow(const Touch& t, std::vector<Link>& way) {
     const double ms = t.at_ns > at_ns_ ? double(t.at_ns - at_ns_) / 1e6 : 0;
     Link now = held(t);

@@ -23,11 +23,13 @@ public:
     float tilt_unit;
 
 private:
-    // How far a pen is tilted to the right and towards the hand, in degrees.
-    struct Lean {
+    struct Known {  // about a pen. SDL only tells what changes, and does not begin again when a pen comes back
         SDL_PenID pen;
-        float x = 0, y = 0;
+        float right = 0, near = 0;  // how far it is tilted to the right and towards the hand, in degrees
+        bool told_pressure = false;
+        int silent_moves = 0;       // with the tip down
     };
+    Known& known(SDL_PenID pen);
     // What all events of a pen tell but its coming and going.
     struct Pen {
         SDL_PenID which;
@@ -39,14 +41,12 @@ private:
     void pass_mouse(App& a, const SDL_Event& e);
     void pass_axis(App& a, const SDL_PenAxisEvent& e);
     void grab(App& a, Button button, const Pen& pen);
-    Hand hand_of(const Pen& pen) const;
+    Hand hand_of(const Pen& pen);
     template <class Event>
     static Pen pen_of(const Event& e) { return {e.which, e.pen_state, e.x, e.y, e.timestamp}; }
 
-    std::vector<Lean> leans_;  // SDL only tells what changes, and does not begin again when a pen comes back
+    std::vector<Known> pens_;
     float pressure_ = 0;       // told apart from where the pen is
-    bool told_pressure_ = false;
-    int silent_moves_ = 0;     // with the tip down
     std::optional<Button> grasp_;  // what the pen holds on with, if it does: its tip, or a switch on its side
     SDL_PenID pen_no_ = 0;         // which pen that is. The two ends of one pen count as two
     bool has_pen_ = false;  // from then on fingers do not paint, as a palm that rests on the screen is one as well

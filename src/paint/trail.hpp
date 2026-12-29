@@ -28,6 +28,7 @@ public:
 
     Link tip() const { return tip_; }    // where the smoothed tip is
     Link hand() const { return hand_; }  // and the hand
+    void grip();                         // the tip is held like the hand at once, though it may not be there yet
 
     // These add to `way` the places that come after the ones they have given before. A stretch of the curve is given
     // once the place after it is known, so the way ends a place behind the tip.

@@ -43,17 +43,23 @@ constexpr int SILENT = 3;  // moves with the tip down
 }  // namespace
 
 float Input::tilt(SDL_PenID pen) const {
-    const auto l = std::find_if(leans_.begin(), leans_.end(), [&](const Lean& o) { return o.pen == pen; });
-    if (l == leans_.end() || (l->x == 0 && l->y == 0)) return 0;
+    const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
+    if (k == pens_.end() || (k->right == 0 && k->near == 0)) return 0;
     constexpr double ONE = std::numbers::pi / 180;
-    return float(std::atan(std::hypot(std::tan(double(l->x) * ONE), std::tan(double(l->y) * ONE))) / ONE);
+    return float(std::atan(std::hypot(std::tan(double(k->right) * ONE), std::tan(double(k->near) * ONE))) / ONE);
 }
 
-Hand Input::hand_of(const Pen& pen) const {
+Input::Known& Input::known(SDL_PenID pen) {
+    const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
+    return k == pens_.end() ? pens_.emplace_back(Known{.pen = pen}) : *k;
+}
+
+Hand Input::hand_of(const Pen& pen) {
+    const Known& k = known(pen.which);
     const bool eraser = (pen.state & (SDL_PEN_INPUT_ERASER_TIP | SDL_PEN_INPUT_BUTTON_3)) != 0;
     // SDL does not say whether a pen can tell its pressure, and on Wayland tells it only after the touch. One that is still
     // silent after a few moves cannot, and presses fully like a mouse.
-    const bool full = !told_pressure_ && silent_moves_ >= SILENT;
+    const bool full = !k.told_pressure && k.silent_moves >= SILENT;
     return {double(pen.x) * density, double(pen.y) * density, full ? std::nullopt : std::optional(pressure_), tilt(pen.which), eraser, pen.at_ns};
 }
 
@@ -90,15 +96,14 @@ void Input::pass_mouse(App& a, const SDL_Event& e) {
 void Input::pass_axis(App& a, const SDL_PenAxisEvent& e) {
     if (e.axis == SDL_PEN_AXIS_PRESSURE) {
         pressure_ = e.value;
-        told_pressure_ = true;
+        known(e.which).told_pressure = true;
         // While it touches, a pen that only presses harder has not moved, but it still paints.
         if (grasp_ == Button::Left) a.follow(hand_of(pen_of(e)));
     }
     if (e.axis != SDL_PEN_AXIS_XTILT && e.axis != SDL_PEN_AXIS_YTILT) return;
-    auto l = std::find_if(leans_.begin(), leans_.end(), [&](const Lean& o) { return o.pen == e.which; });
-    if (l == leans_.end()) l = leans_.insert(l, Lean{e.which});
+    Known& k = known(e.which);
     // Nothing is flatter than flat.
-    (e.axis == SDL_PEN_AXIS_XTILT ? l->x : l->y) = std::clamp(e.value * tilt_unit, -89.0f, 89.0f);
+    (e.axis == SDL_PEN_AXIS_XTILT ? k.right : k.near) = std::clamp(e.value * tilt_unit, -89.0f, 89.0f);
 }
 
 void Input::pass(App& a, const SDL_Event& e) {
@@ -121,7 +126,7 @@ void Input::pass(App& a, const SDL_Event& e) {
                 if (!finger_) return;
                 a.lose_hand();
             }
-            if (grasp_ == Button::Left) silent_moves_++;
+            if (grasp_ == Button::Left) known(e.pmotion.which).silent_moves++;
             a.follow(hand_of(pen_of(e.pmotion)));
             break;
         case SDL_EVENT_PEN_AXIS: pass_axis(a, e.paxis); break;
@@ -130,7 +135,7 @@ void Input::pass(App& a, const SDL_Event& e) {
             if (!grasp_) grab(a, tip_of(e.ptouch.pen_state), pen_of(e.ptouch));
             break;
         case SDL_EVENT_PEN_UP:
-            if (grasp_ == Button::Left) silent_moves_ = SILENT;  // a pen that can tell has told by now
+            if (grasp_ == Button::Left) known(e.ptouch.which).silent_moves = SILENT;  // a pen that can tell has told by now
             if (grasp_) a.release(*grasp_, hand_of(pen_of(e.ptouch)));
             grasp_.reset();
             pressure_ = 0;

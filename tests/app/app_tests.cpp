@@ -1112,6 +1112,33 @@ TEST_CASE("the straight line does not trail the hand, and the stroke goes on wit
     CHECK(paints_at(a, 200, 300));
 }
 
+TEST_CASE("a straight line does not bend toward where the hand goes next") {
+    App a = small();
+    a.brushes[0].size = 4;
+    click(a, 200, 300);
+    a.key(KEY_SHIFT, {.shift = true}, false);
+    a.press(Button::Left, hand(600, 300, 100));
+    for (uint64_t i = 1; i <= 10; i++) a.follow(hand(600, 300 + double(i) * 30, 100 + i * 8));
+    a.release(Button::Left, hand(600, 600, 200));
+    a.tick(0);
+    for (int x = 210; x < 590; x++) {
+        CHECK((a.drawing.pixel(x, 299) >> 24) > 200);
+        CHECK((a.drawing.pixel(x, 303) >> 24) < 60);
+    }
+}
+
+TEST_CASE("the straight line comes from where the last stroke stopped painting") {
+    App a = small();
+    a.press(Button::Left, hand(200, 300, 0));
+    a.follow(hand(300, 300, 50));
+    with_ctrl(a, 'z');
+    a.follow(hand(500, 100, 100));
+    a.release(Button::Left, hand(500, 100, 110));
+    shift_click(a, 300, 500);
+    CHECK(paints_at(a, 300, 400));
+    CHECK(!paints_at(a, 400, 300));
+}
+
 TEST_CASE("undoing while the button is held takes all of the straight line away") {
     App a = small();
     click(a, 200, 300);

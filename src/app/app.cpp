@@ -612,6 +612,7 @@ void App::say(std::string text) {
 }
 
 void App::tick(uint64_t now_ns) {
+    if (const Ruling* r = std::get_if<Ruling>(&hold_); r && now_ns >= r->until) rule();
     drawing.tick(now_ns);
     if (const double way = rows_pass(); way != 0 && now_ns >= scrolled_ns_ + ROW_NS) {
         scrolled_ns_ = now_ns;

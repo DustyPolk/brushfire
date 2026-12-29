@@ -374,6 +374,49 @@ TEST_CASE("shift and the tip of the pen draw a line that has the pressure of the
     }
 }
 
+TEST_CASE("a straight line has the hardest press of the tap that draws it") {
+    for (bool held : {false, true}) {
+        CAPTURE(held);
+        Tester t;
+        set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
+        t.pen_line(100, 300, 1);
+        t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
+        t.pen_moves_to(1000, 700, 300);
+        t.pen_touches(true, 1000, 700, 300);
+        for (uint64_t k = 1; k <= 8; k++) t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.08f * float(k), 1000 + k * 5, 700, 300);
+        CHECK(t.a.is_busy());
+        CHECK(t.width_at(500, 300) == 0);
+        // It comes by itself, or when the pen leaves.
+        if (held) t.a.tick(at(1080));
+        else t.pen_touches(false, 1045, 700, 300);
+        t.a.tick(at(1090));
+        for (int64_t x : {350, 500, 650, 695}) CHECK(std::abs(t.width_at(x, 300) - 19) <= 1);
+    }
+}
+
+TEST_CASE("the line leaves the first touch of the pen as wide as that") {
+    for (float smooth : {0.0f, 0.1f, 0.5f}) for (bool rests : {false, true}) {
+        CAPTURE(smooth);
+        CAPTURE(rests);
+        Tester t;
+        set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, smooth};
+        t.pen_touches(true, 0, 200, 300);
+        t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.6f, 0, 200, 300, SDL_PEN_INPUT_DOWN);
+        for (uint64_t k = 1; k <= 60; k++) t.pen_moves_to(k * 8 + (rests ? 300 : 0), 200 + double(k) * 4, 300, SDL_PEN_INPUT_DOWN);
+        t.pen_touches(false, 900, 440, 300);
+        for (int64_t x = 200; x < 440; x++) CHECK(std::abs(t.width_at(x, 300) - 18) <= 1);
+    }
+}
+
+TEST_CASE("what one pen cannot tell, another one may") {
+    Tester t;
+    set(t.a, Tool::Ink) = {Tool::Ink, 20, 1, 0};
+    t.pen_line(200, 300, 0.5f);
+    t.pen_touches(true, 1000, 200, 500, SDL_PEN_INPUT_DOWN, 7);
+    t.pen_touches(false, 1010, 200, 500, 0, 7);
+    CHECK(std::abs(t.width_at(200, 500) - 20) <= 1);
+}
+
 TEST_CASE("the eraser rubs freely, whatever was drawn before") {
     Tester t;
     click_on(t.a, Panel::Brushes, Spot::draws(Draws::Ellipse));

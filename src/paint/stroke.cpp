@@ -51,8 +51,8 @@ void Stroke::follow(Touch t) {
     if (!still_ || feel_.blends || feel_.builds) return;
     const Nib n = nib(hand.pressure, hand.tilt);
     if (n.radius > dot_.radius + 0.2f || n.opacity > dot_.opacity + 0.04f) {
-        const Link tip = trail_.tip();
-        dab({tip.x, tip.y, hand.pressure, hand.tilt}, 1);
+        trail_.grip();  // or the line would leave the dot with a thin neck
+        dab(trail_.tip(), 1);
         dot_ = n;
     }
 }

@@ -14,6 +14,7 @@ namespace {
 
 constexpr double HANDY = 11;  // a handle can be taken hold of from this many units away
 constexpr double LEAST = 4;   // units that the hand has to go before it draws a shape and not just clicks
+constexpr uint64_t PRESS_NS = 60'000'000;  // that a pen has for pressing as hard as it is about to
 constexpr double SLIPS = 5;   // units that it may slip on a layer's row before the layer goes along
 
 double far(Point a, Point b) { return length(minus(a, b)); }
@@ -119,23 +120,23 @@ void App::press(Button button, const Hand& hand) {
     }
     // With Shift a straight line leads here from where the last one ended.
     const std::optional<Point> from = mods_.shift ? left_off_ : std::nullopt;
-    // A pen that has only just touched may not have told how hard it presses, and the whole line is to have that.
-    if (from && hand.pressure == 0.0f) hold_ = Stroking{from};
-    else {
-        hold_ = Stroking{};
-        put_down(hand, from);
-    }
+    if (from && hand.pressure) hold_ = Ruling{*from, hand, hand.at_ns + PRESS_NS};
+    else put_down(hand, from);
 }
 
 // Puts the brush on the canvas. With a place to come from it draws a straight line from there first, and goes on without
 // smoothing, so that the line is at the hand at once.
 void App::put_down(const Hand& hand, std::optional<Point> from) {
+    hold_ = Stroking{};
     Brush b = held_brush();
     Touch t = touch(hand);
     if (from) b.smooth = 0, t.x = from->x, t.y = from->y;
     const uint32_t c = use_color();
     drawing.press(b, c, camera.zoom, t);
-    if (from) drawing.follow(touch(hand));
+    if (from) {
+        drawing.follow(touch(hand));
+        drawing.tick(hand.at_ns + PRESS_NS);  // as if it rested, so that the line does not bend toward where the hand goes next
+    }
     left_off_ = place_at(hand.x, hand.y);
 }
 
@@ -193,16 +194,23 @@ Area App::sight() const {
             whole_number<int64_t>(std::ceil(top.y))};
 }
 
+// Draws the straight line that waits for the pen, unless that has not pressed at all yet.
+void App::rule() {
+    if (const Ruling* r = std::get_if<Ruling>(&hold_); r && r->to.pressure != 0.0f) put_down(Hand(r->to), Point(r->from));
+}
+
 void App::follow(const Hand& hand) {
     pointer = {hand.x, hand.y};
     turned_ = hand.eraser;
     tilt_ = hand.tilt;
     point();
-    if (Stroking* s = std::get_if<Stroking>(&hold_)) {
-        if (s->from && hand.pressure == 0.0f) return;
-        if (s->from) put_down(hand, std::exchange(s->from, {}));
-        else drawing.follow(touch(hand));
-        left_off_ = place_at(hand.x, hand.y);
+    if (Ruling* r = std::get_if<Ruling>(&hold_)) {
+        r->to.pressure = std::max(r->to.pressure.value_or(1), hand.pressure.value_or(1));
+        if (far({hand.x, hand.y}, {r->to.x, r->to.y}) >= LEAST * scale) rule();
+    }
+    if (holds<Stroking>()) {
+        drawing.follow(touch(hand));
+        if (drawing.tip()) left_off_ = place_at(hand.x, hand.y);
     } else if (Panning* last = std::get_if<Panning>(&hold_)) {
         camera.pan(hand.x - last->x, hand.y - last->y);
         *last = {hand.x, hand.y};
@@ -226,6 +234,7 @@ void App::release(Button button, const Hand& hand) {
     // The button that does not hold anything has nothing to let go.
     if (button == Button::Right || (button == Button::Middle && !holds<Panning, Turning>()) || (button == Button::Pick && !holds<Dropping>())) return;
     follow(hand);
+    rule();
     if (holds<Cutting>()) end_cut();
     if (holds<Roping>()) close_rope();
     const Hold held = std::exchange(hold_, Nothing{});
@@ -271,7 +280,7 @@ void App::stretch() {
 // Makes the last line into the shape it was meant to be, or a shape into a more regular one. The hand need not let go
 // first, and has nothing in it afterwards.
 void App::perfect() {
-    if (holds<Stroking, Shaping, Pulling, Posing>()) hold_ = Nothing{};
+    if (holds<Stroking, Ruling, Shaping, Pulling, Posing>()) hold_ = Nothing{};
     selected_ref.reset();
     if (!drawing.perfect()) say("Draw a line or a shape first. Then S makes it perfect.");
 }
@@ -384,7 +393,7 @@ Cursor App::cursor() const {
 }
 
 std::optional<App::Ring> App::ring() const {
-    const bool painting = holds<Stroking>() || (!is_holding() && !hover);
+    const bool painting = holds<Stroking, Ruling>() || (!is_holding() && !hover);
     if (!pointer || !painting || takes_aim() || grip() || over_ref()) return {};
     // These take no brush.
     if ((draws == Draws::Fill || draws == Draws::Select) && !turned_ && !is_holding()) return {};

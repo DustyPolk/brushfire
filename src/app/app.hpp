@@ -83,7 +83,7 @@ public:
     size_t first_row() const;                // so many are above the first one in sight
     size_t first_ref_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
-    bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0; }  // needs one picture after the other
+    bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || holds<Ruling>(); }  // needs one picture after the other
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
     std::string name() const;        // of the drawing's file, or what a drawing without one is called
@@ -139,7 +139,13 @@ public:
 private:
     // What the hand is holding on to.
     struct Nothing {};
-    struct Stroking { std::optional<paint::Point> from; };  // a straight line is still to come from there
+    struct Stroking {};
+    // A pen has only just touched, and does not press as hard yet as it is about to. A straight line waits for that.
+    struct Ruling {
+        paint::Point from;
+        Hand to;  // with the hardest press so far
+        uint64_t until;
+    };
     struct Panning { double x, y; };      // by the pixel that was under the hand last
     struct Turning { double behind; };    // around the middle of the window; so far the canvas is behind the hand
     struct Pressing { Spot spot; };       // a thing on a panel
@@ -151,7 +157,7 @@ private:
     struct Cutting { paint::Point from; };                      // the far corner of a part of the canvas
     struct Roping {};                                           // the end of a line around something
     struct Posing { uint64_t id; paint::Grip grip; paint::Point from; paint::Pose start; };  // a reference image
-    using Hold = std::variant<Nothing, Stroking, Panning, Turning, Pressing, Dragging, Carrying, Dropping, Shaping, Pulling, Cutting, Roping, Posing>;
+    using Hold = std::variant<Nothing, Stroking, Ruling, Panning, Turning, Pressing, Dragging, Carrying, Dropping, Shaping, Pulling, Cutting, Roping, Posing>;
     template <class... T>
     bool holds() const { return (std::holds_alternative<T>(hold_) || ...); }
 
@@ -177,6 +183,7 @@ private:
     paint::Brush held_brush() const;
     bool takes_aim() const;
     void put_down(const Hand& hand, std::optional<paint::Point> from);
+    void rule();
     bool layer_takes_paint();
     void fill_at(const Hand& hand);
     paint::Area sight() const;
