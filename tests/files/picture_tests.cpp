@@ -45,7 +45,7 @@ TEST_CASE("a picture shows the layers the way they are seen") {
     d.toggle_layer(d.layer().id);
     const Image p = picture(d).image;
     const Area a = *d.bounds();
-    CHECK(p.h == 12 + 32);
+    CHECK(p.h == 16 + 32);
     CHECK(shown(p, a, 200, 100) == 0xff800080);
     CHECK(shown(p, a, 400, 100) == 0xff0000ff);
     d.toggle_layer(d.layers()[0].id);

@@ -37,11 +37,11 @@ bool all_solid(const Drawing& d, int64_t x0, int64_t x1, int64_t y) {
 
 }  // namespace
 
-TEST_CASE("the reference fill, pixel by pixel (24.2)") {
+TEST_CASE("a filled shape comes out bit for bit as before") {
     Drawing d;
     d.begin_shape(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false), LINER, 0, 1);
     CHECK(d.fill(200, 200, 0x2040ff, {0, 0, 500, 400}) == Filled::Done);
-    CHECK(print_of(d.layer().sheet) == Print{8252032690635772997u, 4, 31678208, {47, 47, 453, 353}});
+    CHECK(print_of(d.layer().sheet) == Print{8522331810261644607u, 4, 31706477, {46, 46, 454, 354}});
 }
 
 TEST_CASE("a closed box is filled into its corners, and nothing around it") {

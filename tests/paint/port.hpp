@@ -1,4 +1,4 @@
-// The loops of sections 5.5, 7.3 and 7.4 as the specification gives them, one pixel after the other. The engine does the
+// The loops that lay paint on tiles, one pixel after the other. The engine does the
 // same eight pixels at a time, and `loop_tests` checks that not a bit is different.
 #pragma once
 
@@ -7,6 +7,7 @@
 #include "paint/cover.hpp"
 #include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
+#include "paint/smear.hpp"
 
 namespace port {
 
@@ -14,60 +15,71 @@ using namespace paint;
 
 
 // port: coverage
-inline bool cover_line(float* amount, Patch on, Spot p, Spot q, float soft, const float* grain) {
-    float dx = q.x - p.x, dy = q.y - p.y, len2 = dx * dx + dy * dy, along = len2 > 0 ? 1.0f / len2 : 0.0f, most = 0;
+inline bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
+    const Tip& tip = dab.tip;
+    const float outer = tip.tiny ? tip.extent + 0.75f : tip.extent;
+    bool any = false;
     for (int y = on.y0; y < on.y1; y++) {
-        float uy = float(y) + 0.5f - p.y;
-        for (int x8 = on.x0 & 0xf8; x8 < on.x1; x8 += 8) for (int k = 0; k < 8; k++) {
-            int at = y * SIDE + x8 + k;
-            float ux = (float(x8) - p.x) + (float(k) + 0.5f);
-            float t = clamp((ux * dx + uy * dy) * along, 0.0f, 1.0f);
-            float ex = ux - t * dx, ey = uy - t * dy, off = std::sqrt(ex * ex + ey * ey);
-            float radius = p.radius + t * (q.radius - p.radius);
-            float fade = std::max(radius * soft, 1.0f);
-            float c = clamp((radius + 0.5f - off) / fade, 0.0f, 1.0f);
-            if (soft > 0) c = c * c * (3.0f - 2.0f * c);
-            c = c * (p.strength + t * (q.strength - p.strength));
-            if (grain) {  // a light hand reaches only the hills of the paper
-                float depth = 1.0f - grain[at];
-                float g = clamp((c * 1.45f - depth) * 2.6f, 0.0f, 1.0f);
-                c = g * (0.3f + 0.7f * std::min(c, 1.0f));
+        const float uy = float(y) + 0.5f - dab.y, room = outer * outer - uy * uy;
+        if (room <= 0) continue;
+        const float half = std::sqrt(room);
+        const int x0 = std::max(on.x0, int(std::max(std::floor(dab.x - half), 0.0f))) & ~7;
+        const int x1 = std::min(on.x1, int(std::max(std::ceil(dab.x + half), 0.0f)));
+        const float vy = float(y) + 0.5f - done.y, left = done.radius * done.radius - vy * vy;
+        for (int x8 = x0; x8 < x1; x8 += 8) {
+            any = true;
+            // A block is left alone only as a whole.
+            if (done.radius > 0 && left > 0 && float(x8) >= done.x - std::sqrt(left) - 0.5f && float(x8) <= done.x + std::sqrt(left) - 7.5f)
+                continue;
+            for (int k = 0; k < 8; k++) {
+                const float ux = (float(x8) - dab.x) + (float(k) + 0.5f);
+                float much = 0;
+                if (!tip.tiny) much = falloff(tip, std::sqrt(ux * ux + uy * uy));
+                else {
+                    for (int j = 0; j < 4; j++) {
+                        const float sy = uy + (float(j) * 0.25f - 0.375f);
+                        for (int i = 0; i < 4; i++) {
+                            const float sx = ux + (float(i) * 0.25f - 0.375f);
+                            much += falloff(tip, std::sqrt(sx * sx + sy * sy));
+                        }
+                    }
+                    much *= 1.0f / 16.0f;
+                }
+                float& c = amount[y * SIDE + x8 + k];
+                const float v = much * dab.flow;
+                if (c < dab.opacity) c = v < 1.0f ? c + v * (dab.opacity - c) : dab.opacity;
             }
-            most = std::max(most, c);
-            amount[at] = std::max(amount[at], c);
         }
     }
-    return most > 0;
+    return any;
 }
-inline bool cover_puff(float* amount, Patch on, Spot p) {
-    float tight = 1.0f / (p.radius * p.radius), most = 0;
-    for (int y = on.y0; y < on.y1; y++) {
-        float uy = float(y) + 0.5f - p.y;
-        for (int x8 = on.x0 & 0xf8; x8 < on.x1; x8 += 8) for (int k = 0; k < 8; k++) {
-            int at = y * SIDE + x8 + k;
-            float ux = (float(x8) - p.x) + (float(k) + 0.5f);
-            float near = std::max(1.0f - (ux * ux + uy * uy) * tight, 0.0f), c = near * near * p.strength;
-            most = std::max(most, c);
-            amount[at] = amount[at] + (1.0f - amount[at]) * c;
-        }
-    }
-    return most > 0;
-}
-inline void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps) {
+inline void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps,
+                  Paper paper, const Noise* noise) {
     for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < ((on.x1 + 7) & ~7); x++) {
         size_t at = size_t(y * SIDE + x);
         uint32_t old = before.empty() ? 0 : before[at], out = 0;
-        float k = amount[at] * opacity;
+        float k = amount[at];
+        if (paper.grain) {
+            float depth = 1.0f - paper.grain[at];
+            float g = clamp((k * paper.deep * 1.45f - depth) * 2.6f, 0.0f, 1.0f);
+            k = g * (0.3f + 0.7f * k);
+        }
+        k *= opacity;
         float share = (keeps ? 0.0f : 1.0f) + channel(old, 24) * (keeps ? 1.0f / 255.0f : 0.0f);
+        float round = 0.5f;
+        if (noise) {
+            uint32_t h = (noise->x + uint32_t(x)) * 0x9e3779b1u + (noise->y + uint32_t(y)) * 0x85ebca77u + noise->seed * 0xc2b2ae3du;
+            h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+            h = (h ^ (h >> 12)) * 0x297a2d39u;
+            round += float(h >> 16) * (0.98f / 65536.0f) - 0.49f;
+        }
         for (int s = 0; s < 32; s += 8) {
             float c = channel(old, s);
-            out |= uint32_t(c + (channel(paint, s) * share - c) * k + 0.5f) << s;
+            out |= uint32_t(c + (channel(paint, s) * share - c) * k + round) << s;
         }
         to[at] = out;
     }
 }
-
-
 
 // port: smear
 inline void refine(float* fine, const Pixels& from, Patch on) {
@@ -88,30 +100,22 @@ inline void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch
         } else to[at] = whole(r, g, b, a);
     }
 }
-inline void smear(float* fine, float* carried, Patch on, int64_t cx, int64_t cy, int64_t side, Spot p, float keep, float lay) {
-    const int64_t all = side * side;
-    const float tight = 1.0f / (p.radius * p.radius);
+inline void smear(float* fine, Finger& finger, Patch on, int64_t cx, int64_t cy, float strength, bool first) {
+    const int64_t side = finger.side, plane = side * side;
     for (int y = on.y0; y < on.y1; y++) {
-        float uy = float(y) + 0.5f - p.y, room = p.radius * p.radius - uy * uy;
-        if (room <= 0) continue;
-        float half = std::sqrt(room);
-        int x = std::max(on.x0, int(std::max(std::floor(p.x - half), 0.0f)));
-        int end = std::min(on.x1, int(std::max(std::ceil(p.x + half), 0.0f)));
-        int64_t shift = (int64_t(y) - cy) * side - cx;
-        while (x < end) {
-            const bool eight = x + 8 <= end;  // the last few pixels go one by one
-            const int first = x, n = eight ? 8 : 1;
-            for (int k = 0; k < n; k++, x++) {
-                float ux = eight ? (float(first) - p.x) + (float(k) + 0.5f) : float(x) + 0.5f - p.x;
-                float near = std::max(1.0f - (ux * ux + uy * uy) * tight, 0.0f);
-                float much = near * near * lay;
-                int at = y * SIDE + x;
-                for (int i = 0; i < 4; i++) {
-                    float& c = carried[x + shift + i * all];
-                    float& f = fine[at + i * AREA];
-                    float old = f, paint = old + (c - old) * keep;
-                    c = paint;  // what it passes mixes into what it carries
-                    f = eight ? old + (paint - old) * much : old + (paint - old) * near * near * lay;
+        const int64_t j = y - cy;
+        if (j < 0 || j >= side) continue;
+        for (int x = on.x0; x < on.x1; x++) {
+            const int64_t i = x - cx;
+            if (i < finger.from[size_t(j)] || i >= finger.to[size_t(j)]) continue;
+            for (int k = 0; k < 4; k++) {
+                float& c = finger.carried[size_t(k * plane + j * side + i)];
+                float& f = fine[k * AREA + y * SIDE + x];
+                const float was = f;
+                if (first) c = was;
+                else {
+                    f = was + (c - was) * (finger.tip[size_t(j * side + i)] * strength);
+                    c = c * strength + was * (1.0f - strength);
                 }
             }
         }

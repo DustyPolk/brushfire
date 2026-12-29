@@ -33,7 +33,7 @@ constexpr Grip edge(double x, double y) { return {GripKind::Edge, 0, x, y}; }
 
 }  // namespace
 
-TEST_CASE("the reference shapes, pixel by pixel (24.2)") {
+TEST_CASE("some shapes come out bit for bit as before") {
     const Brush ink{Tool::Ink, 6, 1, 0};
     auto print = [&](Shape s) {
         Drawing d;
@@ -41,9 +41,9 @@ TEST_CASE("the reference shapes, pixel by pixel (24.2)") {
         d.settle();
         return print_of(d.layer().sheet);
     };
-    CHECK(print(Shape::formed(Form::Ellipse, {50, 50}, {250, 150}, false)) == Print{3010717847977422829u, 1, 741464, {47, 47, 253, 153}});
-    CHECK(print({Curve{{{40, 60}, {90, 10}, {160, 240}, {230, 120}}}}) == Print{4727379089170591725u, 1, 384741, {37, 49, 233, 159}});
-    CHECK(print(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false)) == Print{11939544597353566401u, 4, 2140028, {47, 47, 453, 353}});
+    CHECK(print(Shape::formed(Form::Ellipse, {50, 50}, {250, 150}, false)) == Print{7877144214597758957u, 1, 757512, {46, 46, 254, 154}});
+    CHECK(print({Curve{{{40, 60}, {90, 10}, {160, 240}, {230, 120}}}}) == Print{18057863000821297133u, 1, 392657, {36, 48, 234, 159}});
+    CHECK(print(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false)) == Print{17689836016798634177u, 4, 2196725, {46, 46, 454, 354}});
 }
 
 TEST_CASE("a line that was made perfect comes back by undoing, pixel by pixel") {
@@ -51,7 +51,7 @@ TEST_CASE("a line that was made perfect comes back by undoing, pixel by pixel") 
         CAPTURE(name_of(b.tool));
         Drawing d;
         // Something to rub out, and something below that must not change.
-        draw(d, with(INK, 300), RED, 1.0f, {{200, 300}, {400, 300}});
+        draw(d, with(INK, 200), RED, 1.0f, {{200, 300}, {400, 300}});
         const uint64_t bare = hash_of(d);
         draw_circle(d, with(b, 14));
         const uint64_t by_hand = hash_of(d), state = d.history().state();

@@ -14,7 +14,7 @@ Drawing scene(double dx = 0, double dy = 0) {
     Drawing d;
     draw(d, BRICK, 0x0000ff, 1.0f, {{200 + dx, 200 + dy}, {200 + dx, 400 + dy}});
     draw(d, BRICK, 0x00ff00, 1.0f, {{400 + dx, 200 + dy}, {400 + dx, 400 + dy}});
-    draw(d, {Tool::Air, 50, 0.5f, 0}, 0xff0000, 1.0f, {{150 + dx, 300 + dy}, {450 + dx, 300 + dy}});
+    draw(d, {Tool::Air, 50, 0.5f, 0, 0, 0.3f}, 0xff0000, 1.0f, {{150 + dx, 300 + dy}, {450 + dx, 300 + dy}});
     return d;
 }
 
@@ -44,14 +44,14 @@ Area bounds_of(const Drawing& d) {
 
 }  // namespace
 
-TEST_CASE("the reference piece, pixel by pixel (24.2)") {
+TEST_CASE("a turned piece comes out bit for bit as before") {
     Drawing d;
     d.begin_shape(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false), {Tool::Ink, 6, 1, 0}, 0, 1);
     CHECK(d.fill(200, 200, 0x2040ff, {0, 0, 500, 400}) == Filled::Done);
     CHECK(d.take_up() == Picked::Done);
     d.pull(TURN, {250, 0}, {400, 60}, true);
     d.settle();
-    CHECK(print_of(d.layer().sheet) == Print{15365921364219688389u, 7, 31667363, {-2, -52, 502, 452}});
+    CHECK(print_of(d.layer().sheet) == Print{13345102647957865545u, 7, 31699513, {-2, -52, 502, 452}});
 }
 
 TEST_CASE("taking up a piece and setting it down changes nothing") {
@@ -208,8 +208,9 @@ TEST_CASE("a piece gets bigger and smaller, and fine lines become an even grey")
     const Area big = bounds_of(d);
     CHECK(std::abs(big.x1 - big.x0 - 2 * (b.x1 - b.x0)) <= 2);
     // The first line is 8 wide now, and as black as ever.
-    CHECK(alpha(d, b.x0 + 4, 600) == 255);
-    CHECK(alpha(d, b.x0 + 12, 600) == 0);
+    const int64_t first = b.x0 + 2 * (102 - b.x0);
+    CHECK(alpha(d, first, 600) == 255);
+    CHECK(alpha(d, first + 8, 600) == 0);
 }
 
 TEST_CASE("what is set down goes over what is there") {

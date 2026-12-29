@@ -13,10 +13,11 @@ TEST_CASE("a dot of ink is round and as wide as the brush") {
     draw(d, INK, RED, 1.0f, {{100, 100}});
     CHECK(d.pixel(100, 100) == 0xff0000ff);
     CHECK(thickness(d, 100, 50, 150) == 10);
-    // Its corners are clear, and nothing went beyond it.
-    CHECK(alpha(d, 95, 95) == 0);
-    CHECK(alpha(d, 100, 106) == 0);
-    CHECK(d.layer().sheet.bounds() == Area{95, 95, 105, 105});
+    // Its corners are all but clear, and its edge fades out over a little more than a pixel.
+    CHECK(alpha(d, 95, 95) < 8);
+    CHECK(alpha(d, 100, 106) < 8);
+    CHECK(alpha(d, 100, 107) == 0);
+    CHECK(d.layer().sheet.bounds() == Area{93, 93, 107, 107});
 }
 
 TEST_CASE("a line has no seams where tiles meet") {
@@ -55,20 +56,9 @@ TEST_CASE("pressing harder makes ink wider") {
     draw(d, ink, BLACK, 0.1f, {{50, 50}, {100, 50}, {150, 50}});
     draw(d, ink, BLACK, 1.0f, {{50, 150}, {100, 150}, {150, 150}});
     int light = thickness(d, 100, 0, 100);
-    CHECK(light >= 8);
-    CHECK(light <= 11);
+    CHECK(light >= 3);
+    CHECK(light <= 5);
     CHECK(thickness(d, 100, 100, 200) == 40);
-}
-
-TEST_CASE("a mouse draws a thinner line when it is flicked") {
-    Drawing slow, fast;
-    std::vector<Point> steps, leaps;
-    for (int i = 0; i < 200; i++) steps.push_back({double(i), 50});
-    for (int i = 0; i < 20; i++) leaps.push_back({i * 60.0, 50});
-    draw(slow, with(INK, 40), BLACK, {}, steps);
-    draw(fast, with(INK, 40), BLACK, {}, leaps);
-    CHECK(thickness(slow, 150, 0, 100) >= 38);
-    CHECK(thickness(fast, 900, 0, 100) < 20);
 }
 
 TEST_CASE("a click of the mouse leaves a whole dot") {
@@ -130,19 +120,19 @@ TEST_CASE("an eraser takes paint away, and a tile with nothing left on it goes")
 TEST_CASE("an airbrush is soft, and sprays on while it is held still") {
     Drawing d;
     Touch t{128, 128, {}, 0, 1'000'000'000};
-    d.press({Tool::Air, 100, 1, 0}, BLACK, 1, t);
+    d.press({Tool::Air, 100, 1, 0, 0, 0.1f}, BLACK, 1, t);
     d.tick(t.at_ns + 1'000'000);
     uint32_t first = alpha(d, 128, 128);
-    for (uint64_t i = 1; i <= 60; i++) d.tick(t.at_ns + i * 7'000'000);
+    for (uint64_t i = 1; i <= 200; i++) d.tick(t.at_ns + i * 7'000'000);
     uint32_t later = alpha(d, 128, 128);
     d.lift();
     CHECK(first > 0);
-    CHECK(first < 40);
+    CHECK(first < 60);
     CHECK(later > first * 3);
     // It thins out towards the edge.
     CHECK(alpha(d, 153, 128) < later);
     CHECK(alpha(d, 153, 128) > alpha(d, 170, 128));
-    CHECK(alpha(d, 185, 128) == 0);
+    CHECK(alpha(d, 215, 128) == 0);
 }
 
 TEST_CASE("a flick far out only takes up the tiles near its line") {
@@ -160,10 +150,10 @@ TEST_CASE("a flick far out only takes up the tiles near its line") {
 
 TEST_CASE("an airbrush fades out where its stroke ends") {
     Drawing d;
-    draw(d, {Tool::Air, 100, 1, 0}, BLACK, {}, {{100, 100}, {150, 100}, {200, 100}, {250, 100}});
+    draw(d, {Tool::Air, 100, 1, 0, 0, 0.1f}, BLACK, {}, {{100, 100}, {150, 100}, {200, 100}, {250, 100}});
     // No step anywhere across the end of the stroke.
-    for (int x = 200; x < 310; x++) CHECK(int(alpha(d, x, 100)) - int(alpha(d, x + 1, 100)) < 12);
-    CHECK(alpha(d, 305, 100) == 0);
+    for (int x = 200; x < 340; x++) CHECK(int(alpha(d, x, 100)) - int(alpha(d, x + 1, 100)) < 12);
+    CHECK(alpha(d, 340, 100) == 0);
 }
 
 // Smoothing
@@ -233,18 +223,19 @@ TEST_CASE("the line catches up with a hand that waits") {
     Drawing d;
     scribble(d, smooth(INK, 1), MOUSE, 500, [](double ms) { return Point{ms, 100}; });
     REQUIRE(d.tip());
-    CHECK(d.tip()->x < 420);
-    CHECK(d.tip()->x > 300);
-    for (uint64_t i = 0; i < 150; i++) d.tick(1'500'000'000 + i * 7'000'000);
+    CHECK(d.tip()->x < 300);
+    CHECK(d.tip()->x > 200);
+    // A step for every 50 ms, each a twentieth of what is left.
+    for (uint64_t i = 0; i < 1000; i++) d.tick(1'500'000'000 + i * 7'000'000);
     CHECK(std::abs(d.tip()->x - 500) < 1);
     CHECK(std::abs(d.tip()->y - 100) < 1);
     d.lift();
     CHECK(!d.tip());
 }
 
-TEST_CASE("smoothing leaves a corner where it was") {
+TEST_CASE("smoothing rounds a corner off, the more of it the more") {
     struct Want { float smooth; double most; };
-    for (Want w : {Want{0, 6}, {0.5f, 28}, {1, 64}}) {
+    for (Want w : {Want{0, 6}, {0.5f, 40}, {1, 52}}) {
         Drawing d;
         scribble(d, smooth(with(INK, 2), w.smooth), HARD, 1000,
                  [](double ms) { return ms < 500 ? Point{ms * 0.6, 0} : Point{300, (ms - 500) * 0.6}; });
@@ -265,8 +256,8 @@ TEST_CASE("thick and thin stay where the pen pressed, however far the line trail
     CHECK(thickness(d, 600, 50, 150) <= 16);
     int x = 300;
     while (thickness(d, x, 50, 150) > 26) x++;
-    CHECK(x > 390);
-    CHECK(x < 450);
+    CHECK(x > 360);
+    CHECK(x < 420);
 }
 
 TEST_CASE("a quick tap of the pen leaves its whole dot with smoothing too") {

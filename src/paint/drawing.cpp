@@ -99,14 +99,14 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
 // Shapes
 
 void Drawing::go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line) {
-    // Where it goes is told by the shape alone.
-    Stroke stroke(brush, color, layer().locked, zoom, Touch{}, paper_grain(), layers_[at_].sheet);
+    // Where it goes is told by the shape alone. The time only chooses the noise that rounds soft paint.
+    Stroke stroke(brush, color, layer().locked, zoom, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet);
     live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});
 }
 
 void Drawing::begin_shape(Shape shape, Brush brush, uint32_t color, double zoom) {
     settle();
-    go_live(std::move(shape), brush, color, zoom, {feel_of(brush.tool).mouse}, {});
+    go_live(std::move(shape), brush, color, zoom, {1.0f}, {});
 }
 
 void Drawing::reshape(Shape shape) {

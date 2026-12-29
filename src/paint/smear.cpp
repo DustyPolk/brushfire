@@ -27,41 +27,73 @@ void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bo
     }
 }
 
-void smear(float* fine, float* carried, Patch on, int64_t cx, int64_t cy, int64_t side, Spot p, float keep, float lay) {
-    const int64_t plane = side * side;
-    const float tight = 1.0f / (p.radius * p.radius);
-    for (int y = on.y0; y < on.y1; y++) {
-        const float uy = float(y) + 0.5f - p.y, room = p.radius * p.radius - uy * uy;
+Finger finger_of(const Tip& tip) {
+    Finger f;
+    // Even, so that its middle is between pixels, and with room for the edge of a tiny tip.
+    f.side = 2 * int64_t(std::ceil(tip.extent)) + 2;
+    const size_t side = size_t(f.side);
+    f.tip.assign(side * side, 0);
+    f.from.assign(side, 0);
+    f.to.assign(side, 0);
+    f.carried.assign(4 * side * side, 0);
+    const float middle = float(f.side / 2), outer = tip.extent + 0.75f;
+    for (size_t y = 0; y < side; y++) {
+        const float uy = float(y) + 0.5f - middle, room = outer * outer - uy * uy;
         if (room <= 0) continue;
         const float half = std::sqrt(room);
-        int x = std::max(on.x0, int(std::max(std::floor(p.x - half), 0.0f)));
-        const int end = std::min(on.x1, int(std::max(std::ceil(p.x + half), 0.0f)));
-        // What it passes mixes into what it carries, and some of that stays there.
+        f.from[y] = std::max(int(std::floor(middle - half)), 0);
+        f.to[y] = std::min(int(std::ceil(middle + half)), int(f.side));
+        for (int x = f.from[y]; x < f.to[y]; x++) {
+            const float ux = float(x) + 0.5f - middle;
+            float much = 0;
+            if (!tip.tiny) much = falloff(tip, std::sqrt(ux * ux + uy * uy));
+            else
+                for (int j = 0; j < 4; j++)
+                    for (int i = 0; i < 4; i++) {
+                        const float sx = ux + (float(i) * 0.25f - 0.375f), sy = uy + (float(j) * 0.25f - 0.375f);
+                        much += falloff(tip, std::sqrt(sx * sx + sy * sy)) * (1.0f / 16.0f);
+                    }
+            f.tip[y * side + size_t(x)] = much;
+        }
+    }
+    return f;
+}
+
+namespace {
+
+// One channel of one pixel, or of eight.
+template <class F> inline void drag(F& pixel, F& carried, F tip, float strength, bool first) {
+    const F was = pixel;
+    if (first) carried = was;
+    else {
+        pixel = was + (carried - was) * (tip * strength);
+        carried = carried * strength + was * (1.0f - strength);
+    }
+}
+
+}  // namespace
+
+void smear(float* fine, Finger& finger, Patch on, int64_t cx, int64_t cy, float strength, bool first) {
+    const int64_t side = finger.side, plane = side * side;
+    const int64_t y0 = std::max<int64_t>(on.y0, cy), y1 = std::min<int64_t>(on.y1, cy + side);
+    for (int64_t y = y0; y < y1; y++) {
+        const size_t j = size_t(y - cy);
+        int x = int(std::max<int64_t>(on.x0, cx + finger.from[j]));
+        const int end = int(std::min<int64_t>(on.x1, cx + finger.to[j]));
         float* const row = fine + y * SIDE;
-        float* const load_row = carried + (int64_t(y) - cy) * side - cx;
+        const float* const tip = finger.tip.data() + int64_t(j) * side - cx;
+        float* const carried = finger.carried.data() + int64_t(j) * side - cx;
         for (; x + 8 <= end; x += 8) {
-            F8 ux = (float(x) - p.x) + MIDDLES;
-            F8 near = most(1.0f - (ux * ux + uy * uy) * tight, all(0.0f)), much = near * near * lay;
+            const F8 much = load(tip + x);
             for (int i = 0; i < 4; i++) {
-                float* c = load_row + x + i * plane;
-                float* f = row + x + i * AREA;
-                F8 old = load(f), paint = old + (load(c) - old) * keep;
-                store(c, paint);
-                store(f, old + (paint - old) * much);
+                F8 f = load(row + x + i * AREA), c = load(carried + x + i * plane);
+                drag(f, c, much, strength, first);
+                store(row + x + i * AREA, f);
+                store(carried + x + i * plane, c);
             }
         }
-        // The last few pixels go one by one, with the terms in another order.
-        for (; x < end; x++) {
-            float ux = float(x) + 0.5f - p.x;
-            float near = std::max(1.0f - (ux * ux + uy * uy) * tight, 0.0f);
-            for (int i = 0; i < 4; i++) {
-                float& c = load_row[x + i * plane];
-                float& f = row[x + i * AREA];
-                float old = f, paint = old + (c - old) * keep;
-                c = paint;
-                f = old + (paint - old) * near * near * lay;
-            }
-        }
+        for (; x < end; x++)
+            for (int i = 0; i < 4; i++) drag(row[x + i * AREA], carried[x + i * plane], tip[x], strength, first);
     }
 }
 

@@ -1,5 +1,7 @@
 #include "paint/cover.hpp"
 
+#include <cmath>
+
 #include "paint/eight.hpp"
 #include "paint/pixels.hpp"
 
@@ -7,61 +9,93 @@ namespace paint {
 
 // These go through eight pixels at a time. The order of the terms counts: the pixels depend on it to the last bit.
 
-bool cover_line(float* amount, Patch on, Spot p, Spot q, float soft, const float* grain) {
-    const float dx = q.x - p.x, dy = q.y - p.y, len2 = dx * dx + dy * dy, along = len2 > 0 ? 1.0f / len2 : 0.0f;
-    const F8 zero = all(0.0f), one = all(1.0f);
-    F8 top = zero;
+namespace {
+
+// How far a circle goes to each side of its middle in a row that is `dy` from it, or less than 0 if not that far.
+float half_width(float radius, float dy) {
+    const float room = radius * radius - dy * dy;
+    return room > 0 ? std::sqrt(room) : -1;
+}
+
+inline void add(float* at, F8 v, float opacity) {
+    const F8 c = load(at), op = all(opacity);
+    store(at, c < op ? (v < 1.0f ? c + v * (op - c) : op) : c);
+}
+
+// The mean of the tip over 4x4 places in each pixel.
+F8 mean(const Tip& tip, F8 ux, float uy) {
+    F8 sum = all(0.0f);
+    for (int j = 0; j < 4; j++) {
+        const float sy = uy + (float(j) * 0.25f - 0.375f);
+        for (int i = 0; i < 4; i++) {
+            const F8 sx = ux + (float(i) * 0.25f - 0.375f);
+            sum += falloff(tip, root(sx * sx + sy * sy));
+        }
+    }
+    return sum * (1.0f / 16.0f);
+}
+
+}  // namespace
+
+bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
+    const Tip& tip = dab.tip;
+    const float outer = tip.tiny ? tip.extent + 0.75f : tip.extent;
+    bool any = false;
     for (int y = on.y0; y < on.y1; y++) {
-        const float uy = float(y) + 0.5f - p.y;
-        for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
-            float* at = amount + y * SIDE + x;
-            F8 ux = (float(x) - p.x) + MIDDLES;
-            F8 t = within((ux * dx + uy * dy) * along, zero, one);
-            F8 ex = ux - t * dx, ey = uy - t * dy, off = root(ex * ex + ey * ey);
-            F8 radius = p.radius + t * (q.radius - p.radius);
-            F8 fade = most(radius * soft, one);
-            F8 c = within((radius + 0.5f - off) / fade, zero, one);
-            if (soft > 0) c = c * c * (3.0f - 2.0f * c);
-            c = c * (p.strength + t * (q.strength - p.strength));
-            if (grain) {  // a light hand reaches only the hills of the paper
-                F8 depth = 1.0f - load(grain + y * SIDE + x);
-                F8 g = within((c * 1.45f - depth) * 2.6f, zero, one);
-                c = g * (0.3f + 0.7f * least(c, one));
+        const float uy = float(y) + 0.5f - dab.y;
+        const float half = half_width(outer, uy);
+        if (half < 0) continue;
+        const int x0 = std::max(on.x0, int(std::max(std::floor(dab.x - half), 0.0f))) & ~7;
+        const int x1 = std::min(on.x1, int(std::max(std::ceil(dab.x + half), 0.0f)));
+        if (x0 >= x1) continue;
+        any = true;
+        // Blocks within these need no square root, or nothing at all.
+        const float core = tip.tiny ? -1 : half_width(tip.core, uy);
+        const float full0 = dab.x - core - 0.5f, full1 = dab.x + core - 7.5f;
+        const float past = done.radius > 0 ? half_width(done.radius, float(y) + 0.5f - done.y) : -1;
+        const float skip0 = done.x - past - 0.5f, skip1 = done.x + past - 7.5f;
+        float* const row = amount + y * SIDE;
+        for (int x = x0; x < x1; x += 8) {
+            const float left = float(x);
+            if (past >= 0 && left >= skip0 && left <= skip1) continue;
+            if (core >= 0 && left >= full0 && left <= full1) {
+                add(row + x, all(dab.flow), dab.opacity);
+                continue;
             }
-            top = most(top, c);
-            store(at, most(load(at), c));
+            const F8 ux = (left - dab.x) + MIDDLES;
+            const F8 much = tip.tiny ? mean(tip, ux, uy) : falloff(tip, root(ux * ux + uy * uy));
+            add(row + x, much * dab.flow, dab.opacity);
         }
     }
-    return any_above(top, 0);
+    return any;
 }
 
-bool cover_puff(float* amount, Patch on, Spot p) {
-    const float tight = 1.0f / (p.radius * p.radius);
-    F8 top = all(0.0f);
-    for (int y = on.y0; y < on.y1; y++) {
-        const float uy = float(y) + 0.5f - p.y;
-        for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
-            float* at = amount + y * SIDE + x;
-            F8 ux = (float(x) - p.x) + MIDDLES;
-            F8 near = most(1.0f - (ux * ux + uy * uy) * tight, all(0.0f)), c = near * near * p.strength;
-            top = most(top, c);
-            F8 old = load(at);
-            store(at, old + (1.0f - old) * c);
-        }
-    }
-    return any_above(top, 0);
-}
-
-void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps) {
+void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps,
+           Paper paper, const Noise* noise) {
     const float fixed = keeps ? 0.0f : 1.0f, scaled = keeps ? 1.0f / 255.0f : 0.0f;
+    constexpr U8 ALONG = {0, 1, 2, 3, 4, 5, 6, 7};
     for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
         const int at = y * SIDE + x;
         U8 old = before.empty() ? all(0u) : load(before.data() + at), out = all(0u);
-        F8 k = load(amount + at) * opacity;
+        F8 k = load(amount + at);
+        if (paper.grain) {  // a light hand reaches only the hills of the paper
+            const F8 depth = 1.0f - load(paper.grain + at);
+            const F8 g = within((k * paper.deep * 1.45f - depth) * 2.6f, all(0.0f), all(1.0f));
+            k = g * (0.3f + 0.7f * k);
+        }
+        k *= opacity;
         F8 share = fixed + channel8(old, 24) * scaled;
+        F8 round = all(0.5f);
+        if (noise) {
+            U8 h = (noise->x + uint32_t(x) + ALONG) * 0x9e3779b1u + (noise->y + uint32_t(y)) * 0x85ebca77u + noise->seed * 0xc2b2ae3du;
+            h = (h ^ (h >> 15)) * 0x2c1b3c6du;
+            h = (h ^ (h >> 12)) * 0x297a2d39u;
+            // Less than half a level up or down, so an exact number stays as it is.
+            round += __builtin_convertvector(I8(h >> 16), F8) * (0.98f / 65536.0f) - 0.49f;
+        }
         for (int s = 0; s < 32; s += 8) {
             F8 c = channel8(old, s);
-            out |= cut(c + (channel(paint, s) * share - c) * k + 0.5f) << s;
+            out |= cut(c + (channel(paint, s) * share - c) * k + round) << s;
         }
         store(to + at, out);
     }

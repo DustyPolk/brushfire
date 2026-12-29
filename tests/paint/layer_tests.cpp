@@ -52,8 +52,9 @@ TEST_CASE("a new drawing has one layer, and the last layer stays") {
 TEST_CASE("brushes and the eraser only touch the layer that is painted on") {
     Drawing d = three();
     d.choose(id_of(d, 1));
-    stripe(d, RUBBER, 0, 0, 300, 100);
-    stripe(d, RUBBER, 0, 0, 300, 200);
+    // Wider than the paint, whose edge an eraser of its own width would only thin out.
+    stripe(d, with(RUBBER, 50), 0, 0, 300, 100);
+    stripe(d, with(RUBBER, 50), 0, 0, 300, 200);
     CHECK(d.layers()[0].sheet.pixel(125, 100) == 0xff0000ff);
     CHECK(d.layers()[1].sheet.count() == 0);
     CHECK(d.layers()[2].sheet.pixel(125, 200) == 0xff00ff00);
@@ -104,11 +105,11 @@ TEST_CASE("a tile of all layers together shows the same as they do pixel by pixe
 
 TEST_CASE("everything that is seen is as big as the layers together, without the hidden ones") {
     Drawing d = three();
-    CHECK(d.bounds() == Area{30, 80, 220, 220});
+    CHECK(d.bounds() == Area{28, 78, 222, 222});
     d.toggle_layer(id_of(d, 2));
-    CHECK(d.bounds() == Area{30, 80, 220, 120});
+    CHECK(d.bounds() == Area{28, 78, 222, 122});
     d.toggle_layer(id_of(d, 0));
-    CHECK(d.bounds() == Area{80, 80, 220, 120});
+    CHECK(d.bounds() == Area{78, 78, 222, 122});
     d.toggle_layer(id_of(d, 1));
     CHECK(!d.bounds());
 }
@@ -242,8 +243,14 @@ TEST_CASE("merging two layers leaves the picture as it was") {
         CHECK(d.layer().opacity == 1);
         auto merged = look();
         uint32_t most = 0;
-        for (size_t i = 0; i < before.size(); i++) most = std::max(most, apart(before[i], merged[i]));
-        CHECK(most <= 1);
+        int twice = 0;
+        for (size_t i = 0; i < before.size(); i++) {
+            most = std::max(most, apart(before[i], merged[i]));
+            twice += apart(before[i], merged[i]) > 1;
+        }
+        // Three layers are rounded at each of them, one merged layer only once. On a soft edge that can make 2.
+        CHECK(most <= 2);
+        CHECK(twice <= 4);
         // Nothing is kept that nobody sees.
         for (Key k : d.layer().sheet.keys()) CHECK(!is_blank(d.layer().sheet.tile(0, k)->pixels));
         CHECK(d.undo());
@@ -433,7 +440,7 @@ TEST_CASE("shapes keep to a locked layer too, and full paint takes on the whole 
     d.begin_shape(Shape::line({0, 0}, {250, 200}, false), with(FULL, 12), 0xff0000, 1);
     d.settle();
     CHECK(d.pixel(125, 100) == 0xffff0000);
-    CHECK(d.pixel(125, 90) == 0xff0000ff);
+    CHECK(d.pixel(125, 86) == 0xff0000ff);
     CHECK((alphas(d) == before));
 }
 

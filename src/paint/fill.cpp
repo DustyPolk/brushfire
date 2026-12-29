@@ -19,7 +19,7 @@ namespace {
 
 constexpr int SPOT = 8;                // the radius of the spot that has to fit through: gaps up to twice as wide are closed
 constexpr uint32_t ALIKE = 32;         // colors that differ by this much in any channel can still be one place
-constexpr int UNDER = 2, THROUGH = 6;  // pixels that paint goes under a line, and how many more under a thin one
+constexpr int UNDER = 3, THROUGH = 6;  // pixels that paint goes under a line, and how many more under a thin one
 constexpr int64_t EDGE = 40;           // empty pixels around all paint that are enough to know that a place is open
 constexpr int64_t MOST_TILES = 1024, FIRST = 16;  // tiles to search at most, and along each side to begin with
 constexpr size_t WORDS = SIDE / 64;               // of a row of a tile
@@ -343,6 +343,8 @@ Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area s
     settle();
     const uint32_t own = layer().sheet.pixel(x, y);
     if (!color && own == 0) return Filled::Same;
+    // The colour that is there already. Filling again would take the soft edges of the lines for a part of the place.
+    if (color && own == (0xff000000u | *color)) return Filled::Same;
     const auto b = bounds();
     if (!b) return Filled::Open;
     const Plot whole = plot_of({b->x0 - EDGE, b->y0 - EDGE, b->x1 + EDGE, b->y1 + EDGE});

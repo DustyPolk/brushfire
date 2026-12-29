@@ -56,8 +56,8 @@ TEST_CASE("blending one colour changes nothing, and is no step") {
 
 TEST_CASE("two colours mix, and get neither darker nor more see-through") {
     Drawing d = two();
-    CHECK(d.pixel(199, 150) == 0xff0000ff);
-    CHECK(d.pixel(201, 150) == 0xffff0000);
+    CHECK(d.pixel(196, 150) == 0xff0000ff);
+    CHECK(d.pixel(204, 150) == 0xffff0000);
     const uint64_t state = d.history().state();
     const Area there{140, 130, 260, 180};
     const auto before = part(d, there);
@@ -77,8 +77,8 @@ TEST_CASE("two colours mix, and get neither darker nor more see-through") {
     CHECK(wrong == 0);
     CHECK(mixed > 1000);
     // What the brush was not on is as it was.
-    CHECK(d.pixel(199, 220) == 0xff0000ff);
-    CHECK(d.pixel(201, 220) == 0xffff0000);
+    CHECK(d.pixel(196, 220) == 0xff0000ff);
+    CHECK(d.pixel(204, 220) == 0xffff0000);
     CHECK(d.undo());
     CHECK((part(d, there) == before));
 }

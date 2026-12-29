@@ -34,7 +34,10 @@ struct Any {
         int x0 = whole(0, 255), y0 = whole(0, 255);
         return {x0, y0, whole(x0 + 1, 256), whole(y0 + 1, 256)};
     }
-    Spot spot(float radius) { return {real(-100, 356), real(-100, 356), real(0.35f, radius), real(0, 1)}; }
+    Dab dab(float radius) {
+        const float flow = whole(0, 2) == 0 ? 1.0f : real(0, 1), opacity = whole(0, 2) == 0 ? 1.0f : real(0, 1);
+        return {real(-100, 356), real(-100, 356), tip_of(real(0.1f, radius), whole(0, 2) == 0 ? 1.0f : real(0, 1)), flow, opacity};
+    }
 };
 
 }  // namespace
@@ -44,13 +47,13 @@ TEST_CASE("eight pixels at a time are the same as one after the other") {
     const auto grain = any.amounts();
     for (int turn = 0; turn < 60; turn++) {
         const Patch on = any.patch();
-        const Spot p = any.spot(turn % 2 ? 20 : 250), q = turn % 5 ? any.spot(250) : p;
+        const Dab dab = any.dab(turn % 4 == 1 ? 3 : turn % 2 ? 20 : 250);
         auto here = any.amounts(), there = here;
-        const float soft = turn % 3 ? 0 : 0.7f;
-        const float* paper = turn % 4 ? nullptr : grain.data();
-        CHECK(cover_line(here.data(), on, p, q, soft, paper) == port::cover_line(there.data(), on, p, q, soft, paper));
-        CHECK((here == there));
-        CHECK(cover_puff(here.data(), on, p) == port::cover_puff(there.data(), on, p));
+        // What the dab before left full need not be done again, so it must be full.
+        const Dab full{dab.x - any.real(-20, 20), dab.y - any.real(-20, 20), tip_of(dab.tip.extent, 1), 1, 1};
+        CHECK(lay_dab(here.data(), on, full, {}) == port::lay_dab(there.data(), on, full, {}));
+        const Disc done = turn % 3 ? Disc{full.x, full.y, full.tip.core - 0.5f} : Disc{};
+        CHECK(lay_dab(here.data(), on, dab, done) == port::lay_dab(there.data(), on, dab, done));
         CHECK((here == there));
 
         const Pixels before = turn % 6 ? any.tile() : Pixels{};
@@ -58,29 +61,27 @@ TEST_CASE("eight pixels at a time are the same as one after the other") {
         const uint32_t paint = turn % 4 ? any.bits() | 0xff000000u : 0;
         const bool keeps = turn % 2;
         const float opacity = any.real(0, 1);
-        blend(a.data(), before, here.data(), on, paint, opacity, keeps);
-        port::blend(b.data(), before, here.data(), on, paint, opacity, keeps);
+        const Paper paper = turn % 5 ? Paper{} : Paper{grain.data(), 0.8f};
+        const Noise noise{uint32_t(any.bits()), uint32_t(any.bits()), uint32_t(any.bits())};
+        const Noise* rounds = turn % 3 ? &noise : nullptr;
+        blend(a.data(), before, here.data(), on, paint, opacity, keeps, paper, rounds);
+        port::blend(b.data(), before, here.data(), on, paint, opacity, keeps, paper, rounds);
         CHECK((a == b));
 
-        // The brush carries as much as it is wide, so only pixels under it are asked for.
         std::vector<float> fine(4 * AREA, 0), fine2(4 * AREA, 0);
-        const Spot dab{any.real(0, 256), any.real(0, 256), any.real(1, 60), 1};
-        const int64_t side = int64_t(std::ceil(dab.radius * 2)) + 4;
-        const int64_t cx = std::llround(dab.x - float(side) / 2), cy = std::llround(dab.y - float(side) / 2);
-        const int64_t reach = int64_t(dab.radius) + 2;
-        const Patch under{int(std::max<int64_t>(int64_t(dab.x) - reach, 0)), int(std::max<int64_t>(int64_t(dab.y) - reach, 0)),
-                          int(std::min<int64_t>(int64_t(dab.x) + reach, 256)), int(std::min<int64_t>(int64_t(dab.y) + reach, 256))};
         refine(fine.data(), before, ALL);
         port::refine(fine2.data(), before, ALL);
         CHECK((fine == fine2));
-        std::vector<float> carried(size_t(4 * side * side));
-        for (float& v : carried) v = any.real(0, 255);
-        auto carried2 = carried;
-        const float keep = any.real(0, 1), much = any.real(0, 1);
-        smear(fine.data(), carried.data(), under, cx, cy, side, dab, keep, much);
-        port::smear(fine2.data(), carried2.data(), under, cx, cy, side, dab, keep, much);
+        Finger finger = finger_of(tip_of(any.real(1, 60), any.real(0, 1)));
+        for (float& v : finger.carried) v = any.real(0, 255);
+        Finger finger2 = finger;
+        const int64_t cx = any.whole(-60, 250), cy = any.whole(-60, 250);
+        const float strength = any.real(0, 1);
+        const bool first = turn % 7 == 0;
+        smear(fine.data(), finger, on, cx, cy, strength, first);
+        port::smear(fine2.data(), finger2, on, cx, cy, strength, first);
         CHECK((fine == fine2));
-        CHECK((carried == carried2));
+        CHECK((finger.carried == finger2.carried));
         coarsen(a.data(), fine.data(), before, on, keeps);
         port::coarsen(b.data(), fine2.data(), before, on, keeps);
         CHECK((a == b));

@@ -13,30 +13,16 @@
 #include "paint/cover.hpp"
 #include "paint/point.hpp"
 #include "paint/sheet.hpp"
+#include "paint/smear.hpp"
+#include "paint/tip.hpp"
+#include "paint/trail.hpp"
 
 namespace paint {
 
-// port: stroke types
-struct Touch {
-    double x = 0, y = 0;            // place on the canvas
-    std::optional<float> pressure;  // 0..1; none for a mouse
-    float tilt = 0;                 // degrees from upright; 0 if unknown
-    uint64_t at_ns = 0;
-};
 // How a tool is held: how hard it is pressed, and how far a pen is from upright.
 struct Held {
     float pressure, tilt = 0;
 };
-struct Node { double x, y; float radius, strength; };  // a place along the stroke
-struct Link { double x, y; float pressure, tilt; };    // of the chain that the hand pulls the tip by
-struct Trail {                                         // how far the tip trails the hand:
-    double px, ms;                                     // some px of the screen, and as far as the hand goes in some ms
-    double rest_ms;                                    // how long it takes to get most of the way to a hand that rests
-    bool operator==(const Trail&) const = default;
-};
-Trail trail_of(bool pen, float smooth);
-// The part of its pressure that a mouse has at some px a ms: all of it when it goes slowly, little when it is flicked.
-float pressure_at(double speed);
 struct Cover {
     std::vector<float> amount, fine;  // one of the two: fine for Blend, amount for the others
     Pixels before;                    // empty if there was no tile
@@ -61,7 +47,7 @@ public:
     const Brush& brush() const { return brush_; }
     uint32_t paint() const { return paint_; }
     double zoom() const { return zoom_; }
-    Point tip() const { return {links_.back().x, links_.back().y}; }
+    Point tip() const { return {trail_.tip().x, trail_.tip().y}; }
     size_t tiles() const { return covers_.size(); }  // how many it takes up room for
 
     void touch_down();          // puts the tip down where the stroke begins
@@ -73,22 +59,20 @@ public:
 
     // For shapes: a stroke along a given way, with the tool held the same everywhere.
     Way way() const;
-    double reach_of(Held h) const;
+    double reach_of(Held h) const;  // the nominal radius
     void redraw(const std::vector<Point>& way, Held h);
 
 private:
-    bool dabs() const { return feel_.piles || feel_.blends; }
-    Node place(Link l) const;
-    double behind() const;
-    void pull(double part);
-    void reach();
-    void curve(Node a, Node c, Node b);
-    void line(Node a, Node b);
-    void spray(Node a, Node b);
-    void dab(Node n, double since);
-    void puff(Node n);
-    void mix(Node n, double since);
-    template <class F> void each_tile(Node a, Node b, F f);
+    struct Nib { float radius, opacity, flow; };  // what a dab is like
+    Nib nib(float pressure, float tilt) const;
+    void run(uint64_t until);
+    void walk();
+    void dab(Link l, double share);
+    void end();
+    void lay(Point at, const Nib& n, const Tip& tip);
+    void mix(Point at, const Nib& n, const Tip& tip);
+    void note(Link l);
+    template <class F> void each_tile(Point at, double reach, F f);
     Cover* cover(Key k);
 
     Brush brush_;
@@ -96,18 +80,23 @@ private:
     uint32_t paint_;  // 0 rubs out
     bool keeps_;      // the layer is locked
     double zoom_;
+    uint32_t seed_;   // of the noise that rounds soft paint
     std::map<Key, Cover> covers_;
-    Touch hand_;
-    float pressure_, tilt_;
-    std::vector<Link> links_;
     Trail trail_;
-    double speed_ = 0;  // px a millisecond
-    uint64_t at_ns_, puffed_ns_;
-    Node from_, turn_;  // the line is drawn up to `from` and bends toward `turn`
-    double gone_ = 0;   // way since the last dab
-    bool moved_ = false, loaded_ = false;
+    std::vector<Link> way_;  // the pieces that are settled and not walked yet
+    Link at_;                // walked up to here
+    double gap_ = 1;         // from the last dab to the next
+    double gone_ = 0;        // and how far of that is walked
+    double share_ = 1;       // the gap as a part of the one that the tool has: less where it is closer
+    struct { Point at; double radius = 0, opacity = 0; } filled_;  // the core of a dab that left all it could
+    // A pen that is set down and presses harder where it is gets the dot of the hardest press.
+    Point down_;
+    bool still_ = true;
+    Nib dot_{0, 0, 0};
+    uint64_t sprayed_ns_;  // when an airbrush next leaves a dab by itself
     std::vector<Link> trace_;  // where the tip has been
-    std::vector<float> carried_;
+    std::optional<Finger> finger_;
+    bool loaded_ = false;  // the finger has come by paint
     const std::vector<float>& grain_;
     Sheet& sheet_;
 };

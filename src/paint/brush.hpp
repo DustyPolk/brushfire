@@ -18,17 +18,16 @@ struct Brush {
     bool operator==(const Brush&) const = default;
 };
 
-struct Feel {              // what a tool is like; not for the user to change
-    float width = 0;       // how much of the width follows the pressure
-    float strength = 0;    // how much of the strength follows the pressure
-    float soft = 0;        // how much of the radius fades out at the edge
-    bool grain = false;    // feels the paper
-    bool piles = false;    // goes on in puffs that add up (airbrush)
-    bool blends = false;   // moves paint instead of adding it
-    float side = 1;        // how many times wider with its side
-    float fades = 0;       // how much weaker with its side
-    float mouse = 1;       // the pressure of a mouse
-    bool even = false;     // a mouse presses the same at any speed
+struct Feel {                 // what a tool is like; not for the user to change
+    float gap = 0.25f;        // from one dab to the next, as a part of the width
+    float least_width = 1;    // what is left of these without pressure
+    float least_opacity = 1;
+    float least_flow = 1;
+    float grain = 0;          // how deep it gets into the paper, 0 for smooth tools
+    bool builds = false;      // goes on while it rests (airbrush)
+    bool blends = false;      // moves paint instead of adding it
+    float side = 1;           // how many times wider with its side
+    float fades = 0;          // how much weaker with its side
 };
 Feel feel_of(Tool t);
 
@@ -36,7 +35,7 @@ Feel feel_of(Tool t);
 float side_at(float tilt);
 // How far a radius reaches with the tool tilted.
 float widened(const Feel& f, float radius, float tilt);
-// The radius under full pressure. The ring around the pointer shows it.
+// The radius of the ring around the pointer: where the tip under full pressure is half as strong as in its middle.
 float reach(const Brush& b, float tilt);
 
 // What each tool starts with, in the order of `Tool`.
