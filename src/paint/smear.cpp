@@ -71,29 +71,56 @@ template <class F> inline void drag(F& pixel, F& carried, F tip, float strength,
     }
 }
 
-}  // namespace
-
-void smear(float* fine, Finger& finger, Patch on, int64_t cx, int64_t cy, float strength, bool first) {
-    const int64_t side = finger.side, plane = side * side;
-    const int64_t y0 = std::max<int64_t>(on.y0, cy), y1 = std::min<int64_t>(on.y1, cy + side);
+// The rows y0 to y1 of the canvas, as far as the dab is on them.
+void rub(Finger& finger, const Rub& r, int64_t y0, int64_t y1) {
+    const int64_t side = finger.side, plane = side * side, cx = r.x - r.ox;
+    y0 = std::max({y0, r.oy + r.on.y0, r.y});
+    y1 = std::min({y1, r.oy + r.on.y1, r.y + side});
     for (int64_t y = y0; y < y1; y++) {
-        const size_t j = size_t(y - cy);
-        int x = int(std::max<int64_t>(on.x0, cx + finger.from[j]));
-        const int end = int(std::min<int64_t>(on.x1, cx + finger.to[j]));
-        float* const row = fine + y * SIDE;
+        const size_t j = size_t(y - r.y);
+        int x = int(std::max<int64_t>(r.on.x0, cx + finger.from[j]));
+        const int end = int(std::min<int64_t>(r.on.x1, cx + finger.to[j]));
+        float* const row = r.fine + (y - r.oy) * SIDE;
         const float* const tip = finger.tip.data() + int64_t(j) * side - cx;
         float* const carried = finger.carried.data() + int64_t(j) * side - cx;
         for (; x + 8 <= end; x += 8) {
             const F8 much = load(tip + x);
             for (int i = 0; i < 4; i++) {
                 F8 f = load(row + x + i * AREA), c = load(carried + x + i * plane);
-                drag(f, c, much, strength, first);
+                drag(f, c, much, r.strength, r.first);
                 store(row + x + i * AREA, f);
                 store(carried + x + i * plane, c);
             }
         }
         for (; x < end; x++)
-            for (int i = 0; i < 4; i++) drag(row[x + i * AREA], carried[x + i * plane], tip[x], strength, first);
+            for (int i = 0; i < 4; i++) drag(row[x + i * AREA], carried[x + i * plane], tip[x], r.strength, r.first);
+    }
+}
+
+}  // namespace
+
+// A wide dab is on more memory than the processor keeps at hand. So all dabs do a few rows before any does the next ones.
+// That comes to the same as long as they go only down or only up: what a dab needs of the one before it, the same pixel
+// and what the finger took up there, is in these rows or in those that are done.
+void smear(Finger& finger, const std::vector<Rub>& rubs) {
+    constexpr int64_t BAND = 16;
+    for (size_t begin = 0, end = 0; begin < rubs.size(); begin = end) {
+        bool down = false, up = false;
+        int64_t top = rubs[begin].y, bottom = top;
+        for (end = begin + 1; end < rubs.size(); end++) {
+            const int64_t y = rubs[end].y, last = rubs[end - 1].y;
+            if ((y > last && up) || (y < last && down)) break;
+            down |= y > last;
+            up |= y < last;
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+        }
+        bottom += finger.side;
+        const int64_t bands = (bottom - top + BAND - 1) / BAND;
+        for (int64_t i = 0; i < bands; i++) {
+            const int64_t y = top + (up ? bands - 1 - i : i) * BAND;
+            for (size_t k = begin; k < end; k++) rub(finger, rubs[k], y, y + BAND);
+        }
     }
 }
 

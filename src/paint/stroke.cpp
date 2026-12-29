@@ -135,7 +135,7 @@ void Stroke::mix(Point at, const Nib& n, const Tip& tip) {
                   y = whole_number<int64_t>(std::round(at.y - double(side) / 2));
     const float strength = clamp(n.opacity * brush_.opacity, 0.0f, 1.0f);
     each_tile(at, double(tip.extent), [&](Cover& c, Patch on, double ox, double oy) {
-        smear(c.fine.data(), *finger_, on, x - int64_t(ox), y - int64_t(oy), strength, first);
+        rubs_.push_back({c.fine.data(), on, int64_t(ox), int64_t(oy), x, y, strength, first});
         if (!first) c.add(on);
     });
 }
@@ -191,6 +191,8 @@ void Stroke::lift() {
 }
 
 void Stroke::show() {
+    if (finger_) smear(*finger_, rubs_);
+    rubs_.clear();
     const bool soft = brush_.hard < 1 || brush_.flow < 1;
     for (auto& [k, c] : covers_) {
         if (c.dirty == NOTHING) continue;
@@ -255,6 +257,7 @@ void Stroke::redraw(const std::vector<Point>& way, Held h) {
     gone_ = 0;
     filled_ = {};
     finger_.reset();
+    rubs_.clear();
     loaded_ = false;
     at_ = {way[0].x, way[0].y, h.pressure, h.tilt};
     dab(at_, 1);

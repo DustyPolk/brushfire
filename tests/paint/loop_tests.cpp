@@ -75,11 +75,18 @@ TEST_CASE("eight pixels at a time are the same as one after the other") {
         Finger finger = finger_of(tip_of(any.real(1, 60), any.real(0, 1)));
         for (float& v : finger.carried) v = any.real(0, 255);
         Finger finger2 = finger;
-        const int64_t cx = any.whole(-60, 250), cy = any.whole(-60, 250);
-        const float strength = any.real(0, 1);
-        const bool first = turn % 7 == 0;
-        smear(fine.data(), finger, on, cx, cy, strength, first);
-        port::smear(fine2.data(), finger2, on, cx, cy, strength, first);
+        // Many dabs at once, up and down, come to the same as one after the other.
+        std::vector<Rub> rubs;
+        int64_t cx = any.whole(-60, 250), cy = any.whole(-60, 250);
+        for (int i = 0; i < 12; i++) {
+            const float strength = any.real(0, 1);
+            const bool first = i == 0 && turn % 7 == 0;
+            rubs.push_back({fine.data(), on, 0, 0, cx, cy, strength, first});
+            port::smear(fine2.data(), finger2, on, cx, cy, strength, first);
+            cx += any.whole(-9, 9);
+            cy += turn % 2 ? any.whole(0, 40) : any.whole(-20, 20);
+        }
+        smear(finger, rubs);
         CHECK((fine == fine2));
         CHECK((finger.carried == finger2.carried));
         coarsen(a.data(), fine.data(), before, on, keeps);

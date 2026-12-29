@@ -96,6 +96,7 @@ private:
     uint64_t sprays_ns_;  // when an airbrush leaves a dab by itself, if there is none along the way before
     std::vector<Link> trace_;  // where the tip has been
     std::optional<Finger> finger_;
+    std::vector<Rub> rubs_;  // what it still has to do before anything is shown
     bool loaded_ = false;  // the finger has come by paint
     const std::vector<float>& grain_;
     Sheet& sheet_;

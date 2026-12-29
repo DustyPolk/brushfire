@@ -25,8 +25,16 @@ struct Finger {
 };
 Finger finger_of(const Tip& tip);
 
-// One dab of the finger whose square has its corner at (cx, cy) on the tile. It goes `strength * tip` of the way from
-// each pixel to what it carries, and keeps `strength` of what it carried. The first dab only takes up.
-void smear(float* fine, Finger& finger, Patch on, int64_t cx, int64_t cy, float strength, bool first);
+struct Rub {         // what one dab does on one tile
+    float* fine;
+    Patch on;
+    int64_t ox, oy;  // where the tile is on the canvas
+    int64_t x, y;    // and the corner of the finger's square
+    float strength;
+    bool first;
+};
+// Dabs of the finger, in their order. Each goes `strength * tip` of the way from a pixel to what the finger carries, and
+// keeps `strength` of what it carried. The first dab only takes up.
+void smear(Finger& finger, const std::vector<Rub>& rubs);
 
 }  // namespace paint
