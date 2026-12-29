@@ -24,7 +24,7 @@ enum class Button { Left, Middle, Right, Pick };
 // Where the mouse or the pen is, in pixels of the window.
 struct Hand {
     double x = 0, y = 0;
-    std::optional<float> pressure = {};  // none for a mouse
+    std::optional<float> pressure = {};  // none if it cannot be told, as by a mouse
     float tilt = 0;                      // of a pen, in degrees from upright
     bool eraser = false;                 // the pen is held the other way round
     uint64_t at_ns = 0;
@@ -211,7 +211,7 @@ private:
     void toggle_eraser() { use_tool(tool == paint::Tool::Eraser ? former_ : paint::Tool::Eraser); }
     void grow(double steps);
     void steady(double steps);
-    void harden(double by);
+    void harden(double steps);
     void paint_with(look::Hsv c);
     void take_color(const Hand& hand);
     uint32_t use_color();

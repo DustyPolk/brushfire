@@ -248,7 +248,7 @@ TEST_CASE("merging two layers leaves the picture as it was") {
             most = std::max(most, apart(before[i], merged[i]));
             twice += apart(before[i], merged[i]) > 1;
         }
-        // Three layers are rounded at each of them, one merged layer only once. On a soft edge that can make 2.
+        // Each layer is rounded by itself, so with one less a soft edge can differ by 2.
         CHECK(most <= 2);
         CHECK(twice <= 4);
         // Nothing is kept that nobody sees.

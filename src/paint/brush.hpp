@@ -42,5 +42,6 @@ float reach(const Brush& b, float tilt);
 extern const std::array<Brush, TOOLS> FRESH;
 const char* name_of(Tool t);
 inline bool takes_color(Tool t) { return t != Tool::Eraser && t != Tool::Blend; }
+inline bool has_flow(Tool t) { return !feel_of(t).blends; }
 
 }  // namespace paint

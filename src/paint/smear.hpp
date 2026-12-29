@@ -21,7 +21,7 @@ struct Finger {
     int64_t side = 0;
     std::vector<float> tip;            // row by row
     std::vector<int> from, to;         // of each row, the part that the tip can be on
-    std::vector<float> carried;        // planar as `fine`, one plane after the other
+    std::vector<float> carried;        // planar as `fine`
 };
 Finger finger_of(const Tip& tip);
 

@@ -26,7 +26,7 @@ Link mix(Link a, Link b, double t) {
     return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.pressure, b.pressure, float(t)), lerp(a.tilt, b.tilt, float(t))};
 }
 Point place(Link l) { return {l.x, l.y}; }
-Link held(const Touch& t) {  // a mouse presses fully
+Link held(const Touch& t) {  // what tells no pressure, as a mouse, presses fully
     return {t.x, t.y, t.pressure ? clamp(*t.pressure, 0.0f, 1.0f) : 1.0f, t.tilt};
 }
 
@@ -59,8 +59,8 @@ void Trail::follow(const Touch& t, std::vector<Link>& way) {
         return;
     }
     if (smooth_ > 0) {
-        // Toward the place reported before this one. Photoshop counts places; those that come faster than its own count
-        // for less.
+        // Toward the place reported before this one. Photoshop takes a step for each place: those of a pen are at least 8 ms
+        // apart, those of a mouse 16. Faster ones count for less.
         const double since = t.at_ns > moved_ns_ ? double(t.at_ns - moved_ns_) / 1e6 : 0;
         const double share = std::min(since / (t.pressure ? 8 : 16), 1.0);
         pull(1 - std::pow(1 - part_of(smooth_), share));
@@ -122,12 +122,12 @@ void Trail::finish(std::vector<Link>& way) {
 }
 
 // The stretch of a centripetal Catmull-Rom curve from `a` to `b`, in straight pieces. It arrives heading `arrive`, with
-// a stretch of length `after` coming; without that it bends as it began. Gives the heading that it arrives with.
+// a stretch of length `after` coming; without that it runs out straight. Gives the heading that it arrives with.
 Point Trail::arc(std::optional<Point> arrive, double after, std::vector<Link>& way) {
     const Point a = place(a_), b = place(b_), chord = minus(b, a);
     const double len = length(chord), h = std::sqrt(len);
-    // A third of the heading over this stretch, but never much longer than the stretches at its place, or the curve
-    // could loop or swing far out.
+    // A third of the heading over this stretch, but at most half of the shorter stretch at its place, or the curve could
+    // loop or swing far out.
     auto handle = [&](Point heading, double other) {
         const Point v = times(heading, h / 3);
         const double m = length(v), most = (other > 0 ? std::min(len, other) : len) * 0.5;

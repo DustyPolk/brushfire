@@ -1,4 +1,4 @@
-// What a sheet holds, boiled down as section 24.2 says, to compare it with the present app.
+// What a sheet holds, boiled down as section 24.2 says, to see when something changes.
 #pragma once
 
 #include <ostream>

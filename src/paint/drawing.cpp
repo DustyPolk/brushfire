@@ -99,7 +99,7 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
 // Shapes
 
 void Drawing::go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line) {
-    // Where it goes is told by the shape alone. The time only chooses the noise that rounds soft paint.
+    // Where it goes is told by the shape alone. The state stands in for a time, so that each gets noise of its own.
     Stroke stroke(brush, color, layer().locked, zoom, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet);
     live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});
 }
@@ -130,13 +130,13 @@ void Drawing::pull(Grip g, Point from, Point to, bool alter) {
 
 std::vector<Handle> Drawing::grips(double unit) const {
     if (lifted_) return lifted_->poses.now.grips(unit, BESIDE * unit);
-    if (live_) return live_->shape.now.grips(unit, live_->stroke.reach_of(live_->tool));
+    if (live_) return live_->shape.now.grips(unit, live_->stroke.radius_of(live_->tool));
     return {};
 }
 
 std::optional<std::array<Point, 4>> Drawing::frame(double unit) const {
     if (lifted_) return lifted_->poses.now.wider(BESIDE * unit).corners();
-    if (live_) return live_->shape.now.frame(unit, live_->stroke.reach_of(live_->tool));
+    if (live_) return live_->shape.now.frame(unit, live_->stroke.radius_of(live_->tool));
     return {};
 }
 

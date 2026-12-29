@@ -126,7 +126,7 @@ def opened_script(seed):
                 x, y = r.choice([((x0 + x1) // 2, (y0 + y1) // 2), (x1 + 13, y1 + 13), ((x0 + x1) // 2, y0 - 39)])
                 # The panels are not at the same places in both apps.
                 drag((min(x, 1050), max(y, 60)), r.choice([20, 90]), place())
-            say(r.choice(["key enter", "key enter", "key delete"]))  # Escape would leave the lasso, and the next pull would paint
+            say(r.choice(["key enter", "key enter", "key delete"]))  # after Escape the next pull could paint
             say(f"dump piece{n}.bloodraw")
     say("dump end.bloodraw")
     say("export end.png")

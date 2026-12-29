@@ -1,5 +1,5 @@
 // The way of the hand: how the tip of a brush goes after it, and the curve through the places of the tip. It knows no
-// pixels. It gets touches and gives the pieces of the way that are settled.
+// pixels.
 #pragma once
 
 #include <cstdint>
@@ -14,7 +14,7 @@ namespace paint {
 // port: stroke types
 struct Touch {
     double x = 0, y = 0;            // place on the canvas
-    std::optional<float> pressure;  // 0..1; none for a mouse
+    std::optional<float> pressure;  // 0..1; none if it cannot be told, as by a mouse
     float tilt = 0;                 // degrees from upright; 0 if unknown
     uint64_t at_ns = 0;
 };
@@ -50,7 +50,7 @@ private:
     // The curve is given up to `a`, and goes from there to `b` if something is pending.
     Link a_, b_;
     bool pending_ = false;
-    std::optional<Point> heading_;  // of the curve at `a`, by the root of the distance
+    std::optional<Point> heading_;  // of the curve at `a`: how far it goes for each root of a place, as it is centripetal
     double chord_ = 0;              // the length of the stretch that ends at `a`
 };
 

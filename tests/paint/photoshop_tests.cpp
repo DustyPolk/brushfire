@@ -1,5 +1,5 @@
 // Whether the brushes do what Photoshop's do. The expected numbers were measured in Photoshop 27.11 by the authors of
-// PhotoCraft (docs/brushes.md), or are in Adobe's description of the settings.
+// PhotoCraft, are in Adobe's description of the settings, or are a choice of ours. docs/brushes.md says which.
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -32,7 +32,7 @@ void drag(Drawing& d, Brush b, uint32_t color, Point from, Point to, int steps, 
     d.lift();
 }
 
-// How strong a dab around (cx, cy) is on average between two distances from its middle, 0 to 1.
+// How strong a dab around `c` is on average between two distances from its middle, 0 to 1.
 double ring_mean(const Drawing& d, Point c, double from, double to) {
     double sum = 0;
     int n = 0;
@@ -128,7 +128,7 @@ TEST_CASE("flow is what one dab leaves, and builds up along a stroke") {
     Drawing d;
     click(d, round_tip(40, 1, 0.1f), {100, 100});
     CHECK(std::abs(int(alpha(d, 100, 100)) - 26) <= 1);
-    // Four dabs lie on each place, a quarter of the width apart.
+    // As much as four dabs leave, a quarter of the width apart: 1 - 0.9^4.
     Drawing line;
     drag(line, round_tip(40, 1, 0.1f), BLACK, {50, 100}, {450, 100}, 40);
     for (int x = 150; x < 350; x++) CHECK(std::abs(int(alpha(line, x, 100)) - 88) <= 14);

@@ -6,7 +6,7 @@ namespace paint {
 
 struct Tip {
     float core = 0;      // places from the middle that it covers fully
-    float shoulder = 0;  // how wide the falloff around that is
+    float shoulder = 0;  // how far outside of that 1/e of the strength is left
     float sharp = 0;     // 1 / shoulder
     float extent = 0;    // where it ends
     float half = 0;      // where it is half as strong as in the middle

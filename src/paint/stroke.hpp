@@ -1,7 +1,7 @@
 // One stroke, from the moment the pen touches the canvas until it leaves.
 //
 // A stroke gathers how much of each pixel it covers, and paints the tiles from that and from what was on them before it
-// began. So a see-through brush gets no darker where a stroke crosses itself, only where two strokes do.
+// began. So a stroke that crosses itself never gets darker than the opacity of the brush, but two strokes do.
 #pragma once
 
 #include <cstdint>
@@ -59,11 +59,11 @@ public:
 
     // For shapes: a stroke along a given way, with the tool held the same everywhere.
     Way way() const;
-    double reach_of(Held h) const;  // the nominal radius
+    double radius_of(Held h) const;
     void redraw(const std::vector<Point>& way, Held h);
 
 private:
-    struct Nib { float radius, opacity, flow; };  // what a dab is like
+    struct Nib { float radius, opacity, flow; };
     Nib nib(float pressure, float tilt) const;
     void run(uint64_t until);
     void walk(uint64_t now);
@@ -87,8 +87,8 @@ private:
     Link at_;                // walked up to here
     double gap_ = 1;         // from the last dab to the next
     double gone_ = 0;        // and how far of that is walked
-    double share_ = 1;       // the gap as a part of the one that the tool has: less where it is closer
-    struct { Point at; double radius = 0, opacity = 0; } filled_;  // the core of a dab that left all it could
+    double share_ = 1;       // `gap_` as a part of the tool's own gap
+    struct { Point at; double radius = 0, opacity = 0; } filled_;  // the core of the last dab at full flow
     // A pen that is set down and presses harder where it is gets the dot of the hardest press.
     Point down_;
     bool still_ = true;

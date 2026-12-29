@@ -38,6 +38,8 @@ Button tip_of(SDL_PenInputFlags state) {
     return state & SDL_PEN_INPUT_BUTTON_2 ? Button::Pick : Button::Left;
 }
 
+constexpr int SILENT = 3;  // moves with the tip down
+
 }  // namespace
 
 float Input::tilt(SDL_PenID pen) const {
@@ -49,9 +51,9 @@ float Input::tilt(SDL_PenID pen) const {
 
 Hand Input::hand_of(const Pen& pen) const {
     const bool eraser = (pen.state & (SDL_PEN_INPUT_ERASER_TIP | SDL_PEN_INPUT_BUTTON_3)) != 0;
-    // SDL does not say whether a pen can tell its pressure, and tells that it touches before it tells how hard. One that
-    // is still silent at the third place cannot, and presses fully like a mouse.
-    const bool full = !presses_ && silent_ >= 3;
+    // SDL does not say whether a pen can tell its pressure, and on Wayland tells it only after the touch. One that is still
+    // silent after a few moves cannot, and presses fully like a mouse.
+    const bool full = !told_pressure_ && silent_moves_ >= SILENT;
     return {double(pen.x) * density, double(pen.y) * density, full ? std::nullopt : std::optional(pressure_), tilt(pen.which), eraser, pen.at_ns};
 }
 
@@ -88,7 +90,7 @@ void Input::pass_mouse(App& a, const SDL_Event& e) {
 void Input::pass_axis(App& a, const SDL_PenAxisEvent& e) {
     if (e.axis == SDL_PEN_AXIS_PRESSURE) {
         pressure_ = e.value;
-        presses_ = true;
+        told_pressure_ = true;
         // While it touches, a pen that only presses harder has not moved, but it still paints.
         if (grasp_ == Button::Left) a.follow(hand_of(pen_of(e)));
     }
@@ -119,7 +121,7 @@ void Input::pass(App& a, const SDL_Event& e) {
                 if (!finger_) return;
                 a.lose_hand();
             }
-            if (grasp_ == Button::Left) silent_++;
+            if (grasp_ == Button::Left) silent_moves_++;
             a.follow(hand_of(pen_of(e.pmotion)));
             break;
         case SDL_EVENT_PEN_AXIS: pass_axis(a, e.paxis); break;
@@ -128,7 +130,7 @@ void Input::pass(App& a, const SDL_Event& e) {
             if (!grasp_) grab(a, tip_of(e.ptouch.pen_state), pen_of(e.ptouch));
             break;
         case SDL_EVENT_PEN_UP:
-            if (grasp_ == Button::Left) silent_ = 3;  // a pen that can tell has told by now
+            if (grasp_ == Button::Left) silent_moves_ = SILENT;  // a pen that can tell has told by now
             if (grasp_) a.release(*grasp_, hand_of(pen_of(e.ptouch)));
             grasp_.reset();
             pressure_ = 0;

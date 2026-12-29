@@ -1,4 +1,4 @@
-// The loops that go eight pixels at a time do exactly what the specification's loops do, one pixel after the other.
+// The loops that go eight pixels at a time do exactly what the plain loops in port.hpp do, one pixel after the other.
 #include <random>
 
 #include "doctest.h"
@@ -49,7 +49,7 @@ TEST_CASE("eight pixels at a time are the same as one after the other") {
         const Patch on = any.patch();
         const Dab dab = any.dab(turn % 4 == 1 ? 3 : turn % 2 ? 20 : 250);
         auto here = any.amounts(), there = here;
-        // What the dab before left full need not be done again, so it must be full.
+        // `done` may only name what is full already, so a full dab goes first.
         const Dab full{dab.x - any.real(-20, 20), dab.y - any.real(-20, 20), tip_of(dab.tip.extent, 1), 1, 1};
         CHECK(lay_dab(here.data(), on, full, {}) == port::lay_dab(there.data(), on, full, {}));
         const Disc done = turn % 3 ? Disc{full.x, full.y, full.tip.core - 0.5f} : Disc{};

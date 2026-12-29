@@ -32,7 +32,7 @@ Stroke::Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const
 void Stroke::touch_down() {
     dab(at_, 1);
     dot_ = nib(at_.pressure, at_.tilt);
-    if (feel_.builds) dab(at_, 1);  // a click of the airbrush sets down two
+    if (feel_.builds) dab(at_, 1);  // as Photoshop's airbrush does with a click
 }
 
 Stroke::Nib Stroke::nib(float pressure, float tilt) const {
@@ -98,8 +98,8 @@ void Stroke::walk(uint64_t now) {
     way_.clear();
 }
 
-// `share` is the way that this dab stands for, as a part of the gap of the tool. Less than a gap leaves less, so that
-// dabs that are closer together make a stroke no darker.
+// `share` is the part of the tool's gap that this dab stands for. Its flow is less to match, so that closer dabs make a
+// stroke no darker.
 void Stroke::dab(Link l, double share) {
     Nib n = nib(l.pressure, l.tilt);
     const Tip tip = tip_of(n.radius, brush_.hard);
@@ -176,7 +176,7 @@ Cover* Stroke::cover(Key k) {
     return &covers_.emplace(k, std::move(c)).first->second;
 }
 
-// The line goes on to where the hand was, and has a dab at its very end.
+// A last dab at the very end of the line, if the one before is not there already.
 void Stroke::end() {
     if (!feel_.blends && gone_ > 0.25) dab(at_, gone_ / gap_ * share_);
     gone_ = 0;
@@ -243,7 +243,7 @@ Way Stroke::way() const {
     return out;
 }
 
-double Stroke::reach_of(Held h) const { return double(nib(h.pressure, h.tilt).radius); }
+double Stroke::radius_of(Held h) const { return double(nib(h.pressure, h.tilt).radius); }
 
 void Stroke::redraw(const std::vector<Point>& way, Held h) {
     for (auto& [k, c] : covers_) {
@@ -264,7 +264,7 @@ void Stroke::redraw(const std::vector<Point>& way, Held h) {
     for (size_t i = 1; i < way.size(); i++) way_.push_back({way[i].x, way[i].y, h.pressure, h.tilt});
     walk(0);
     end();
-    trace_.resize(1);  // a shape has its own way
+    trace_.resize(1);  // the shape tells the way, and this would grow with every pull
     show();
     // Tiles that the stroke is not on any more: where there was none before it, there is none after it.
     std::erase_if(covers_, [&](auto& entry) {

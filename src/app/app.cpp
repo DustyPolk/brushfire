@@ -192,9 +192,8 @@ void App::slide(Spot spot, const Hand& hand) {
             case What::Opacity: b.opacity = std::max(percent(t), 0.01f); break;
             case What::Smooth: b.smooth = percent(t); break;
             case What::Hard: b.hard = percent(t); break;
-            // The blending brush only moves paint, so it has no flow.
             case What::Flow:
-                if (!feel_of(b.tool).blends) b.flow = std::max(percent(t), 0.01f);
+                if (has_flow(b.tool)) b.flow = std::max(percent(t), 0.01f);
                 break;
             case What::RefFade:
                 if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
@@ -256,9 +255,9 @@ void App::wheel(double dx, double dy, const Hand& hand) {
         case What::Size: grow(dy); break;
         case What::Opacity: b.opacity = std::max(percent(double(b.opacity) + dy * 0.05), 0.01f); break;
         case What::Smooth: steady(dy); break;
-        case What::Hard: harden(dy * 0.05); break;
+        case What::Hard: harden(dy); break;
         case What::Flow:
-            if (!feel_of(b.tool).blends) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
+            if (has_flow(b.tool)) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
             break;
         case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
         case What::RefFade:
@@ -334,10 +333,10 @@ void App::steady(double steps) {
     smooth = percent(double(smooth) + steps * 0.05);
 }
 
-// Makes the edge of the tip harder by a part of the way from soft to hard, or softer if that is negative.
-void App::harden(double by) {
+// Makes the tip harder by some steps, or softer.
+void App::harden(double steps) {
     float& hard = brushes[size_t(tool)].hard;
-    hard = percent(double(hard) + by);
+    hard = percent(double(hard) + steps * 0.05);
 }
 
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
@@ -651,14 +650,14 @@ void App::key(uint32_t key, Mods mods, bool again) {
         return;
     }
     switch (key) {
-        // With Shift a bracket may come as the brace that is on its key.
+        // A key comes as what it writes without Shift, and on some keyboards that is the brace.
         case '[':
         case '{':
         case ']':
         case '}': {
             const int way = key == '[' || key == '{' ? -1 : 1;
             if (mods.alt) steady(way);
-            else if (mods.shift) harden(way * 0.25);
+            else if (mods.shift) harden(way * 5);
             else grow(way);
             break;
         }

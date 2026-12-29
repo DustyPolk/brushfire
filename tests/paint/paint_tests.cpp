@@ -13,7 +13,7 @@ TEST_CASE("a dot of ink is round and as wide as the brush") {
     draw(d, INK, RED, 1.0f, {{100, 100}});
     CHECK(d.pixel(100, 100) == 0xff0000ff);
     CHECK(thickness(d, 100, 50, 150) == 10);
-    // Its corners are all but clear, and its edge fades out over a little more than a pixel.
+    // Its corners are all but clear, and its edge ends 2 pixels outside of its size.
     CHECK(alpha(d, 95, 95) < 8);
     CHECK(alpha(d, 100, 106) < 8);
     CHECK(alpha(d, 100, 107) == 0);

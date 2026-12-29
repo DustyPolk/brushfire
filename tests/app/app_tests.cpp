@@ -151,7 +151,7 @@ TEST_CASE("shift and the brackets change the hardness by quarters") {
     set(a, Tool::Pencil).hard = 0.3f;
     a.key('[', {.shift = true}, false);
     CHECK(a.brush().hard == 0.75f);
-    // Where Shift writes another character on the key.
+    // On some keyboards the key writes a brace without Shift.
     a.key('{', {.shift = true}, true);
     CHECK(a.brush().hard == 0.5f);
     a.key('}', {.shift = true}, false);
@@ -1061,7 +1061,6 @@ TEST_CASE("another drawing is shown without the line that the hand was drawing a
 
 namespace {
 
-// Clicks with Shift held.
 void shift_click(App& a, double x, double y) {
     a.key(KEY_SHIFT, {.shift = true}, false);
     click(a, x, y);

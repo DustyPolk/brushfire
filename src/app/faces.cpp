@@ -309,7 +309,7 @@ Board BrushesFace::draw(const Font& font, const Samples& samples) const {
     for (const Part& p : brush_parts()) {
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
-            const bool works = hardness || !paint::feel_of(tool).blends;
+            const bool works = hardness || paint::has_flow(tool);
             const float value = hardness ? hard : flow;
             draw_slider(b, p.at, p.at.y + 12, double(value), hover == p.spot, works);
             b.text_mid(font, (hardness ? "Hard " : "Flow ") + in_percent(value), middle(p.at), p.at.y + 29, 11.5, {TEXT, works ? 1 : 0.35});

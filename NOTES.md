@@ -11,8 +11,8 @@ Decisions, and places where the specification was unclear or differs from the pr
 - **4, whole numbers.** `whole_number<Int>` cuts off, turns NaN into 0 and stops at the ends of the type, as the present app's
   conversions do.
 - **5.5, 7.3 and 7.4, loops.** The loops over pixels go eight at a time with the vector types of GCC and Clang (`paint/eight.hpp`),
-  because the compilers did not do that by themselves: the largest value of a row stops them without `-ffast-math`. The port code of
-  the specification is in `tests/paint/port.hpp`, and `loop_tests` checks that both give the same bits.
+  because the compilers did not do that by themselves: the largest value of a row stops them without `-ffast-math`. The same loops,
+  written plainly for one pixel at a time, are in `tests/paint/port.hpp`, and `loop_tests` checks that both give the same bits.
 - **7.5, constructor.** `Stroke` only paints its first dab or line in `touch_down()`, as 8.6 asks for.
 - **8.1, `Drawing`.** The fields can only be read from outside. The stroke is held by a pointer, since it refers to a sheet.
 - **12.3, the first pull at a piece.** What a tile held before is taken over instead of copied, and a tile that is left empty is not copied
@@ -39,6 +39,23 @@ Decisions, and places where the specification was unclear or differs from the pr
   run. On X11 there are none.
 - **Tools.** `tools/bloodraw_files.py` reads drawings and PNG files without any code of the app, for comparisons. `repack`, `pixels` and
   `fuzz` are small programs for tests; the app does not need them.
+
+## The brushes are not those of the present app
+
+They were, up to commit `2f03753`. Since then they work like the ones of Photoshop, because the user asked for that. `docs/brushes.md` says
+how, and takes the place of section 7 of the specification. What follows from it elsewhere:
+
+- **Strokes and shapes** have other pixels, so the hashes of 24.2 for them no longer hold. The numbers in `stroke_tests`, `live_tests`,
+  `fill_tests` and `lift_tests` are now those of this app. They only tell when something changes by accident.
+- **11.5, fill.** The edge of a hard line now fades over about 3 pixels instead of 1. So paint goes 3 pixels under a line instead of 2, or
+  clearing a place would leave a faint rim. Filling a place with the color that it has already does nothing.
+- **18.1, panels.** The Brush panel has a row more, for hardness and flow. In a window 800 high, the Layers panel shows 3 layers before it
+  scrolls instead of 4.
+- **19.7, keys.** Shift with `[` and `]` changes the hardness, as in Photoshop. The smoothing went to Alt with `[` and `]`.
+- **21.2, pens.** Ink without pressure is a hair now, no longer a quarter of its width. So a pen that never tells a pressure is taken for one
+  that cannot, and presses fully.
+- **Drawings** are the same kind of file as before, and both apps open those of the other one.
+- **Comparisons.** Scripts that paint or click on panels cannot come out the same any more. `tools/compare.py --opened` compares the rest.
 
 ## Better than the present app, as the specification asks
 
@@ -68,7 +85,8 @@ No tablet, pen or touch screen was there, and every pen event in the tests was m
 
 - a real tablet on Wayland and on X11: pressure, the eraser end, the two switches, and a pen that leaves and comes back;
 - tilt: the side of the pencil. On X11, whether 64 is the right factor (section 26);
-- how the blending brush and the smoothing feel;
+- how the brushes feel: pressure, smoothing, the airbrush, and the blending brush. The numbers come from measurements of Photoshop that others
+  made (`docs/brushes.md`), not from Photoshop beside this app;
 - a touch screen: painting with a finger until a pen was seen, and moving the canvas with a finger after that;
 - a screen with another scale, and moving the window from one screen to another;
 - pasting from the browser and the file manager in daily use. The tests used GTK and `wl-copy` in their place;

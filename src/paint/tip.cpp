@@ -13,7 +13,7 @@ static constexpr float SHOULDER[] = {0.664f, 0.58f, 0.50f, 0.44f, 0.36f, 0.29f, 
 Tip tip_of(float radius, float hard) {
     const float h = clamp(hard, 0.0f, 1.0f) * 10, part = h - float(std::min(int(h), 9));
     const int i = std::min(int(h), 9);
-    // Even a hard tip fades over a little, more than a quarter of a pixel.
+    // Even a hard tip has a shoulder, 0.25 to 1.2 places wide by its radius.
     const float edge = std::max(std::min(1.2f, 0.3f * radius), 0.25f);
     Tip t;
     t.core = std::max(std::min((CORE[i] + (CORE[i + 1] - CORE[i]) * part) * radius, radius - edge), 0.0f);
