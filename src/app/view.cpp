@@ -65,7 +65,7 @@ View::Session::Session() {
     SDL_SetHint(SDL_HINT_PEN_TOUCH_EVENTS, "0");
     // Closing the window must be told apart from the end of the session.
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
-    SDL_SetAppMetadata("Brushfire", "0.1.0", "brushfire");
+    SDL_SetAppMetadata("Brushfire", BRUSHFIRE_VERSION, "brushfire");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         NoWindow why("start");
         SDL_Quit();
@@ -219,11 +219,14 @@ void View::draw_canvas(App& a) {
     draw_veil(a, s, from, to);
     std::erase_if(refs_, [&](const auto& t) { return !a.drawing.reference(t.first); });
     if (tiles_.size() <= MOST_TILES) return;
-    std::erase_if(tiles_, [&](auto& t) {
-        if (t.second.seen == now_) return false;
-        keep_spare(std::move(t.second.texture));
-        return true;
-    });
+    for (auto t = tiles_.begin(); t != tiles_.end();) {
+        if (t->second.seen == now_) {
+            ++t;
+            continue;
+        }
+        keep_spare(std::move(t->second.texture));
+        t = tiles_.erase(t);
+    }
 }
 
 // Puts the layers together on the sheet, which is what is drawn on now and is empty.

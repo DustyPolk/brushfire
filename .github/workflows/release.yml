@@ -1,0 +1,55 @@
+# A tag like v0.1.0 makes a draft of a release with the AppImage, for someone to try and to publish. Started by hand on the
+# Actions page, it only builds the AppImage, which can be downloaded there for a while.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
+  appimage:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The tag has to be the version in CMakeLists.txt
+        if: github.ref_type == 'tag'
+        run: grep -qF "project(brushfire VERSION ${GITHUB_REF_NAME#v} " CMakeLists.txt
+      - name: Build
+        run: docker run --rm -v "$PWD:/src" -w /src debian:12 packaging/appimage.sh
+      - name: Start it on systems that have nothing of what it needs
+        run: |
+          for system in debian:12 ubuntu:24.04 fedora:latest; do
+              echo "== $system"
+              # It would go on forever, so it is right if the time runs out.
+              docker run --rm -v "$PWD/out:/out:ro" -e SDL_VIDEODRIVER=offscreen "$system" \
+                  sh -c 'timeout 5 /out/*.AppImage --appimage-extract-and-run; test $? = 124'
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage
+          path: out/Brushfire-*
+          if-no-files-found: error
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: [tests, appimage]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appimage
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Brushfire ${GITHUB_REF_NAME#v}" --generate-notes Brushfire-*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

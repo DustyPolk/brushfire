@@ -16,6 +16,7 @@ if(BRUSHFIRE_SANITIZE)
   # What is never set is filled with junk, so that a test fails instead of being lucky. The library checks each index.
   add_compile_options(-ftrivial-auto-var-init=pattern -D_GLIBCXX_ASSERTIONS)
   add_link_options(-fsanitize=address,undefined)
+  add_compile_definitions(BRUSHFIRE_SANITIZE)
 endif()
 
 # Copies of other people's code, see third_party/VERSIONS.md.
@@ -62,9 +63,15 @@ target_link_libraries(app PUBLIC paint look)
 find_package(SDL3 3.4 REQUIRED CONFIG)
 add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/desk.cpp)
 target_link_libraries(shell PUBLIC app files SDL3::SDL3)
+target_compile_definitions(shell PRIVATE BRUSHFIRE_VERSION="${PROJECT_VERSION}")
 
 add_executable(brushfire src/app/main.cpp)
 target_link_libraries(brushfire PRIVATE shell)
+
+include(GNUInstallDirs)
+install(TARGETS brushfire)
+install(FILES packaging/brushfire.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES packaging/brushfire.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
 
 # The app without a screen and without a hand, see scripts/.
 add_executable(drive src/drive/main.cpp)

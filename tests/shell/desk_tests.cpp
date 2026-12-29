@@ -125,7 +125,7 @@ TEST_CASE("a reference image that is longer than the graphics card can take is s
     CHECK(d.seen(500, 300) == 0x0000ff);
 }
 
-#ifndef __SANITIZE_ADDRESS__  // which needs all addresses for itself
+#ifndef BRUSHFIRE_SANITIZE  // which needs all addresses for itself
 TEST_CASE("a file that memory is too small for leaves the drawing as it is") {
     const Folder folder;
     const std::string big = folder / "big.brushfire";

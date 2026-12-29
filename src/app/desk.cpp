@@ -60,7 +60,10 @@ std::string pictures() {
 }  // namespace
 
 look::Font find_font() {
-    for (const char* path : {"/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    // The AppImage brings one along.
+    const char* const folder = SDL_GetBasePath();
+    const std::string own = std::string(folder ? folder : "") + "../share/brushfire/NotoSans-Regular.ttf";
+    for (const char* path : {own.c_str(), "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
                              "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
                              "/usr/share/fonts/TTF/DejaVuSans.ttf"}) {
         try {

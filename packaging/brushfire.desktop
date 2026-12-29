@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Brushfire
+GenericName=Painting
+Comment=Draw and paint on a canvas that has no edges
+Exec=brushfire %f
+Icon=brushfire
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=draw;paint;sketch;brush;tablet;

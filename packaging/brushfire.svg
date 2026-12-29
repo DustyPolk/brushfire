@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c1b4d"/>
+      <stop offset="1" stop-color="#3a1740"/>
+    </linearGradient>
+    <linearGradient id="fire" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c3221f"/>
+      <stop offset="0.45" stop-color="#f0541e"/>
+      <stop offset="1" stop-color="#ff9a24"/>
+    </linearGradient>
+    <linearGradient id="heart" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb62e"/>
+      <stop offset="1" stop-color="#fff0ac"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="url(#night)"/>
+  <g transform="rotate(38 128 128)">
+    <path d="M115 186 H141 L136 246 Q128 262 120 246 Z" fill="#e8b27c"/>
+    <path d="M109 156 H147 L143 190 H113 Z" fill="#d9dbe6"/>
+    <path d="M110 167 H146 L145 174 H111 Z" fill="#8f93a8"/>
+    <path d="M109 158 C88 142 78 120 84 97 C88 104 92 108 98 110 C94 82 104 52 134 14 C132 40 140 52 152 66 C156 60 157 54 156 46 C174 70 184 98 174 126 C169 140 160 150 147 158 Z" fill="url(#fire)"/>
+    <path d="M116 158 C104 146 102 130 109 116 C112 122 115 125 119 126 C118 108 124 92 137 78 C137 96 145 104 151 116 C157 130 152 146 140 158 Z" fill="url(#heart)"/>
+  </g>
+</svg>

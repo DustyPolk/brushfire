@@ -1,0 +1,27 @@
+# All tests with GCC, Clang and the sanitizers, for every push and pull request, and before a release.
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install what it takes
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y --no-install-recommends g++ clang libclang-rt-dev cmake ninja-build pkg-config \
+              libsdl3-dev libpng-dev libwebp-dev libzstd-dev fonts-noto-core
+      - run: ./check.sh
+        env:
+          # There is no graphics card, and the driver of Mesa that stands in for one leaks, which the sanitizers would blame on us.
+          SDL_RENDER_DRIVER: software

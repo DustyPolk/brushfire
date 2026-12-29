@@ -76,6 +76,10 @@ window. `src/drive` runs the app by a script, without a screen: see `scripts/`.
 - `docs/brushes.md` explains the brushes.
 - `PROGRESS.md` tells what was checked and how, and what is open.
 - `tools/trailer.py` paints and films the trailer above.
+- `packaging/appimage.sh` makes an AppImage, which is one file that runs on Debian 12, Ubuntu 24.04 and what is newer. It says how to start it.
+
+GitHub runs all tests for every push. For a release, set the version in `CMakeLists.txt` and push a tag with the same one, like `v0.1.0`. GitHub
+tests it once more, makes the AppImage, and leaves a draft of the release for you to try and to publish.
 
 ## License
 

@@ -45,6 +45,8 @@ are sections of the specification, `docs/spec.md`.
   run. On X11 there are none.
 - **Tools.** `tools/brushfire_files.py` reads drawings and PNG files without any code of the app, for comparisons. `repack`, `pixels` and
   `fuzz` are small programs for tests; the app does not need them.
+- **17.3, the font.** Before all others, the app looks for one in `../share/brushfire/` beside its own folder. Only the AppImage has one there,
+  so that it needs none on the computer.
 
 ## The brushes are not those of the old app
 
