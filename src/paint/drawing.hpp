@@ -105,14 +105,29 @@ public:
     void move_layer(uint64_t id, size_t to);
     void fade_layer(float opacity);  // the marked one
 
+    // Reference images. Showing one is no step.
+    const Reference* reference(uint64_t id) const;  // nullptr if there is none with that id
+    // On top of the others. Without a name it is called "Image n". Gives its id.
+    uint64_t add_reference(const std::string& name, Pose pose, uint32_t w, uint32_t h, std::vector<uint8_t> pixels, std::vector<uint8_t> raw);
+    void delete_reference(uint64_t id);
+    void toggle_reference(uint64_t id);
+    void set_reference_above(uint64_t id, bool above);
+    std::optional<uint64_t> reference_at(Point p) const;  // the topmost one that shows at a place
+    // These two are one step until `lift` as well.
+    void fade_reference(uint64_t id, float opacity);
+    void pose_reference(uint64_t id, Pose pose);
+
     // What is seen.
     uint32_t pixel(int64_t x, int64_t y) const { return pixel_of(layers_.size(), x, y); }
     uint32_t pixel_of(size_t n, int64_t x, int64_t y) const;  // only the lowest n layers
+    // One pixel the way the window shows it, with the reference images.
+    uint32_t seen_pixel(double x, double y) const;
     // Puts a tile of all layers together on `to`. If there is nothing on it, says false and leaves `to` alone.
     bool flatten(int level, Key key, uint32_t* to);
     // Brings one layer's tile up to date and gives it, for showing layers one by one.
     const Tile* shown_tile(size_t layer, int level, Key key);
-    std::optional<Area> bounds() const;  // all layers that show
+    std::optional<Area> bounds() const;      // all layers that show
+    std::optional<Area> all_bounds() const;  // and all reference images that do
 
 private:
     struct Live {  // a shape that can still be changed

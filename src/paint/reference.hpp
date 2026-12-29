@@ -20,7 +20,10 @@ struct Reference {
     uint32_t w = 0, h = 0;        // pixels of the image
     std::vector<uint8_t> pixels;  // straight RGBA, w * h * 4 bytes
     std::vector<uint8_t> raw;     // the image file as it was, for saving
+
     bool shows() const { return shown && opacity > 0; }
+    // The pixel at a place on the canvas, premultiplied and faded by `opacity`. 0 outside of it, or if it does not show.
+    uint32_t pixel_at(double x, double y) const;
     // How many tiles of room it takes up in the history.
     uint64_t weight() const { return (pixels.size() + raw.size() + 262143) / 262144; }
 };

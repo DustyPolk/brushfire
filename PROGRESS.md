@@ -15,3 +15,4 @@ The present app's script driver is `reference/drive-blood`, built with
 | 4 File format | done | `format_tests`, `image_tests`; the two smallest files byte for byte; the tour drawing and one with four images went through both apps, both ways, with the same pixels; 26 images of all kinds compared with the present app (only JPEG differs, see NOTES.md); 810,000 damaged files opened under the sanitizers without a fault |
 | 5 Shapes | done | `shape_tests`, `live_tests` and the last of `layer_tests`; the `Shape::meant` and `Pose` numbers of 24.1 to the last digit; ellipse, curve and rectangle hashes of 24.2 |
 | 6 Fill and pieces | done | `fill_tests`, `lift_tests`, and `smear_tests` for the blending brush of step 2; D and turned D of 24.2 |
+| 7 References, export | done | `reference_tests`, all 16 `files_tests` (in `format_tests` and `picture_tests`); the tour drawing exported by `repack` has the pixels of the present app's `tour.png` |

@@ -204,44 +204,28 @@ TEST_CASE("names get an ending if they have none") {
     CHECK(files::with_ending(".cat", ".png") == ".cat.png");
 }
 
-TEST_CASE("reference images and locks come back, and only a drawing that needs it has a newer file") {
-    std::vector<Reference> refs(2);
-    const Bytes one = tiny_png(220, 40, 80, 255), two = tiny_png(30, 180, 240, 128);
-    refs[0] = {.name = "sketch.png", .pose = {{150, -40}, 120, 80, 0.25}, .opacity = 0.65f, .above = false, .pixels = {}, .raw = one};
-    refs[1] = {.name = "palette.png", .pose = {{900, 900}, 50, 50, 0}, .shown = false, .pixels = {}, .raw = two};
-    std::vector<Layer> layers(2);
-    layers[0].name = "a";
-    layers[1].name = "b";
-    Drawing d(std::move(layers), 1, refs);
-    const Bytes packed = files::pack(d, {10, 20, 1.5, 0, false});
-    CHECK(version_of(packed) == 3);
-    files::Opened back = files::unpack(packed);
-    CHECK(back.camera == Camera{10, 20, 1.5, 0, false});
-    REQUIRE(back.drawing.references().size() == 2);
-    const Reference &a = back.drawing.references()[0], &b = back.drawing.references()[1];
-    CHECK(a.name == "sketch.png");
-    CHECK(a.opacity == 0.65f);
-    CHECK(a.shown);
-    CHECK(!a.above);
-    CHECK(a.pose == refs[0].pose);
-    CHECK(a.w == 4);
-    CHECK(a.h == 4);
-    CHECK((a.pixels == files::decode_image(one).image.pixels));
-    CHECK(b.name == "palette.png");
-    CHECK(!b.shown);
-    CHECK(b.above);
-    CHECK((files::pack(back.drawing, back.camera) == packed));
-    for (size_t n = packed.size() - 40; n < packed.size(); n += 3) CHECK(fault([&] { files::unpack(std::span(packed).first(n)); }) != "");
-
-    d.toggle_lock(d.layers()[0].id);
-    const Bytes locked = files::pack(d, Camera());
-    CHECK(version_of(locked) == 4);
-    Drawing again = files::unpack(locked).drawing;
-    CHECK(again.layers()[0].locked);
-    CHECK(!again.layers()[1].locked);
-    CHECK(again.references().size() == 2);
-    d.toggle_lock(d.layers()[0].id);
-    d.mix_layer(Mix::Multiply);
-    CHECK(version_of(files::pack(d, Camera())) == 4);
-    CHECK(files::unpack(files::pack(d, Camera())).drawing.layer().mix == Mix::Multiply);
+TEST_CASE("a locked layer comes back locked, and needs a new file only while there is one") {
+    Drawing d = sample();
+    CHECK(version_of(files::pack(d, {})) == 2);
+    const uint64_t a = d.layers()[1].id, b = d.layers()[3].id;
+    d.toggle_lock(a);
+    d.toggle_lock(b);
+    const Bytes packed = files::pack(d, {});
+    CHECK(version_of(packed) == 4);
+    Drawing back = files::unpack(packed).drawing;
+    check_same(d, back);
+    for (size_t i = 0; i < d.layers().size(); i++) {
+        CHECK(back.layers()[i].locked == d.layers()[i].locked);
+        CHECK(back.layers()[i].mix == Mix::Normal);
+    }
+    CHECK(back.references().empty());
+    CHECK(fault([&] { files::unpack(std::span(packed).first(packed.size() - 1)); }) != "");
+    files::Decoded i = files::decode_image(tiny_png(220, 40, 80, 255));
+    d.add_reference("a.png", {{0, 0}, 9, 9}, i.image.w, i.image.h, i.image.pixels, i.raw);
+    const Bytes both = files::pack(d, {});
+    CHECK(files::unpack(both).drawing.references().size() == 1);
+    for (size_t n = both.size() - 40; n < both.size(); n += 3) CHECK(fault([&] { files::unpack(std::span(both).first(n)); }) != "");
+    d.toggle_lock(a);
+    d.toggle_lock(b);
+    CHECK(version_of(files::pack(d, {})) == 3);
 }

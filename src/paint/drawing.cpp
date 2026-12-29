@@ -397,7 +397,82 @@ void Drawing::merge_down() {
     history_.add(changes_of(TilesWere{low, std::move(tiles)}, OpacityWas{low, was}, Removed{std::move(top), i}), above, low);
 }
 
+// Reference images
+
+const Reference* Drawing::reference(uint64_t id) const {
+    auto i = place_of(references_, id);
+    return i ? &references_[*i] : nullptr;
+}
+
+uint64_t Drawing::add_reference(const std::string& name, Pose pose, uint32_t w, uint32_t h, std::vector<uint8_t> pixels, std::vector<uint8_t> raw) {
+    settle();
+    const uint64_t id = next_ref_++, chosen = layer().id;
+    references_.push_back({.id = id, .name = name.empty() ? fresh_name(references_, "Image") : name, .pose = pose, .w = w, .h = h,
+                           .pixels = std::move(pixels), .raw = std::move(raw)});
+    history_.add(changes_of(RefAdded{id}), chosen, chosen);
+    return id;
+}
+
+void Drawing::delete_reference(uint64_t id) {
+    settle();
+    auto i = place_of(references_, id);
+    if (!i) return;
+    const uint64_t chosen = layer().id;
+    Reference gone = take_out(references_, *i);
+    history_.add(changes_of(RefRemoved{std::move(gone), *i}), chosen, chosen);
+}
+
+void Drawing::toggle_reference(uint64_t id) {
+    settle();
+    if (auto i = place_of(references_, id)) references_[*i].shown = !references_[*i].shown;
+}
+
+void Drawing::set_reference_above(uint64_t id, bool above) {
+    settle();
+    auto i = place_of(references_, id);
+    if (!i || references_[*i].above == above) return;
+    const uint64_t chosen = layer().id;
+    history_.add(changes_of(RefAboveWas{id, std::exchange(references_[*i].above, above)}), chosen, chosen);
+}
+
+void Drawing::fade_reference(uint64_t id, float opacity) {
+    end_stroke();
+    end_shape();
+    auto i = place_of(references_, id);
+    if (!i || references_[*i].opacity == opacity) return;
+    history_.go_on(RefOpacityWas{id, std::exchange(references_[*i].opacity, opacity)}, layer().id);
+}
+
+void Drawing::pose_reference(uint64_t id, Pose pose) {
+    end_stroke();
+    end_shape();
+    auto i = place_of(references_, id);
+    if (!i || references_[*i].pose == pose) return;
+    history_.go_on(RefPoseWas{id, std::exchange(references_[*i].pose, pose)}, layer().id);
+}
+
+std::optional<uint64_t> Drawing::reference_at(Point p) const {
+    for (bool above : {true, false})
+        for (size_t i = references_.size(); i-- > 0;) {
+            const Reference& r = references_[i];
+            if (r.above == above && r.shows() && r.pose.holds(p)) return r.id;
+        }
+    return {};
+}
+
 // What is seen
+
+uint32_t Drawing::seen_pixel(double x, double y) const {
+    uint32_t seen = 0;
+    auto add = [&](uint32_t p) { seen = over(seen, p, 1, false); };
+    for (const Reference& r : references_)
+        if (!r.above && r.shows()) add(r.pixel_at(x, y));
+    // Layers multiply with each other, but not with an image behind them.
+    add(pixel(whole_number<int64_t>(std::floor(x)), whole_number<int64_t>(std::floor(y))));
+    for (const Reference& r : references_)
+        if (r.above && r.shows()) add(r.pixel_at(x, y));
+    return seen;
+}
 
 uint32_t Drawing::pixel_of(size_t n, int64_t x, int64_t y) const {
     uint32_t seen = 0;
@@ -428,10 +503,15 @@ bool Drawing::flatten(int level, Key key, uint32_t* to) {
 
 std::optional<Area> Drawing::bounds() const {
     std::optional<Area> all;
-    for (const Layer& l : layers_) {
-        if (!l.shows()) continue;
-        if (auto b = l.sheet.bounds()) all = all ? all->with(*b) : *b;
-    }
+    for (const Layer& l : layers_)
+        if (auto b = l.shows() ? l.sheet.bounds() : std::nullopt) all = all ? all->with(*b) : *b;
+    return all;
+}
+
+std::optional<Area> Drawing::all_bounds() const {
+    auto all = bounds();
+    for (const Reference& r : references_)
+        if (r.shows()) all = all ? all->with(r.pose.bounds()) : r.pose.bounds();
     return all;
 }
 
