@@ -210,6 +210,7 @@ private:
     void toggle_eraser() { use_tool(tool == paint::Tool::Eraser ? former_ : paint::Tool::Eraser); }
     void grow(double steps);
     void steady(double steps);
+    void harden(double by);
     void paint_with(look::Hsv c);
     void take_color(const Hand& hand);
     uint32_t use_color();

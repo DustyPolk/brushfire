@@ -316,6 +316,22 @@ TEST_CASE("keys come through with what is held along with them") {
     CHECK((t.a.question == Question{false, Next::Quit}));
 }
 
+TEST_CASE("brackets with alt or shift come through") {
+    Tester t;
+    paint::Brush& ink = set(t.a, Tool::Ink);
+    ink.hard = 0.5f;
+    ink.smooth = 0.5f;
+    t.key_down('[', SDL_KMOD_LALT);
+    CHECK(ink.smooth == 0.45f);
+    t.key_down(']', SDL_KMOD_RALT);
+    CHECK(ink.smooth == 0.5f);
+    t.key_down('[', SDL_KMOD_LSHIFT);
+    CHECK(ink.hard == 0.25f);
+    t.key_down('}', SDL_KMOD_RSHIFT);
+    CHECK(ink.hard == 0.5f);
+    CHECK(ink.size == paint::FRESH[0].size);
+}
+
 TEST_CASE("the eraser rubs freely, whatever was drawn before") {
     Tester t;
     click_on(t.a, Panel::Brushes, Spot::draws(Draws::Ellipse));

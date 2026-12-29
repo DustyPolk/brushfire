@@ -89,16 +89,37 @@ TEST_CASE("each tool keeps its own smoothing") {
     CHECK(a.brush().smooth == 1);
     plain(a, '2');
     CHECK(a.brush().smooth == 0);
-    a.key(']', {.shift = true}, false);
-    a.key(']', {.shift = true}, true);
+    a.key(']', {.alt = true}, false);
+    a.key(']', {.alt = true}, true);
     CHECK(a.brush().smooth == 0.1f);
     CHECK(a.brush().size == 5);
     a.wheel(0, 1, hand(x, y, 0));
     CHECK(a.brush().smooth == 0.15f);
-    for (int i = 0; i < 9; i++) a.key('[', {.shift = true}, true);
+    for (int i = 0; i < 9; i++) a.key('[', {.alt = true}, true);
     CHECK(a.brush().smooth == 0);
     plain(a, '1');
     CHECK(a.brush().smooth == 1);
+}
+
+TEST_CASE("shift and the brackets change the hardness by quarters") {
+    App a = small();
+    set(a, Tool::Ink).hard = 1;
+    set(a, Tool::Pencil).hard = 0.3f;
+    a.key('[', {.shift = true}, false);
+    CHECK(a.brush().hard == 0.75f);
+    // Where Shift writes another character on the key.
+    a.key('{', {.shift = true}, true);
+    CHECK(a.brush().hard == 0.5f);
+    a.key('}', {.shift = true}, false);
+    CHECK(a.brush().hard == 0.75f);
+    for (int i = 0; i < 5; i++) a.key(']', {.shift = true}, true);
+    CHECK(a.brush().hard == 1);
+    for (int i = 0; i < 5; i++) a.key('[', {.shift = true}, true);
+    CHECK(a.brush().hard == 0);
+    CHECK(a.brush().size == paint::FRESH[0].size);
+    CHECK(a.brush().smooth == paint::FRESH[0].smooth);
+    plain(a, '2');
+    CHECK(a.brush().hard == 0.3f);
 }
 
 TEST_CASE("a line is seen between the pointer and a line that trails it") {

@@ -325,6 +325,12 @@ void App::steady(double steps) {
     smooth = percent(double(smooth) + steps * 0.05);
 }
 
+// Makes the edge of the tip harder by a part of the way from soft to hard, or softer if that is negative.
+void App::harden(double by) {
+    float& hard = brushes[size_t(tool)].hard;
+    hard = percent(double(hard) + by);
+}
+
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
 void App::paint_with(look::Hsv c) {
     color = c;
@@ -635,8 +641,17 @@ void App::key(uint32_t key, Mods mods, bool again) {
         return;
     }
     switch (key) {
-        case '[': mods.shift ? steady(-1) : grow(-1); break;
-        case ']': mods.shift ? steady(1) : grow(1); break;
+        // With Shift a bracket may come as the brace that is on its key.
+        case '[':
+        case '{':
+        case ']':
+        case '}': {
+            const int way = key == '[' || key == '{' ? -1 : 1;
+            if (mods.alt) steady(way);
+            else if (mods.shift) harden(way * 0.25);
+            else grow(way);
+            break;
+        }
         // What the hand does must not jump to another place.
         case ',':
         case '.':
