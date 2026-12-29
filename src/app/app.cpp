@@ -46,7 +46,7 @@ void App::arrange() {
     double x = w - PANEL_W - GAP, y = top;
     for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
         // The layers panel wants room for some layers.
-        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + 4 * ROW_H + LIST_FOOT;
+        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + 3 * ROW_H + LIST_FOOT;
         const double left = x - PANEL_W - GAP;
         if (y + high > h && y > top && left >= 0) x = left, y = top;
         place_of(p) = kept_in({x, y, place_of(p).open});
@@ -191,6 +191,11 @@ void App::slide(Spot spot, const Hand& hand) {
             case What::Size: b.size = size_at(t); break;
             case What::Opacity: b.opacity = std::max(percent(t), 0.01f); break;
             case What::Smooth: b.smooth = percent(t); break;
+            case What::Hard: b.hard = percent(t); break;
+            // The blending brush only moves paint, so it has no flow.
+            case What::Flow:
+                if (!feel_of(b.tool).blends) b.flow = std::max(percent(t), 0.01f);
+                break;
             case What::RefFade:
                 if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
                 break;
@@ -251,6 +256,10 @@ void App::wheel(double dx, double dy, const Hand& hand) {
         case What::Size: grow(dy); break;
         case What::Opacity: b.opacity = std::max(percent(double(b.opacity) + dy * 0.05), 0.01f); break;
         case What::Smooth: steady(dy); break;
+        case What::Hard: harden(dy * 0.05); break;
+        case What::Flow:
+            if (!feel_of(b.tool).blends) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
+            break;
         case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
         case What::RefFade:
             if (const Reference* r = chosen_ref()) drawing.fade_reference(r->id, percent(double(r->opacity) + dy * 0.05));

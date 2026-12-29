@@ -31,6 +31,8 @@ enum class What {
     Title, Close, Blank,
     // A tool, a draw mode.
     Row, Draws,
+    // The tip of the tool in the hand, on the Brushes panel.
+    Hard, Flow,
     // On the Color panel. The little squares are counted.
     Ring, Triangle, Swatch, Recent, Eraser, Dropper,
     // On the Layers panel. `Fade` is how well a layer hides what is under it. The last three are parts of a layer's row, by
@@ -65,7 +67,8 @@ constexpr double BAR_H = 48;
 constexpr double SLIDER_PAD = 10;  // from the sides of a slider's part to its ends
 constexpr double PANEL_W = 200, TITLE_H = 28, ROW_H = 30;
 // The list of tools is a bit tighter than the others, so that all panels fit under each other in a small window.
-constexpr double TOOL_H = 25, DRAWS_H = 28, BRUSHES_H = 206;
+constexpr double TOOL_H = 25, DRAWS_H = 28, BRUSHES_H = 240;
+constexpr double TIPS_H = 34;  // of the sliders between the tools and the draw modes
 constexpr double COLORS_H = 302;
 constexpr double LIST_HEAD = 58, LIST_FOOT = 32;  // the panels of layers and references above and below their rows
 constexpr double REFS_EMPTY_H = 44;               // instead of the rows while there is no image

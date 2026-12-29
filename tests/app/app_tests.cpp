@@ -101,6 +101,48 @@ TEST_CASE("each tool keeps its own smoothing") {
     CHECK(a.brush().smooth == 1);
 }
 
+TEST_CASE("the sliders on the panel set the hardness and the flow of each tool") {
+    App a = small();
+    const auto [hx, hy] = middle_of(a, Panel::Brushes, {What::Hard});
+    const auto [fx, fy] = middle_of(a, Panel::Brushes, {What::Flow});
+    CHECK(hx < fx);
+    CHECK(hy == fy);
+    set(a, Tool::Pencil) = paint::FRESH[size_t(Tool::Pencil)];
+    drag(a, hx, hy, hx - 500, hy);
+    drag(a, fx, fy, fx - 500, fy);
+    CHECK(a.brush().hard == 0);
+    CHECK(a.brush().flow == 0.01f);
+    a.wheel(0, 2, hand(hx, hy, 0));
+    a.wheel(0, 3, hand(fx, fy, 0));
+    CHECK(a.brush().hard == 0.1f);
+    CHECK(a.brush().flow == 0.16f);
+    a.wheel(0, -9, hand(fx, fy, 0));
+    CHECK(a.brush().flow == 0.01f);
+    CHECK(set(a, Tool::Pencil) == paint::FRESH[size_t(Tool::Pencil)]);
+    plain(a, '2');
+    drag(a, hx, hy, hx + 500, hy);
+    click(a, fx, fy);
+    CHECK(a.brush().hard == 1);
+    CHECK(a.brush().flow == 0.5f);
+    plain(a, '1');
+    CHECK(a.brush().hard == 0.1f);
+    CHECK(a.brush().flow == 0.01f);
+    CHECK(is_clean(a));
+}
+
+TEST_CASE("the flow of the blending brush does not move") {
+    App a = small();
+    plain(a, '6');
+    const float flow = a.brush().flow;
+    const auto [x, y] = middle_of(a, Panel::Brushes, {What::Flow});
+    drag(a, x, y, x - 500, y);
+    a.wheel(0, -4, hand(x, y, 0));
+    CHECK(a.brush().flow == flow);
+    const auto [hx, hy] = middle_of(a, Panel::Brushes, {What::Hard});
+    drag(a, hx, hy, hx + 500, hy);
+    CHECK(a.brush().hard == 1);
+}
+
 TEST_CASE("shift and the brackets change the hardness by quarters") {
     App a = small();
     set(a, Tool::Ink).hard = 1;
