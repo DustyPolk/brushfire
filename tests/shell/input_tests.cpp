@@ -316,6 +316,38 @@ TEST_CASE("keys come through with what is held along with them") {
     CHECK((t.a.question == Question{false, Next::Quit}));
 }
 
+TEST_CASE("brackets with alt or shift come through") {
+    Tester t;
+    paint::Brush& ink = set(t.a, Tool::Ink);
+    ink.hard = 0.5f;
+    ink.smooth = 0.5f;
+    t.key_down('[', SDL_KMOD_LALT);
+    CHECK(ink.smooth == 0.45f);
+    t.key_down(']', SDL_KMOD_RALT);
+    CHECK(ink.smooth == 0.5f);
+    t.key_down('[', SDL_KMOD_LSHIFT);
+    CHECK(ink.hard == 0.25f);
+    t.key_down('}', SDL_KMOD_RSHIFT);
+    CHECK(ink.hard == 0.5f);
+    CHECK(ink.size == paint::FRESH[0].size);
+}
+
+TEST_CASE("shift and the tip of the pen draw a line that has the pressure of the pen all along") {
+    Tester t;
+    t.a.brushes[0].size = 40;
+    t.pen_line(100, 300, 1);
+    t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
+    // The pen tells how hard it presses only after it has touched.
+    t.pen_moves_to(200, 700, 300);
+    t.pen_touches(true, 200, 700, 300);
+    t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.2f, 205, 700, 300);
+    t.pen_touches(false, 300, 700, 300);
+    for (int64_t x : {400, 500, 650}) {
+        CHECK(t.width_at(x, 300) > 5);
+        CHECK(t.width_at(x, 300) < 18);
+    }
+}
+
 TEST_CASE("the eraser rubs freely, whatever was drawn before") {
     Tester t;
     click_on(t.a, Panel::Brushes, Spot::draws(Draws::Ellipse));

@@ -46,7 +46,7 @@ void App::arrange() {
     double x = w - PANEL_W - GAP, y = top;
     for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
         // The layers panel wants room for some layers.
-        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + 4 * ROW_H + LIST_FOOT;
+        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + 3 * ROW_H + LIST_FOOT;
         const double left = x - PANEL_W - GAP;
         if (y + high > h && y > top && left >= 0) x = left, y = top;
         place_of(p) = kept_in({x, y, place_of(p).open});
@@ -191,6 +191,11 @@ void App::slide(Spot spot, const Hand& hand) {
             case What::Size: b.size = size_at(t); break;
             case What::Opacity: b.opacity = std::max(percent(t), 0.01f); break;
             case What::Smooth: b.smooth = percent(t); break;
+            case What::Hard: b.hard = percent(t); break;
+            // The blending brush only moves paint, so it has no flow.
+            case What::Flow:
+                if (!feel_of(b.tool).blends) b.flow = std::max(percent(t), 0.01f);
+                break;
             case What::RefFade:
                 if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
                 break;
@@ -251,6 +256,10 @@ void App::wheel(double dx, double dy, const Hand& hand) {
         case What::Size: grow(dy); break;
         case What::Opacity: b.opacity = std::max(percent(double(b.opacity) + dy * 0.05), 0.01f); break;
         case What::Smooth: steady(dy); break;
+        case What::Hard: harden(dy * 0.05); break;
+        case What::Flow:
+            if (!feel_of(b.tool).blends) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
+            break;
         case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
         case What::RefFade:
             if (const Reference* r = chosen_ref()) drawing.fade_reference(r->id, percent(double(r->opacity) + dy * 0.05));
@@ -323,6 +332,12 @@ void App::grow(double steps) {
 void App::steady(double steps) {
     float& smooth = brushes[size_t(tool)].smooth;
     smooth = percent(double(smooth) + steps * 0.05);
+}
+
+// Makes the edge of the tip harder by a part of the way from soft to hard, or softer if that is negative.
+void App::harden(double by) {
+    float& hard = brushes[size_t(tool)].hard;
+    hard = percent(double(hard) + by);
 }
 
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
@@ -569,6 +584,7 @@ void App::show(Drawing d, Camera c, const std::string& from) {
     camera = c;
     path = from;
     hold_ = Nothing{};
+    left_off_.reset();
     lasso_.clear();
     naming.reset();
     selected_ref.reset();
@@ -635,8 +651,17 @@ void App::key(uint32_t key, Mods mods, bool again) {
         return;
     }
     switch (key) {
-        case '[': mods.shift ? steady(-1) : grow(-1); break;
-        case ']': mods.shift ? steady(1) : grow(1); break;
+        // With Shift a bracket may come as the brace that is on its key.
+        case '[':
+        case '{':
+        case ']':
+        case '}': {
+            const int way = key == '[' || key == '{' ? -1 : 1;
+            if (mods.alt) steady(way);
+            else if (mods.shift) harden(way * 0.25);
+            else grow(way);
+            break;
+        }
         // What the hand does must not jump to another place.
         case ',':
         case '.':

@@ -105,6 +105,8 @@ TEST_CASE("a deleted layer comes back") {
 
 TEST_CASE("a layer goes where its row is dragged to, in one step") {
     App a = stacked(4);
+    // High enough for a row for each.
+    a.resize(1280, 900, 1);
     const uint64_t was = state(a);
     const auto [x, y] = middle_of(a, Panel::Layers, layer(id_of(a, 0)));
     const double top = middle_of(a, Panel::Layers, layer(id_of(a, 3))).y;
@@ -180,18 +182,18 @@ TEST_CASE("all layers can be reached, however many there are") {
     const Frame f = *a.frame(Panel::Layers);
     CHECK(f.y + f.h <= a.h);
     const auto rows = a.rows();
-    CHECK(rows.size() == 4);
+    CHECK(rows.size() == 3);
     CHECK(rows[0] == id_of(a, 29));
     const auto [x, y] = middle_of(a, Panel::Layers, layer(rows[1]));
     for (int i = 0; i < 100; i++) a.wheel(0, -0.5, hand(x, y, 0));
-    CHECK(a.rows()[3] == id_of(a, 0));
+    CHECK(a.rows()[2] == id_of(a, 0));
     a.wheel(0, 2, hand(x, y, 0));
-    CHECK(a.rows()[3] == id_of(a, 2));
+    CHECK(a.rows()[2] == id_of(a, 2));
     // Whatever is painted on comes into sight.
     with_ctrl(a, 'z');
     CHECK(a.rows()[0] == id_of(a, 29));
     click_on(a, Panel::Layers, {What::Delete, id_of(a, 29)});
-    CHECK(a.rows().size() == 4);
+    CHECK(a.rows().size() == 3);
     CHECK(a.rows()[0] == id_of(a, 28));
 }
 
@@ -200,14 +202,14 @@ TEST_CASE("the rows go by while a layer is carried past the end of them") {
     const auto [x, y] = middle_of(a, Panel::Layers, layer(id_of(a, 9)));
     a.press(Button::Left, hand(x, y, 0));
     a.follow(hand(x, y + 20 * ROW_H, 20));
-    CHECK(all_names(a).starts_with("Layer 1;Layer 2;Layer 3;Layer 4;Layer 5;Layer 6;Layer 10;"));
+    CHECK(all_names(a).starts_with("Layer 1;Layer 2;Layer 3;Layer 4;Layer 5;Layer 6;Layer 7;Layer 10;"));
     CHECK(a.is_busy());
     uint64_t now = 2'000'000'000;
     int turns = 0;
     for (; a.is_busy() && turns < 1000; turns++) a.tick(now += 7'000'000);
-    // Six rows, and not all at once.
-    CHECK(turns > 80);
-    CHECK(turns < 120);
+    // Seven rows, and not all at once.
+    CHECK(turns > 100);
+    CHECK(turns < 140);
     CHECK(all_names(a).starts_with("Layer 10;Layer 1;"));
     a.release(Button::Left, hand(x, y + 20 * ROW_H, 900));
     CHECK(!a.is_busy());

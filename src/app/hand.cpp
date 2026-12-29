@@ -117,10 +117,26 @@ void App::press(Button button, const Hand& hand) {
         hold_ = Shaping{at, false};
         return;
     }
-    hold_ = Stroking{};
-    const Brush b = held_brush();
+    // With Shift a straight line leads here from where the last one ended.
+    const std::optional<Point> from = mods_.shift ? left_off_ : std::nullopt;
+    // A pen that has only just touched may not have told how hard it presses, and the whole line is to have that.
+    if (from && hand.pressure == 0.0f) hold_ = Stroking{from};
+    else {
+        hold_ = Stroking{};
+        put_down(hand, from);
+    }
+}
+
+// Puts the brush on the canvas. With a place to come from it draws a straight line from there first, and goes on without
+// smoothing, so that the line is at the hand at once.
+void App::put_down(const Hand& hand, std::optional<Point> from) {
+    Brush b = held_brush();
+    Touch t = touch(hand);
+    if (from) b.smooth = 0, t.x = from->x, t.y = from->y;
     const uint32_t c = use_color();
-    drawing.press(b, c, camera.zoom, touch(hand));
+    drawing.press(b, c, camera.zoom, t);
+    if (from) drawing.follow(touch(hand));
+    left_off_ = place_at(hand.x, hand.y);
 }
 
 // Whether painting on the marked layer does anything. If not, it says why.
@@ -182,8 +198,12 @@ void App::follow(const Hand& hand) {
     turned_ = hand.eraser;
     tilt_ = hand.tilt;
     point();
-    if (holds<Stroking>()) drawing.follow(touch(hand));
-    else if (Panning* last = std::get_if<Panning>(&hold_)) {
+    if (Stroking* s = std::get_if<Stroking>(&hold_)) {
+        if (s->from && hand.pressure == 0.0f) return;
+        if (s->from) put_down(hand, std::exchange(s->from, {}));
+        else drawing.follow(touch(hand));
+        left_off_ = place_at(hand.x, hand.y);
+    } else if (Panning* last = std::get_if<Panning>(&hold_)) {
         camera.pan(hand.x - last->x, hand.y - last->y);
         *last = {hand.x, hand.y};
     } else if (const Turning* t = std::get_if<Turning>(&hold_)) turn_view(angle_of(hand) + t->behind);

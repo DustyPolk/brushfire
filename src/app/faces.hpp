@@ -56,6 +56,7 @@ struct BrushesFace {
     double scale;
     paint::Tool tool;
     Draws draws;
+    float hard, flow;
     std::optional<Spot> hover;
     bool operator==(const BrushesFace&) const = default;
 
