@@ -13,6 +13,8 @@ struct Brush {
     float size = 8;  // places wide, 1 to 500
     float opacity = 1;
     float smooth = 0;
+    float hard = 1;  // 0 for a tip that fades out from its middle
+    float flow = 1;  // how much each dab leaves of what the opacity allows
     bool operator==(const Brush&) const = default;
 };
 
