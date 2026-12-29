@@ -343,7 +343,7 @@ Filled Drawing::fill(int64_t x, int64_t y, std::optional<uint32_t> color, Area s
     settle();
     const uint32_t own = layer().sheet.pixel(x, y);
     if (!color && own == 0) return Filled::Same;
-    // The colour that is there already. Filling again would take the soft edges of the lines for a part of the place.
+    // The color that is there already. Filling again would take the soft edges of the lines for a part of the place.
     if (color && own == (0xff000000u | *color)) return Filled::Same;
     const auto b = bounds();
     if (!b) return Filled::Open;

@@ -45,6 +45,8 @@ private:
 
     std::vector<Lean> leans_;  // SDL only tells what changes, and does not begin again when a pen comes back
     float pressure_ = 0;       // told apart from where the pen is
+    bool presses_ = false;     // it has told a pressure
+    int silent_ = 0;           // at how many places it touched before it told one
     std::optional<Button> grasp_;  // what the pen holds on with, if it does: its tip, or a switch on its side
     SDL_PenID pen_no_ = 0;         // which pen that is. The two ends of one pen count as two
     bool has_pen_ = false;  // from then on fingers do not paint, as a palm that rests on the screen is one as well

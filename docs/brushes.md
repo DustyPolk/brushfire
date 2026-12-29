@@ -73,7 +73,9 @@ Tilt works on the pencil as before: up to 7 times as wide and 0.55 weaker with i
 
 ## Airbrush (measured)
 
-It sets down ten dabs a second for as long as the button is down, moving or not, besides those along the way. A click sets down two.
+A click sets down two dabs. After that it sets down ten a second while it is held still. Photoshop does not count the time while the hand
+moves, so a line has only the dabs along its way and no darker spots. A pen is never quite still, so ours goes by the dabs: whenever there was
+none for a tenth of a second, there is one. (choice)
 
 ## Paper
 

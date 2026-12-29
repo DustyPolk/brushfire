@@ -84,17 +84,19 @@ TEST_CASE("each tool keeps its own size") {
 TEST_CASE("each tool keeps its own smoothing") {
     App a = small();
     const auto [x, y] = middle_of(a, Panel::Bar, {What::Smooth});
-    CHECK(a.brush().smooth == 0.25f);
+    CHECK(a.brush().smooth == 0.1f);
     drag(a, x, y, x + 500, y);
     CHECK(a.brush().smooth == 1);
-    plain(a, '2');
+    plain(a, '6');
     CHECK(a.brush().smooth == 0);
+    plain(a, '2');
+    CHECK(a.brush().smooth == 0.1f);
     a.key(']', {.alt = true}, false);
     a.key(']', {.alt = true}, true);
-    CHECK(a.brush().smooth == 0.1f);
+    CHECK(a.brush().smooth == 0.2f);
     CHECK(a.brush().size == 5);
     a.wheel(0, 1, hand(x, y, 0));
-    CHECK(a.brush().smooth == 0.15f);
+    CHECK(a.brush().smooth == 0.25f);
     for (int i = 0; i < 9; i++) a.key('[', {.alt = true}, true);
     CHECK(a.brush().smooth == 0);
     plain(a, '1');
@@ -524,10 +526,16 @@ void swing(App& a, double x, double y, double r) {
 }
 
 using Size = std::pair<int64_t, int64_t>;
-// The size of what is painted.
+// The size of what is painted, as far as it is at least half as strong as paint can be.
 Size size_of(const App& a) {
     const Area b = a.drawing.bounds().value_or(Area{});
-    return {b.x1 - b.x0, b.y1 - b.y0};
+    Area seen{b.x1, b.y1, b.x0, b.y0};
+    for (int64_t y = b.y0; y < b.y1; y++)
+        for (int64_t x = b.x0; x < b.x1; x++) {
+            if ((a.drawing.pixel(x, y) >> 24) < 128) continue;
+            seen = {std::min(seen.x0, x), std::min(seen.y0, y), std::max(seen.x1, x + 1), std::max(seen.y1, y + 1)};
+        }
+    return {seen.x1 - seen.x0, seen.y1 - seen.y0};
 }
 
 constexpr paint::Grip edge(double x, double y) { return {.kind = paint::GripKind::Edge, .x = x, .y = y}; }
@@ -537,6 +545,7 @@ constexpr paint::Grip edge(double x, double y) { return {.kind = paint::GripKind
 TEST_CASE("s makes a circle perfect, also before the hand lets go") {
     for (bool early : {false, true}) {
         App a = small();
+        a.brushes[0].smooth = 0;  // which would make it smaller
         swing(a, 400, 400, 120);
         if (!early) a.release(Button::Left, hand(519, 390, 500));
         plain(a, 's');

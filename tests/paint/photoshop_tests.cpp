@@ -168,6 +168,30 @@ TEST_CASE("an airbrush leaves as much as measured, after a click and after two s
     CHECK(std::abs(left(round_tip(13, 0, 0.1f), 2000) - 229) <= 3);
 }
 
+TEST_CASE("an airbrush adds no spots to a line, and goes on for a hand that trembles") {
+    const Brush spray{Tool::Air, 100, 1, 0, 0, 0.1f};
+    Drawing line;
+    line.press(spray, BLACK, 1, {100, 200, {}, 0, START});
+    for (int i = 1; i <= 100; i++) {
+        line.follow({100 + i * 6.0, 200, {}, 0, START + uint64_t(i) * 8 * MS});
+        line.tick(START + uint64_t(i) * 8 * MS);
+    }
+    line.lift();
+    int least = 255, most = 0;
+    for (int x = 250; x < 550; x++) {
+        least = std::min(least, int(alpha(line, x, 200)));
+        most = std::max(most, int(alpha(line, x, 200)));
+    }
+    CHECK(most - least <= 4);
+
+    Drawing dot;
+    dot.press(spray, BLACK, 1, {200, 200, {}, 0, START});
+    const int first = [&] { dot.tick(START + MS); return int(alpha(dot, 200, 200)); }();
+    for (int i = 1; i <= 250; i++) dot.follow({200 + (i % 2) * 0.4, 200, {}, 0, START + uint64_t(i) * 8 * MS});
+    dot.lift();
+    CHECK(int(alpha(dot, 200, 200)) > first * 3);
+}
+
 // The line
 
 TEST_CASE("a wide hard stroke has a straight edge, without bumps") {

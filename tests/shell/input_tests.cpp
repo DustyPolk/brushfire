@@ -163,14 +163,20 @@ TEST_CASE("the other end of the pen rubs out, whatever the tool is") {
     CHECK(t.a.brush().tool == Tool::Ink);
 }
 
+// The ring goes where the edge of a hard brush is half as strong, which is just inside its size.
+bool ring_is(const App& a, double x, double radius) {
+    const auto r = a.ring();
+    return r && r->at == paint::Point{x, 300} && std::abs(r->r - radius) < 0.3;
+}
+
 TEST_CASE("the ring around the pen shows which end of it is down") {
     Tester t;
     set(t.a, Tool::Ink).size = 20;
     set(t.a, Tool::Eraser).size = 60;
     t.pen_moves_to(0, 300, 300);
-    CHECK((t.a.ring() == App::Ring{{300, 300}, 10}));
+    CHECK(ring_is(t.a, 300, 10));
     t.pen_moves_to(8, 300, 300, SDL_PEN_INPUT_ERASER_TIP);
-    CHECK((t.a.ring() == App::Ring{{300, 300}, 30}));
+    CHECK(ring_is(t.a, 300, 30));
     t.pen_nears(false);
     CHECK(!t.a.ring());
 }
@@ -236,6 +242,26 @@ TEST_CASE("a tablet that is unplugged ends the line, and the mouse does not go o
     t.mouse_moves(200, 300, 600);
     CHECK(paints_at(t.a, 250, 300));
     CHECK(!paints_at(t.a, 300, 450));
+}
+
+TEST_CASE("a pen that cannot tell its pressure presses fully") {
+    Tester t;
+    set(t.a, Tool::Ink) = {Tool::Ink, 20, 1, 0};
+    t.pen_touches(true, 0, 200, 300);
+    t.pen_goes(200, 300, 400, 300, SDL_PEN_INPUT_DOWN);
+    t.pen_touches(false, 110, 400, 300);
+    CHECK(std::abs(t.width_at(350, 300) - 20) <= 1);
+    // From then on that is known from the beginning.
+    t.pen_touches(true, 1000, 500, 300);
+    t.pen_touches(false, 1010, 500, 300);
+    CHECK(std::abs(t.width_at(500, 300) - 20) <= 1);
+}
+
+TEST_CASE("the first touch of a pen leaves no blot before it tells its pressure") {
+    Tester t;
+    set(t.a, Tool::Ink) = {Tool::Ink, 40, 1, 0};
+    t.pen_line(200, 300, 0.2f);
+    for (int64_t x = 180; x < 420; x++) CHECK(t.width_at(x, 300) <= 10);
 }
 
 TEST_CASE("the mouse does not get in the way of the pen") {
@@ -418,14 +444,15 @@ TEST_CASE("the ring shows how wide the side of the pencil is, and a mouse has no
     Tester t;
     t.a.use_tool(Tool::Pencil);
     set(t.a, Tool::Pencil).size = 10;
+    set(t.a, Tool::Pencil).hard = 1;
     t.tilt_pen(0, 70, 0);
     t.pen_moves_to(0, 300, 300);
-    CHECK((t.a.ring() == App::Ring{{300, 300}, 35}));
+    CHECK(ring_is(t.a, 300, 35));
     set(t.a, Tool::Pencil).size = 400;
-    CHECK((t.a.ring() == App::Ring{{300, 300}, 250}));
+    CHECK(ring_is(t.a, 300, 250));
     set(t.a, Tool::Pencil).size = 10;
     t.mouse_moves(0, 310, 300);
-    CHECK((t.a.ring() == App::Ring{{310, 300}, 5}));
+    CHECK(ring_is(t.a, 310, 5));
 }
 
 TEST_CASE("a line drawn with the side of the pencil keeps that when S makes it perfect") {

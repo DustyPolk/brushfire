@@ -180,7 +180,8 @@ Samples Samples::make(double window_scale) {
     for (int i = 0; i < paint::TOOLS; i++) {
         // Each on a tile of its own, so that no two meet.
         const double top = i * 256.0;
-        const Brush brush{.tool = Tool(i), .size = float(sizes[i] * k), .opacity = opacities[i]};
+        const Brush& fresh = paint::FRESH[size_t(i)];
+        const Brush brush{.tool = Tool(i), .size = float(sizes[i] * k), .opacity = opacities[i], .hard = fresh.hard, .flow = fresh.flow};
         // There has to be something to rub out, or two colors to mix.
         if (brush.tool == Tool::Eraser) sweep(d, {.tool = Tool::Marker, .size = float(15 * k), .opacity = 0.55f}, LIGHT, 0, top, k);
         if (brush.tool == Tool::Blend) {

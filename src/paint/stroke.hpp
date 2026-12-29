@@ -66,7 +66,7 @@ private:
     struct Nib { float radius, opacity, flow; };  // what a dab is like
     Nib nib(float pressure, float tilt) const;
     void run(uint64_t until);
-    void walk();
+    void walk(uint64_t now);
     void dab(Link l, double share);
     void end();
     void lay(Point at, const Nib& n, const Tip& tip);
@@ -93,7 +93,7 @@ private:
     Point down_;
     bool still_ = true;
     Nib dot_{0, 0, 0};
-    uint64_t sprayed_ns_;  // when an airbrush next leaves a dab by itself
+    uint64_t sprays_ns_;  // when an airbrush leaves a dab by itself, if there is none along the way before
     std::vector<Link> trace_;  // where the tip has been
     std::optional<Finger> finger_;
     bool loaded_ = false;  // the finger has come by paint

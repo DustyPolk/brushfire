@@ -9,7 +9,9 @@ namespace paint {
 
 namespace {
 
-constexpr uint64_t SPRAY_NS = 100'000'000;  // between the dabs of an airbrush that rests
+// An airbrush that has left no dab for so long leaves one where it is. So it goes on while it rests, or hardly moves,
+// and adds no spots to a line that is drawn faster.
+constexpr uint64_t SPRAY_NS = 100'000'000;
 
 uint32_t seed_of(const Touch& t) {
     uint64_t h = t.at_ns;
@@ -22,7 +24,7 @@ uint32_t seed_of(const Touch& t) {
 // port: stroke
 Stroke::Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const std::vector<float>& grain, Sheet& sheet)
     : brush_(b), feel_(feel_of(b.tool)), keeps_(locked), zoom_(zoom), seed_(seed_of(t)), trail_(b.smooth, t), at_(trail_.tip()),
-      down_{t.x, t.y}, sprayed_ns_(t.at_ns + SPRAY_NS), grain_(grain), sheet_(sheet) {
+      down_{t.x, t.y}, sprays_ns_(t.at_ns + SPRAY_NS), grain_(grain), sheet_(sheet) {
     paint_ = b.tool == Tool::Eraser ? 0 : color | 0xff000000u;
     trace_ = {at_};
 }
@@ -43,7 +45,7 @@ Stroke::Nib Stroke::nib(float pressure, float tilt) const {
 void Stroke::follow(Touch t) {
     run(t.at_ns);
     trail_.follow(t, way_);
-    walk();
+    walk(t.at_ns);
     const Link hand = trail_.hand();
     if (still_ && length(minus({hand.x, hand.y}, down_)) * zoom_ > 3) still_ = false;
     if (!still_ || feel_.blends || feel_.builds) return;
@@ -60,22 +62,22 @@ void Stroke::rest(uint64_t now) { run(now); }
 // What happens by itself up to a time, in the order of when it happens: however often this is asked, it is the same.
 void Stroke::run(uint64_t until) {
     // After a long sleep the airbrush does not make up for all of it.
-    if (until > sprayed_ns_ + 100 * SPRAY_NS) sprayed_ns_ = until - 100 * SPRAY_NS;
+    if (until > sprays_ns_ + 100 * SPRAY_NS) sprays_ns_ = until - 100 * SPRAY_NS;
     for (;;) {
-        const uint64_t trail = trail_.due(), spray = feel_.builds ? sprayed_ns_ : NEVER;
+        const uint64_t trail = trail_.due(), spray = feel_.builds ? sprays_ns_ : NEVER;
         if (std::min(trail, spray) > until) return;
         if (trail <= spray) {
             trail_.go_on(way_);
-            walk();
+            walk(trail);
         } else {
             dab(trail_.tip(), 1);
-            sprayed_ns_ += SPRAY_NS;
+            sprays_ns_ += SPRAY_NS;
         }
     }
 }
 
 // Sets dabs along the pieces of the way, a gap apart.
-void Stroke::walk() {
+void Stroke::walk(uint64_t now) {
     for (const Link& to : way_) {
         const Link from = at_;
         const double len = std::hypot(to.x - from.x, to.y - from.y);
@@ -87,6 +89,7 @@ void Stroke::walk() {
             const Link l{lerp(from.x, to.x, t), lerp(from.y, to.y, t), lerp(from.pressure, to.pressure, float(t)),
                          lerp(from.tilt, to.tilt, float(t))};
             dab(l, share_);
+            sprays_ns_ = now + SPRAY_NS;
         }
         gone_ += len - done;
         at_ = to;
@@ -181,7 +184,7 @@ void Stroke::end() {
 
 void Stroke::lift() {
     trail_.lift(way_);
-    walk();
+    walk(0);
     end();
     const Link tip = trail_.tip();
     if (trace_.back().x != tip.x || trace_.back().y != tip.y) trace_.push_back(tip);
@@ -256,7 +259,7 @@ void Stroke::redraw(const std::vector<Point>& way, Held h) {
     at_ = {way[0].x, way[0].y, h.pressure, h.tilt};
     dab(at_, 1);
     for (size_t i = 1; i < way.size(); i++) way_.push_back({way[i].x, way[i].y, h.pressure, h.tilt});
-    walk();
+    walk(0);
     end();
     trace_.resize(1);  // a shape has its own way
     show();
