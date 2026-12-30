@@ -432,7 +432,7 @@ Board Words::draw(const Font& font) const {
         }
         y += LINE;
     };
-    if (!idle.empty()) write("Does nothing now: " + idle + ".", {TEXT});
+    if (!idle.empty()) write("Does nothing now. " + idle + ".", {TEXT});
     write(words, {idle.empty() ? TEXT : SOFT, 0.9});
     return b;
 }

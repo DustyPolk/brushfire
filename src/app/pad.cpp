@@ -98,10 +98,10 @@ void Pad::show_examples() {
     add(900, [&](double t) {
         return Touch{.x = lerp(edge, w - edge, t), .y = h * (0.29 - 0.12 * std::sin((t - 0.5) * TURN)), .pressure = float(0.04 + 0.96 * std::sin(t * TURN / 2))};
     });
-    // Two loops, with a pen that leans to the right.
-    const double r = std::min(h * 0.13, w * 0.12), low = h * 0.73;
+    // A loop, with a pen that leans to the right.
+    const double r = std::min(h * 0.15, (w * 0.46 - edge) / 3), low = h * 0.73;
     add(800, [&](double t) {
-        return Touch{.x = lerp(edge + r, w * 0.46 - r, t) + r * std::sin(t * 2 * TURN), .y = low + r * std::cos(t * 2 * TURN),
+        return Touch{.x = (edge + w * 0.46) / 2 + r * (3 * (t - 0.5) + 1.5 * std::sin(t * TURN)), .y = low + r * std::cos(t * TURN),
                      .pressure = float(0.75 * std::min({1.0, 8 * t, 8 * (1 - t)})), .tilt = 50, .toward = 0.125f};
     });
     // Quick dashes, as many as there is room for.
