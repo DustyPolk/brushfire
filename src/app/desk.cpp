@@ -97,6 +97,7 @@ void Desk::take(const SDL_Event& e) {
     } else if (e.type == SDL_EVENT_DROP_BEGIN || e.type == SDL_EVENT_DROP_FILE || e.type == SDL_EVENT_DROP_COMPLETE) drop(e.drop);
     else if (e.type == SDL_EVENT_QUIT) over = cut_off_ = true;
     else input.pass(app, e);
+    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) keeper.hurry();
     // At once, or what comes next may wish for something else.
     if (app.wish != Wish::Nothing) attend();
 }

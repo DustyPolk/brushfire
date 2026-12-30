@@ -152,6 +152,14 @@ void App::show_library(Library other) {
     point();
 }
 
+// The hand keeps its brush, and the panel stays as it is.
+void App::renew_library(Library other) {
+    other.remember(library);
+    library = std::move(other);
+    mend();
+    point();
+}
+
 void App::open_group(const Group& g) {
     if (g == browse.group && browse.search.text.empty()) return;
     browse.group = g;

@@ -121,6 +121,7 @@ void run(std::vector<std::string> paths) {
         const uint64_t now = SDL_GetTicksNS();
         const bool noted = !d.app.note.empty(), away = d.app.away;
         d.attend();
+        d.keeper.keep(d.app, now);
         d.app.tick(now);
         // Nothing is drawn while nothing happens.
         if (stale || noted || !d.app.note.empty() || d.app.away != away) {
@@ -128,7 +129,6 @@ void run(std::vector<std::string> paths) {
             shown = SDL_GetTicksNS();
         }
         copier.keep();
-        d.keeper.keep(d.app, now);
     }
     d.picker.reset();
     copier.take();

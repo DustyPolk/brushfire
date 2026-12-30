@@ -123,6 +123,7 @@ public:
 
     // The library.
     void show_library(paint::Library other);  // instead of the one that is there
+    void renew_library(paint::Library other);  // the same one, after another window of the app has changed it
     void open_library();
     void close_library();
     void show_brush(const std::string& id);   // gets its row into sight

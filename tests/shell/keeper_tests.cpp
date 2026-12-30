@@ -1,7 +1,9 @@
 // How the user's brushes are kept in a folder while the app runs, and between two times.
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 
 #include "app/acting.hpp"
 #include "files/samples.hpp"
@@ -177,6 +179,108 @@ TEST_CASE("files of brushes that cannot be read are told about, and what is in t
     for (const auto& file : std::filesystem::recursive_directory_iterator(folder / "brushes"))
         if (file.is_regular_file()) std::getline(std::ifstream(file.path()), left.emplace_back());
     for (const std::string& s : scribbles) CHECK(std::find(left.begin(), left.end(), s) != left.end());
+}
+
+// Two windows
+
+namespace {
+
+// A window of the app that is one of several with the same brushes.
+struct Window : Hidden {
+    uint64_t now = SECOND;
+    explicit Window(const std::string& folder) { open_library(folder); }
+    void look() { keeper.keep(app, now); }  // as with everything that happens in the window
+    void leave() {
+        look();
+        SDL_Event e = blank_event();
+        e.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+        take(e);
+        look();
+        keeper.wait();
+        look();
+        // The next change has to be at another time.
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+};
+
+}  // namespace
+
+TEST_CASE("what is done to the brushes in one window of the app is there in the other one as well") {
+    const Folder folder;
+    Window one(folder / "brushes"), two(folder / "brushes");
+    take(two.app, Tool::Marker);
+    two.app.open_library();
+    two.leave();
+    one.app.library.add(called("Mine", 77), one.app.library.add_set("My set", 0));
+    set(one.app, Tool::Marker).size = 99;
+    one.leave();
+    two.look();
+    CHECK(two.app.library.sets() == one.app.library.sets());
+    CHECK(two.app.brush().size == 99);
+    // The hand and the library are as they were.
+    CHECK(two.app.in_hand == id_of(Tool::Marker));
+    CHECK(two.app.frame(Panel::Library));
+    CHECK(two.app.open_set()->name == "Basics");
+    // And back again. Nobody has lost anything.
+    two.app.library.rename(id_of(Tool::Ink), "Quill");
+    two.leave();
+    one.look();
+    CHECK(one.app.library.find(id_of(Tool::Ink))->brush.make->name == "Quill");
+    CHECK(one.app.library.sets()[0].name == "My set");
+    CHECK(Window(folder / "brushes").app.library.sets() == one.app.library.sets());
+}
+
+TEST_CASE("what was deleted can be brought back although another window has changed the brushes meanwhile") {
+    const Folder folder;
+    Window one(folder / "brushes"), two(folder / "brushes");
+    one.app.library.remove(id_of(Tool::Pencil));
+    one.leave();
+    two.look();
+    CHECK_FALSE(two.app.library.find(id_of(Tool::Pencil)));
+    set(two.app, Tool::Ink).size = 50;
+    two.leave();
+    one.look();
+    CHECK(set(one.app, Tool::Ink).size == 50);
+    CHECK(one.app.library.bring_back());
+    CHECK(names_in(one.app, one.app.library.sets()[0]) == Names{"Ink", "Pencil", "Marker", "Airbrush", "Eraser", "Blend"});
+}
+
+TEST_CASE("a brush that is held and a name that is typed are not taken out of the hand by another window") {
+    const Folder folder;
+    Window one(folder / "brushes"), two(folder / "brushes");
+    one.app.library.rename(id_of(Tool::Ink), "Quill");
+    one.leave();
+    App& a = two.app;
+    a.open_library();
+    click_on(a, Panel::Library, {What::Act, uint64_t(Act::NameSet)});
+    two.look();
+    CHECK(a.is_writing());
+    CHECK(a.brush().make->name == "Ink");
+    plain(a, KEY_ESCAPE);
+    const paint::Point row = middle_of(a, Panel::Library, {What::Entry, 0});
+    a.press(Button::Left, hand(row.x, row.y, 0));
+    two.look();
+    CHECK(a.brush().make->name == "Ink");
+    a.release(Button::Left, hand(row.x, row.y, 50));
+    two.look();
+    CHECK(a.brush().make->name == "Quill");
+}
+
+TEST_CASE("the brushes stay in the app when their folder is damaged or taken away while it runs") {
+    const Folder folder;
+    Window one(folder / "brushes");
+    one.app.library.rename(id_of(Tool::Ink), "Quill");
+    one.leave();
+    for (const auto& file : std::filesystem::directory_iterator(folder / "brushes")) files::write_file(file.path(), files::Bytes{1, 2, 3}, false);
+    one.look();
+    CHECK(one.app.brush().make->name == "Quill");
+    std::filesystem::remove_all(folder / "brushes");
+    one.look();
+    CHECK(one.app.brush().make->name == "Quill");
+    // All of them are written again with the next change.
+    set(one.app, Tool::Marker).size = 50;
+    one.leave();
+    CHECK(Window(folder / "brushes").app.brush().make->name == "Quill");
 }
 
 TEST_CASE("without a folder nothing is kept, and that is no fault") {
