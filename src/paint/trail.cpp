@@ -39,8 +39,8 @@ Link held(const Touch& t) {  // what tells no pressure, as a mouse, presses full
 
 }  // namespace
 
-Trail::Trail(float smooth, const Touch& t)
-    : smooth_(smooth), tip_(held(t)), hand_(tip_), at_ns_(t.at_ns), moved_ns_(t.at_ns), a_(tip_), b_(tip_) {}
+Trail::Trail(const Steady& how, const Touch& t)
+    : smooth_(how.smooth), tip_(held(t)), hand_(tip_), at_ns_(t.at_ns), moved_ns_(t.at_ns), a_(tip_), b_(tip_) {}
 
 bool Trail::behind() const {
     return tip_.x != hand_.x || tip_.y != hand_.y || tip_.pressure != hand_.pressure || tip_.tilt != hand_.tilt;

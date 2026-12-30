@@ -27,11 +27,18 @@ struct Link {  // a place on the way, and how the tool was held there
     float speed = 0;  // of the hand, in places per millisecond
 };
 
+// How much the hand is steadied, each from 0 to 1. Section "Steadiness" of docs/brush-suite.md says what they do.
+struct Steady {
+    float smooth = 0;  // the slider of the brush
+    float stabilization = 0, motion_filtering = 0, expression = 0, pressure_smoothing = 0;
+    double zoom = 1;   // some of it goes by pixels of the screen
+};
+
 constexpr uint64_t NEVER = std::numeric_limits<uint64_t>::max();
 
 class Trail {
 public:
-    Trail(float smooth, const Touch& t);
+    Trail(const Steady& how, const Touch& t);
 
     Link tip() const { return tip_; }    // where the smoothed tip is
     Link hand() const { return hand_; }  // and the hand

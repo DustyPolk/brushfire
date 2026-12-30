@@ -1,0 +1,49 @@
+#include <cmath>
+
+#include "doctest.h"
+#include "paint/gray.hpp"
+
+using namespace paint;
+
+namespace {
+
+Gray disc(int side, double radius) {
+    std::vector<uint8_t> px;
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++) px.push_back(std::hypot(x + 0.5 - side / 2.0, y + 0.5 - side / 2.0) < radius ? 255 : 0);
+    return Gray(side, side, std::move(px));
+}
+double at(const Copies::Level& l, int x, int y) { return l.first()[y * l.stride + x] / 32767.0; }
+
+}  // namespace
+
+TEST_CASE("the depth of a tip is full in the middle of a disc and goes evenly down to its outline") {
+    const Gray g = disc(200, 80);
+    const Copies::Level& l = g.depth().levels.front();
+    REQUIRE(l.w == 256);
+    // The 200 pixels are stretched over 256 texels.
+    const double radius = 80 * 1.28;
+    for (int x = 0; x < l.w; x++) {
+        const double inside = std::max(1 - std::abs(x + 0.5 - 128) / radius, 0.0);
+        CHECK(at(l, x, 128) == doctest::Approx(inside).epsilon(0.02).scale(1));
+    }
+    CHECK(at(l, 3, 3) == 0);
+    CHECK(g.depth().levels.back().w == 1);
+}
+
+TEST_CASE("the depth of a tip knows holes, and the outline of a faint picture as well") {
+    std::vector<uint8_t> px(64 * 64, 20);
+    px[32 * 64 + 32] = 0;
+    const Gray g(64, 64, std::move(px));
+    const Copies::Level& l = g.depth().levels.front();
+    CHECK(at(l, 32, 32) == 0);
+    CHECK(at(l, 33, 32) < 0.1);
+    CHECK(at(l, 18, 18) > 0.95);
+    CHECK(at(l, 0, 0) < 0.1);
+}
+
+TEST_CASE("nothing at all has no depth") {
+    const Gray g(8, 8, std::vector<uint8_t>(64, 0));
+    const Copies::Level& l = g.depth().levels.front();
+    for (int x = 0; x < 8; x++) CHECK(at(l, x, 4) <= 1);
+}

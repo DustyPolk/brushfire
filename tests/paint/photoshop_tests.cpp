@@ -602,7 +602,7 @@ TEST_CASE("fast curves are round, though the hand tells few places") {
 TEST_CASE("a smoothed way is straight between two turns that go opposite ways, and round where it goes on turning") {
     // How far the way is off the straight lines between the places it goes through.
     auto off = [](float smooth, const std::vector<Point>& hand) {
-        Trail t(smooth, {hand[0].x, hand[0].y, 1.0f, 0, START});
+        Trail t({.smooth = smooth}, {hand[0].x, hand[0].y, 1.0f, 0, START});
         std::vector<Link> way{t.tip()};
         std::vector<Point> tips{hand[0]};
         for (size_t i = 1; i < hand.size(); i++) {

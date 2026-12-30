@@ -48,4 +48,7 @@ Box from_gimp(std::span<const uint8_t> data, const std::string& name);  // .gbr 
 paint::Picture tip_from(const Image& image, const std::string& name);
 paint::Picture grain_from(const Image& image, const std::string& name);  // white paints, whatever is around
 
+// A gray picture as it is, w * h numbers row by row where white paints, but made smaller if it is bigger than that.
+paint::Picture picture_of(size_t w, size_t h, std::vector<uint8_t> gray, const std::string& name);
+
 }  // namespace files

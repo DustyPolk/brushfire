@@ -54,6 +54,30 @@ void wrap(Copies::Level& l) {
     }
 }
 
+// For each place in a row, the square of how far it is to the nearest one of the places whose own squares are given: the
+// lowest of all the parabolas that stand on them.
+void nearest(std::vector<double>& squares) {
+    const int n = int(squares.size());
+    std::vector<int> on(size_t(n), 0);
+    std::vector<double> from(size_t(n) + 1, 0);
+    auto meet = [&](int a, int b) { return (squares[size_t(b)] + double(b) * b - squares[size_t(a)] - double(a) * a) / (2.0 * (b - a)); };
+    int last = 0;
+    from[0] = -1e18;
+    for (int i = 1; i < n; i++) {
+        while (last > 0 && meet(on[size_t(last)], i) <= from[size_t(last)]) last--;
+        const double at = meet(on[size_t(last)], i);
+        if (at <= from[size_t(last)]) on[size_t(last)] = i;
+        else on[size_t(++last)] = i, from[size_t(last)] = at;
+    }
+    std::vector<double> out(size_t(n), 0);
+    for (int i = 0, k = 0; i < n; i++) {
+        while (k < last && from[size_t(k) + 1] < i) k++;
+        const double d = i - on[size_t(k)];
+        out[size_t(i)] = d * d + squares[size_t(on[size_t(k)])];
+    }
+    squares.swap(out);
+}
+
 int next_power(int n) {
     int out = 1;
     while (out < n) out *= 2;
@@ -109,6 +133,40 @@ const Copies& Gray::grain() const {
     while (grain_->levels.back().w > 1 || grain_->levels.back().h > 1) grain_->levels.push_back(half_of(grain_->levels.back()));
     for (Copies::Level& l : grain_->levels) wrap(l);
     return *grain_;
+}
+
+const Copies& Gray::depth() const {
+    if (depth_) return *depth_;
+    constexpr int ENOUGH = 256;
+    const Copies& all = tip();
+    const auto from = std::find_if(all.levels.begin(), all.levels.end(), [](const Copies::Level& l) { return l.w <= ENOUGH; });
+    const int side = from->w, wide = side + 2;  // with a place outside of it on every side
+    const uint16_t* const texels = from->first();
+    uint16_t strongest = 1;
+    for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) strongest = std::max(strongest, texels[y * from->stride + x]);
+    std::vector<double> squares(size_t(wide) * size_t(wide), 0);
+    for (int y = 0; y < side; y++)
+        for (int x = 0; x < side; x++)
+            if (texels[y * from->stride + x] >= strongest / 4) squares[size_t(y + 1) * size_t(wide) + size_t(x + 1)] = 1e9;
+    std::vector<double> line(size_t(wide), 0);
+    for (int y = 0; y < wide; y++) {
+        const auto row = squares.begin() + y * wide;
+        line.assign(row, row + wide);
+        nearest(line);
+        std::copy(line.begin(), line.end(), row);
+    }
+    double most = 1;
+    for (int x = 0; x < wide; x++) {
+        for (int y = 0; y < wide; y++) line[size_t(y)] = squares[size_t(y) * size_t(wide) + size_t(x)];
+        nearest(line);
+        for (int y = 0; y < wide; y++) squares[size_t(y) * size_t(wide) + size_t(x)] = line[size_t(y)], most = std::max(most, line[size_t(y)]);
+    }
+    depth_ = std::make_unique<Copies>();
+    depth_->levels.push_back(level(side, side, [&](int x, int y) {
+        return uint16_t(std::sqrt(squares[size_t(y + 1) * size_t(wide) + size_t(x + 1)] / most) * FULL + 0.5);
+    }));
+    while (depth_->levels.back().w > 1) depth_->levels.push_back(half_of(depth_->levels.back()));
+    return *depth_;
 }
 
 float Gray::reach() const {

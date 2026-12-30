@@ -21,12 +21,17 @@ uint32_t seed_of(const Touch& t) {
     return uint32_t(h >> 32);
 }
 
+Steady steady(const Brush& b, const Seen& seen) {
+    const Recipe& r = *b.make;
+    return {b.smooth, r.stabilization, r.motion_filtering, r.expression, r.pressure_smoothing, seen.zoom};
+}
+
 }  // namespace
 
 // port: stroke
 Stroke::Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area)
     : brush_(std::move(b)), is_(*brush_.make), colors_(colors), paint_(is_.does == Does::Erase ? 0 : colors.first | 0xff000000u), keeps_(locked),
-      seen_(seen), seed_(seed_of(t)), trail_(brush_.smooth, t), foot_{.at = trail_.tip()}, down_{t.x, t.y}, sprays_ns_(t.at_ns + SPRAY_NS),
+      seen_(seen), seed_(seed_of(t)), trail_(steady(brush_, seen), t), foot_{.at = trail_.tip()}, down_{t.x, t.y}, sprays_ns_(t.at_ns + SPRAY_NS),
       grain_(grain), sheet_(sheet), area_(area) {
     trace_ = {foot_.at};
 }

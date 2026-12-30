@@ -54,6 +54,9 @@ public:
     const Copies& tip() const;
     // For a grain: it goes on and on without a seam, and each side is 2^n texels long.
     const Copies& grain() const;
+    // How deep inside of the tip each place is: nothing at its outline and outside, and full where it is farthest from
+    // that. For the edges of wet and burnt strokes. It lies like `tip()`, but has fewer texels.
+    const Copies& depth() const;
     // How far the picture reaches from its middle, as a part of half its longer side: 1 for a disc that touches the
     // sides. The ring around the pointer goes by this.
     float reach() const;
@@ -63,7 +66,7 @@ private:
     std::vector<uint8_t> pixels_;
     std::string name_;
     uint64_t print_;
-    mutable std::unique_ptr<Copies> tip_, grain_;
+    mutable std::unique_ptr<Copies> tip_, grain_, depth_;
     mutable float reach_ = -1;
 };
 using Picture = Shared<Gray>;
