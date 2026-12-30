@@ -2,6 +2,9 @@
 //
 // A stroke gathers how much of each pixel it covers, and paints the tiles from that and from what was on them before it
 // began. So a stroke that crosses itself never gets darker than the opacity of the brush, but two strokes do.
+//
+// Walkers decide on its stamps. Some of these depend on how the stroke goes on, as those of a taper at its end. They are
+// laid anew for each picture and taken back after it, until the walkers have settled them.
 #pragma once
 
 #include <cstdint>
@@ -15,41 +18,26 @@
 #include "paint/sheet.hpp"
 #include "paint/smear.hpp"
 #include "paint/stencil.hpp"
-#include "paint/tip.hpp"
 #include "paint/trail.hpp"
+#include "paint/walker.hpp"
 
 namespace paint {
 
-// How a tool is held: how hard it is pressed, and how far a pen is from upright.
+// How a tool is held: how hard it is pressed, how far a pen is from upright, which way it leans and how it is twisted, and
+// how fast the hand is. See `Link`.
 struct Held {
-    float pressure, tilt = 0;
+    float pressure, tilt = 0, toward = 0, twist = 0, speed = 0;
 };
-// What a brush paints with, 0xBBGGRR. The second one is for brushes that vary their color.
-struct Colors {
-    uint32_t first, second;
-    Colors(uint32_t both) : Colors(both, both) {}
-    Colors(uint32_t one, uint32_t other) : first(one), second(other) {}
-};
-// How the canvas is looked at when a stroke begins. The zoom tells how fast the hand is on the screen, and the lean how
-// far something has to be turned on the canvas to be upright on the screen, in radians.
-struct Seen {
-    double zoom, lean = 0;
-    bool flipped = false;
-    Seen(double z) : zoom(z) {}
-    Seen(double z, double l, bool f) : zoom(z), lean(l), flipped(f) {}
-};
-struct Cover {
-    std::vector<float> amount, fine;  // one of the two: fine for Blend, amount for the others
-    std::vector<float> settled = {};  // the amount in `ahead` without what is only painted ahead, while there is some
-    Pixels before;                    // empty if there was no tile
-    Patch dirty = NOTHING, hit = NOTHING, ahead = NOTHING;
+struct Cover {  // a tile that the stroke is on
+    std::vector<float> fine;            // for Blend, see `refine`
+    std::vector<float> planes, second;  // for the others: `Planes` in a row, and how much the second brush covers. Empty until something is laid
+    Pixels before;                      // empty if there was no tile
+    Patch dirty = NOTHING, touched = NOTHING;
+    bool hit = false;                       // the stroke has been here, and not only ahead of the hand
     const Stencil::Part* within = nullptr;  // the part that paint may go on, if it may not go everywhere
-    void add(Patch p) {
-        dirty = joined(dirty, p);
-        hit = joined(hit, p);
-    }
-    void set_aside(Patch p);  // before it is painted ahead
-    void put_back();
+    std::vector<uint32_t> waiting[2] = {};  // the stamps on it that are not laid yet, of the brush and of its second one
+    void set_aside(Patch p, std::vector<float>& to) const;  // before it is painted ahead
+    void put_back(Patch p, const std::vector<float>& from);
 };
 
 struct Way {  // where a stroke went, and how the tool was held on the whole
@@ -85,56 +73,60 @@ public:
     void redraw(const std::vector<Point>& way, Held h);
 
 private:
-    bool blends() const { return is_.does == Does::Blend; }
-    struct Nib { float radius, opacity, flow; };
-    Nib nib(float pressure, float tilt) const;
+    struct Side {  // the brush, or its second one
+        Walker walker;
+        Kit kit;
+        std::vector<Stamp> stamps = {};  // those that are not laid yet
+        size_t settled = 0;              // the first of them, the others are only painted ahead
+    };
+    const Walker& walker() const { return sides_[0].walker; }
+    bool blends() const { return walker().recipe().does == Does::Blend; }
+
     void run(uint64_t until);
     void walk(uint64_t now);
-    bool step(const Link& to);
-    void run_ahead();
-    void fall_back();
-    double far(const Link& a, const Link& b) const;
-    void dab(Link l, int halvings);
+    void take(const Move& s, uint64_t now);
+    void settle();
     void end();
+    void run_ahead();
     void wipe();
-    void lay(Point at, const Nib& n, const Tip& tip, int halvings);
-    void mix(Point at, const Nib& n, const Tip& tip);
-    void note(Link l);
-    template <class F> void each_tile(Point at, double reach, F f);
+    void note(const Link& l);
+
+    void share(size_t side, size_t from);
+    void mix(const Stamp& s);
+    template <class F> void each_tile(const Stamp& s, F f);
     Cover* cover(Key k);
 
+    void work_off(bool paints);
+    void work(Key k, Cover& c, uint32_t* to, std::vector<float>& aside) const;
+    bool lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const;
+    Planes planes_of(Cover& c, size_t side) const;
+    void color(Key k, Cover& c, uint32_t* to) const;
+
     Brush brush_;
-    const Recipe& is_;  // what the brush is like
     Colors colors_;
-    uint32_t paint_;  // 0 rubs out
-    bool keeps_;      // the layer is locked
     Seen seen_;
-    uint32_t seed_;   // of the noise that rounds soft paint
-    std::map<Key, Cover> covers_;
+    uint32_t seed_;  // of its chance, and of the noise that rounds soft paint
     Trail trail_;
-    std::vector<Link> way_;  // the pieces that are settled and not walked yet
-    struct Core { Point at; double radius = 0, opacity = 0; };
-    struct Foot {
-        Link at;               // walked up to here
-        double gap = 1;        // from the last dab to the next
-        bool square = false;   // the last dab was of one pixel
-        double gone = 0;       // and how far of that is walked
-        int halvings = 0;      // how often the tool's own gap was halved for it
-        Core filled = {};      // of the last dab at full flow
-    } foot_;
-    bool is_ahead_ = false;                  // the dabs are only for the next picture
-    std::vector<std::vector<float>> spare_;  // room for amounts, to use again
+    Link down_, last_;         // where it began, and where the way ends that the walkers know
+    std::vector<Link> way_;    // the pieces that are settled and that the walkers do not know yet
+    std::vector<Move> rest_;   // what they still have to go over, once more of the way is known
+    std::vector<Side> sides_;
+    std::optional<Walker> scout_;  // goes over every step of an airbrush at once, for the clock
+    uint64_t sprays_ns_;       // when an airbrush leaves a stamp by itself, if there is none along the way before
     // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder.
-    Point down_;
     bool still_ = true;
-    Held dot_{};               // how it was held for that dot
     std::vector<Link> begun_;  // the way so far
-    uint64_t sprays_ns_;  // when an airbrush leaves a dab by itself, if there is none along the way before
     std::vector<Link> trace_;  // where the tip has been
+
+    std::map<Key, Cover> covers_;
+    bool plain_;      // see `Walker::is_plain`
+    bool soft_;       // there is paint that needs `Noise`
+    size_t planes_;   // how many there are of each tile
+    Finish how_;      // for all tiles, but for where the grain and the noise are there
+    std::vector<std::vector<float>> spare_;  // room to set tiles aside, to use again
     std::optional<Finger> finger_;
     std::vector<Rub> rubs_;  // what it still has to do before anything is shown
-    bool loaded_ = false;  // the finger has come by paint
-    const std::vector<float>& grain_;
+    bool loaded_ = false;    // the finger has come by paint
     Sheet& sheet_;
     const Stencil* area_;
 };
