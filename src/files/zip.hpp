@@ -24,11 +24,14 @@ public:
     explicit Zip(std::span<const uint8_t> data);  // throws BadFile. The data must stay where it is
     const std::vector<std::string>& names() const { return names_; }
     bool has(std::string_view name) const;
+    // How many bytes a part has, or says that it has: no more are ever unpacked. Throws BadFile if there is no such part.
+    size_t size_of(std::string_view name) const { return entry(name).size; }
     // Throws BadFile if there is no such part, if it is damaged, or if it has more than `most` bytes.
     Bytes read(std::string_view name, size_t most) const;
 
 private:
     struct Entry { size_t at, packed, size; uint32_t check; bool is_deflated; };
+    const Entry& entry(std::string_view name) const;
     std::span<const uint8_t> data_;
     std::vector<std::string> names_;
     std::vector<Entry> entries_;
