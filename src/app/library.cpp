@@ -118,6 +118,7 @@ void App::put_library() {
 
 // The brush in the hand is in sight.
 void App::open_library() {
+    end_naming(true);
     place_of(Panel::Library).open = true;
     if (!browse.moved) put_library();
     show_brush(in_hand);
@@ -349,19 +350,19 @@ void App::act(Act what) {
             take(library.copy(in_hand));
             show_brush(in_hand);
             break;
-        case Act::SendBrush: break;
+        case Act::SendBrush: send({in_hand, false}); break;
         case Act::Pin: pin(in_hand, !library.is_pinned(in_hand)); break;
         case Act::NameBrush: name_it(Browse::Types::BrushName); break;
         case Act::DeleteBrush: delete_brush(in_hand); break;
         case Act::NameSet: name_it(Browse::Types::SetName); break;
-        case Act::SendSet: break;
+        case Act::SendSet: send({set->id, true}); break;
         case Act::DeleteSet: delete_set(set->id); break;
         case Act::NewBrush: make_brush(set ? set->id : library.set_of(in_hand)->id); break;
         case Act::NewSet:
             open_group({Group::Set, library.add_set(free_set_name("New set"), 0)});
             name_it(Browse::Types::SetName);
             break;
-        case Act::Import: break;
+        case Act::Import: wish = Wish::ImportBrushes; break;
         case Act::EndSearch:
             browse.search = {};
             browse.scroll = 0;
@@ -373,6 +374,11 @@ void App::act(Act what) {
             break;
         }
     }
+}
+
+void App::send(Parcel what) {
+    parcel = std::move(what);
+    wish = Wish::ExportBrushes;
 }
 
 std::string App::free_set_name(std::string name) const {

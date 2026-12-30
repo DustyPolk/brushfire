@@ -23,12 +23,14 @@ public:
 
     void take(const SDL_Event& e);  // something happened
     void attend();                  // looks whether a file was picked, and does what the app wishes for
-    // A file was picked, or none if there is no path.
+    // A file was picked, or none if there is no path. Those with brushes may be several, each on a line of its own.
     void picked(Picking picking, const std::string& path);
+    std::string suggestion(Picking picking) const;  // the path that the picker begins with
     void load(const std::string& path);  // or what was not saved of it when an app ended too early
     void add_ref_file(const std::string& path);
     // The brushes come from this folder, and are kept there from now on. Without it they are gone when the app ends.
     void open_library(const std::string& folder);
+    void import_brushes(const std::vector<std::string>& paths);
 
     // What is not saved.
 
@@ -53,13 +55,16 @@ public:
 private:
     template <class F> bool managed(const std::string& what, F f);
     void pick(Picking picking);
-    std::string suggestion(Picking picking) const;
     void save(const std::string& path);
     void export_to(const std::string& path);
+    void export_brushes(const std::string& path);
+    void drop(const SDL_DropEvent& e);
     void paste();
     bool paste_files();
 
     bool cut_off_ = false;  // it ends without having asked about what is not saved
+    std::vector<std::string> dropped_;  // files that are dropped on the window, until all of them are
+    std::string brush_folder_;          // that brushes were picked from last, or put into. It ends with a slash
 };
 
 }  // namespace app

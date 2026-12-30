@@ -7,9 +7,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <string>
 #include <system_error>
 #include <thread>
+#include <vector>
 
+#include "app/brush_files.hpp"
 #include "app/desk.hpp"
 
 namespace {
@@ -89,12 +92,16 @@ void show(Desk& d) {
     d.view.present();
 }
 
-void run(const char* path) {
+// `paths` are files to begin with: brushes, and a drawing.
+void run(std::vector<std::string> paths) {
     Desk d(find_font(), 1280, 800);
     d.rescue = files::Rescue(state_folder(), ::getpid());
     d.open_library(files::Shelf::usual_folder());
-    if (path) d.load(path);
+    const auto rest = std::stable_partition(paths.begin(), paths.end(), is_brush_file);
+    if (rest != paths.end()) d.load(*rest);
     else d.bring_back("");
+    paths.erase(rest, paths.end());
+    if (!paths.empty()) d.import_brushes(paths);
     d.app.tick(SDL_GetTicksNS());
     show(d);
     Copier copier(d);
@@ -143,7 +150,7 @@ int main(int argc, char** argv) {
     hangup.sa_flags = SA_RESTART;
     ::sigaction(SIGHUP, &hangup, nullptr);
     try {
-        run(argc > 1 ? argv[1] : nullptr);
+        run(std::vector<std::string>(argv + std::min(argc, 1), argv + argc));
     } catch (const NoWindow& e) {
         return complain(e.what());
     } catch (const look::BadFont& e) {

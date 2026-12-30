@@ -77,7 +77,8 @@ uint32_t key_of(const std::string& name) {
 }
 
 const char* name_of(Wish w) {
-    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit"};
+    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit",
+                                        "ImportBrushes", "ExportBrushes"};
     return NAMES[size_t(w)];
 }
 
@@ -182,6 +183,14 @@ void Driver::act(const Words& words) {
         frame();
     } else if (what == "library") {
         d_.open_library(name_in(words));
+        frame();
+    } else if (what == "import") {
+        std::string files = name_in(words);
+        for (size_t i = 2; i < words.size(); i++) files += "\n" + words[i];
+        d_.picked(Picking::ImportBrushes, files);
+        frame();
+    } else if (what == "pack") {
+        d_.picked(Picking::ExportBrushes, name_in(words));
         frame();
     } else if (what == "dump") dump(name_in(words));
     else if (what == "rescue") {

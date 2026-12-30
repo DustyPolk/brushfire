@@ -8,7 +8,7 @@
 
 namespace app {
 
-enum class Picking { Open, Save, Export, Ref };  // what a file is picked for
+enum class Picking { Open, Save, Export, Ref, ImportBrushes, ExportBrushes };  // what a file is picked for
 
 class Picker {
 public:
@@ -19,7 +19,7 @@ public:
     Picker& operator=(const Picker&) = delete;
 
     bool is_done();         // whether it has answered
-    std::string answer();   // the path that was picked, or nothing
+    std::string answer();   // the path that was picked, or nothing. If there can be more, each one is on a line of its own
     const Picking picking;
 
 private:

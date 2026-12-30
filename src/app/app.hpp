@@ -35,7 +35,7 @@ struct Hand {
 };
 
 // What the app needs done outside of its window.
-enum class Wish { Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit };
+enum class Wish { Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, ImportBrushes, ExportBrushes };
 // What is about to do away with the drawing.
 enum class Next { New, Open, Quit };
 // What the app can ask: whether to save before the drawing is gone, or which part of it to make a picture of.
@@ -168,6 +168,11 @@ public:
     std::string note;
     uint64_t note_until = 0;  // 0 until the next picture
     Report report;
+    // The brush or the set that is to be exported, by its id.
+    struct Parcel {
+        std::string id;
+        bool is_set = false;
+    } parcel;
     Wish wish = Wish::Nothing;
 
 private:
@@ -292,6 +297,7 @@ private:
     void take_found();
     void end_typing(bool keep);
     void act(Act what);
+    void send(Parcel what);
     void pin(const std::string& id, bool on);
     void delete_brush(const std::string& id);
     void delete_set(const std::string& id);
