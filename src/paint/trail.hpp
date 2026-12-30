@@ -28,8 +28,9 @@ struct Link {  // a place on the way, and how the tool was held there
     float speed = 0;              // of the hand, in places per millisecond
 };
 
-// How much the hand is steadied, each from 0 to 1. Section "Steadiness" of docs/brush-suite.md says what they do. The
-// tip goes after the mean of where the hand was, as the slider says.
+// How much the hand is steadied, each from 0 to 1. Section "Steadiness" of docs/brush-suite.md says what they do. They work
+// one after the other: the pressure is smoothed, then the hand pulls a rope, then comes the mean of where the end of that
+// was, and the tip goes after this as the slider says.
 struct Steady {
     float smooth = 0;  // the slider of the brush
     float stabilization = 0, motion_filtering = 0, expression = 0, pressure_smoothing = 0;
@@ -38,8 +39,8 @@ struct Steady {
 
 constexpr uint64_t NEVER = std::numeric_limits<uint64_t>::max();
 
-// One link after the other, each with when it was. From one to the next it went evenly, and before the first
-// it was as it was there.
+// One link after the other, each with when it was or how far along the way. From one to the next it went evenly, and
+// before the first it was as it was there.
 class Past {
 public:
     struct Was {
@@ -50,6 +51,7 @@ public:
     Past(const Link& first, double far, int pieces) : far_(far), step_(far / pieces), all_{{0, first}} {}
     void add(double at, Link l);
     void grip(const Link& as);  // it was held like that all the time
+    const std::deque<Was>& all() const { return all_; }
     double now() const { return all_.back().at; }
     const Link& last() const { return all_.back().link; }
     Link ago(double much) const;   // as it was so much before the last one
@@ -58,6 +60,28 @@ public:
 private:
     double far_, step_;
     std::deque<Was> all_;
+};
+
+// The rope of motion filtering. When the hand has pulled it taut it draws its end along, straight toward the hand. With
+// expression it lies where the hand laid it instead, and is only pulled straight as far as it strays no more than so many
+// pixels from there: 2.5 with all the expression, and more and more up to its whole length with less. So a wobble goes,
+// but where the hand turned sharply the end comes into the corner first, as if the rope were shorter there.
+class Rope {
+public:
+    Rope(const Steady& how, const Link& at);
+    Link follow(const Link& hand);  // the hand is there: where its end is then, held as the hand was when it came by
+    std::vector<Link> pull_in();    // the hand lets go: how the end gets there
+    void grip(const Link& as) { laid_.grip(as); }
+
+private:
+    Link end(double left) const;
+    double bend(double left) const;
+    void draw(double left, double went);
+
+    double length_, strays_;
+    Past laid_;          // the way of the hand
+    Point end_, heads_;  // where the end is, and which way it went last
+    double bent_ = 0;    // how far before the hand it bends: from the end to there it is straight
 };
 
 class Trail {
@@ -104,7 +128,8 @@ private:
     uint64_t moved_ns_;                 // when the goal was at a new place
     int steps_ = 0;                     // of catching up since then
     Past held_;                         // where the hand was
-    std::optional<Past> drawn_;         // the same with its pressure smoothed, for the mean
+    std::optional<Rope> rope_;
+    std::optional<Past> drawn_;         // where the end of the rope was, or the hand if there is none
     // The curve is given up to `a`, and goes from there to `b` if something is pending.
     Link a_, b_;
     bool pending_ = false;

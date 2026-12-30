@@ -16,8 +16,10 @@ constexpr uint64_t RESTS_NS = 20'000'000, LOOK_NS = 10'000'000;
 // The speed is the mean of a while, so it is half of that old. In less the steps of a mouse from pixel to pixel would show,
 // and the tremble of a hand, which goes to and fro some 10 times a second.
 constexpr double SPEED_MS = 80;
-constexpr int STRETCHES = 4;  // of that are measured straight: with one, a small loop would seem slow
-constexpr int LOOKS = 100;    // of a while are enough, however often a mouse reports
+constexpr int STRETCHES = 4;               // of that are measured straight: with one, a small loop would seem slow
+constexpr int LOOKS = 100;                 // of a while are enough, however often a mouse reports
+constexpr double ROPE = 60, STRAYS = 2.5;  // pixels of the screen
+constexpr int PIECES = 16;                 // of the rope are told apart
 
 double ms(uint64_t ns) { return double(ns) / 1e6; }
 // How long the whiles are that these take the mean of. The pressure is half of that late.
@@ -62,6 +64,12 @@ double speed_of(const Past& hand) {
         far += length(minus(place(hand.ago(SPEED_MS * i / STRETCHES)), place(hand.ago(SPEED_MS * (i + 1) / STRETCHES))));
     return far / SPEED_MS;
 }
+// How far a place is from the straight way between two others.
+double off(Point p, Point from, Point to) {
+    const Point way = minus(to, from), there = minus(p, from);
+    const double all = dot(way, way);
+    return length(minus(there, times(way, all > 0 ? clamp(dot(there, way) / all, 0.0, 1.0) : 0)));
+}
 // A place on the curve from `a` to `b` that leaves `a` for `c1` and gets to `b` from `c2`.
 Point curve(Point a, Point c1, Point c2, Point b, double f) {
     const double g = 1 - f;
@@ -101,10 +109,83 @@ Link Past::mean(double much) const {
     return done < much ? mix(all, all_[0].link, (much - done) / much) : all;
 }
 
+Rope::Rope(const Steady& how, const Link& at)
+    : length_(ROPE * double(how.motion_filtering) / how.zoom), laid_(at, length_, PIECES), end_(place(at)) {
+    // Squared, so that a corner is cut off less and less in even steps as the expression grows.
+    const double loose = 1 - double(how.expression);
+    strays_ = lerp(length_, std::min(STRAYS / how.zoom, length_), 1 - loose * loose);
+}
+
+Link Rope::end(double left) const { return put(laid_.ago(left), end_); }
+
+Link Rope::follow(const Link& hand) {
+    const Link from = laid_.last();
+    const double far = length(minus(place(hand), place(from)));
+    const int n = int(clamp(std::ceil(far * PIECES / length_), 1.0, 64.0));
+    for (int i = 1; i <= n; i++) {
+        laid_.add(laid_.now() + far / n, mix(from, hand, double(i) / n));
+        draw(length_, far / n);
+    }
+    return end(length_);
+}
+
+// How far before the hand the rope has to bend, with so much of it left. 0 if it may lie straight.
+double Rope::bend(double left) const {
+    if (strays_ >= length_) return 0;
+    const auto& laid = laid_.all();
+    size_t first = laid.size() - 1;
+    while (first > 0 && laid_.now() - laid[first - 1].at <= left) first--;
+    for (size_t i = laid.size() - 1; i > first; i--) {
+        bool fits = true;
+        for (size_t j = first; j < i && fits; j++) fits = off(place(laid[j].link), end_, place(laid[i].link)) <= strays_;
+        if (fits) return laid_.now() - laid[i].at;
+    }
+    return laid_.now() - laid[first].at;
+}
+
+// Draws the end along if the rope is taut, with so much of it left. `went` is how far the hand went, or pulled in.
+void Rope::draw(double left, double went) {
+    // The bend runs ahead at most half as fast again as the hand. If it could leap, a circle would get corners.
+    bent_ = clamp(bent_ - went / 2, bend(left), left);
+    const Point way = minus(place(laid_.ago(bent_)), end_);
+    const double far = length(way), over = far - (left - bent_);
+    if (over <= 0) return;
+    heads_ = way;
+    end_ = plus(end_, times(way, over / far));
+}
+
+// Along the rope as long as it has to bend, and then in a curve that leaves as the end went and arrives as the hand did.
+// Going straight there would look like a hook.
+std::vector<Link> Rope::pull_in() {
+    std::vector<Link> way;
+    double left = length_;
+    for (int i = PIECES - 1; i >= 0 && bend(left) > 0; i--) {
+        left = length_ * i / PIECES;
+        draw(left, length_ / PIECES);
+        way.push_back(end(left));
+    }
+    const Point from = end_, to = place(laid_.last()), chord = minus(to, from);
+    const double far = length(chord);
+    auto third = [&](Point heading) {
+        if (dot(heading, chord) <= 0) return times(chord, 1.0 / 3);
+        const Point v = times(heading, far / 3 / length(heading));
+        const double beside = std::abs(cross(v, chord)) / far;  // it strays no further than the rope may
+        return beside > strays_ ? times(v, strays_ / beside) : v;
+    };
+    const Point c1 = plus(from, third(heads_)), c2 = minus(to, third(minus(to, place(laid_.ago(far / 2)))));
+    const int n = int(std::ceil(far * PIECES / length_));
+    for (int i = 1; i <= n; i++) {
+        end_ = curve(from, c1, c2, to, double(i) / n);
+        way.push_back(end(left * (n - i) / n));
+    }
+    return way;
+}
+
 Trail::Trail(const Steady& how, const Touch& t)
     : how_(how), pen_(t.pressure.has_value()), hand_(held(t)), goal_(hand_), tip_(hand_), down_ns_(t.at_ns), at_ns_(t.at_ns), now_ns_(t.at_ns),
       lasts_ns_(uint64_t((std::max(SPEED_MS, pressure_ms(how)) + mean_ms(how)) * 1e6) + LOOK_NS), moved_ns_(t.at_ns),
       held_(hand_, std::max(SPEED_MS, pressure_ms(how)), LOOKS), a_(tip_), b_(tip_) {
+    if (how.motion_filtering > 0) rope_.emplace(how, hand_);
     if (how.stabilization > 0) drawn_.emplace(hand_, mean_ms(how), LOOKS);
 }
 
@@ -113,7 +194,7 @@ bool Trail::behind() const {
 }
 
 double Trail::ahead() const {
-    return clamp((0.5 - double(how_.smooth) - double(how_.stabilization)) / 0.25, 0.0, 1.0);
+    return clamp((0.5 - double(how_.smooth) - double(how_.stabilization) - double(how_.motion_filtering)) / 0.25, 0.0, 1.0);
 }
 
 void Trail::pull(double part) {
@@ -128,6 +209,7 @@ void Trail::grip() {
     for (Link* l : {&goal_, &tip_, &b_}) *l = gripped(*l, hand_);
     if (!pending_) a_ = b_;
     held_.grip(hand_);
+    if (rope_) rope_->grip(hand_);
     if (drawn_) drawn_->grip(hand_);
 }
 
@@ -152,7 +234,7 @@ Link Trail::steadied() {
     hand_.speed = float(speed_of(held_));
     Link l = hand_;
     if (how_.pressure_smoothing > 0) l.pressure = held_.mean(pressure_ms(how_)).pressure;
-    return averaged(l);
+    return averaged(rope_ ? rope_->follow(l) : l);
 }
 
 Link Trail::averaged(const Link& l) {
@@ -224,14 +306,16 @@ void Trail::run_ahead(double part, std::vector<Link>& way) {
     finish(way);
 }
 
-// As if the hand rested until the mean is there too.
+// As if the hand pulled in the rope, and then rested until the mean is there too.
 void Trail::run_out(std::vector<Link>& way) {
+    auto look = [&](const Link& l) {
+        now_ns_ += LOOK_NS;
+        chase(averaged(l), now_ns_, way);
+    };
+    if (rope_) for (const Link& l : rope_->pull_in()) look(l);
     if (!drawn_) return;
     const Link last = drawn_->last();
-    for (const uint64_t end = now_ns_ + uint64_t(mean_ms(how_) * 1e6); now_ns_ <= end;) {
-        now_ns_ += LOOK_NS;
-        chase(averaged(last), now_ns_, way);
-    }
+    for (const uint64_t end = now_ns_ + uint64_t(mean_ms(how_) * 1e6); now_ns_ <= end;) look(last);
 }
 
 // The tip is at a new place. The stretch before it can be given now, as its end heads for this place.

@@ -81,6 +81,16 @@ Line drawn(const Steady& how, const Touches& all) {
 Point place(const Link& l) { return {l.x, l.y}; }
 double apart(const Link& a, const Link& b) { return length(minus(place(a), place(b))); }
 
+// The nearest that a line comes to a place.
+double nearest(const std::vector<Link>& way, Point p) {
+    double least = 1e9;
+    for (size_t i = 1; i < way.size(); i++) {
+        const Point a = place(way[i - 1]), u = minus(place(way[i]), a), v = minus(p, a);
+        const double all = dot(u, u);
+        least = std::min(least, length(minus(v, times(u, all > 0 ? std::clamp(dot(u, v) / all, 0.0, 1.0) : 0))));
+    }
+    return least;
+}
 // How much a line wobbles that should go along y = 0, without its two ends.
 double wobble(const std::vector<Link>& way) {
     double sum = 0, all = 0;
@@ -110,9 +120,10 @@ double sharpest(const std::vector<Point>& places) {
     return most;
 }
 
-const Steady MEAN{.stabilization = 1}, PRESSURE{.pressure_smoothing = 1};
-const std::vector<Steady> KINDS = {{}, {.smooth = 0.4f}, MEAN, PRESSURE, {.stabilization = 0.2f},
-                                   {.smooth = 0.3f, .stabilization = 0.4f, .pressure_smoothing = 0.6f}};
+const Steady ROPE{.motion_filtering = 1}, MEAN{.stabilization = 1}, PRESSURE{.pressure_smoothing = 1};
+const Steady TIGHT{.motion_filtering = 1, .expression = 1};
+const std::vector<Steady> KINDS = {{}, {.smooth = 0.4f}, ROPE, TIGHT, MEAN, PRESSURE, {.motion_filtering = 0.2f}, {.stabilization = 0.2f},
+                                   {.motion_filtering = 0.6f, .expression = 0.5f, .zoom = 2}, {0.3f, 0.4f, 0.5f, 0.7f, 0.6f, 0.5}};
 
 }  // namespace
 
@@ -234,8 +245,17 @@ TEST_CASE("smoothed pressure gets to that of a pen that rests") {
     }
 }
 
+TEST_CASE("thick and thin stay where the pen pressed, however long the rope") {
+    const Goes goes = along({{0, 0}, {600, 0}}, 0.5);
+    const Line line = drawn(ROPE, pen(130, 1200, goes, [&](double ms) { return goes(ms).x < 300 ? 0.9f : 0.1f; }));
+    for (const Link& l : line.way) {
+        if (l.x < 290) CHECK(l.pressure == 0.9f);
+        if (l.x > 310) CHECK(l.pressure == 0.1f);
+    }
+}
+
 TEST_CASE("a grip holds the tip like the hand from then on") {
-    Trail trail({.smooth = 0.3f, .stabilization = 0.5f, .pressure_smoothing = 1}, {0, 0, 0.1f, 0, START});
+    Trail trail({0.3f, 0.5f, 0.5f, 0, 1}, {0, 0, 0.1f, 0, START});
     std::vector<Link> way;
     trail.follow({1, 0, 0.9f, 30, START + 8 * MS, 0.2f}, way);
     CHECK(trail.tip().pressure < 0.5f);
@@ -248,6 +268,67 @@ TEST_CASE("a grip holds the tip like the hand from then on") {
     for (int i = 2; i < 100; i++) trail.follow({i * 4.0, 0, 0.9f, hand.tilt, START + i * 8 * MS, hand.toward}, way);
     trail.lift(way);
     for (const Link& l : way) CHECK(l.pressure == doctest::Approx(0.9f));
+}
+
+// The rope
+
+TEST_CASE("the tip only moves when the rope is taut, and then toward the hand") {
+    for (double zoom : {0.5, 1.0, 2.0}) {
+        const double rope = 30 / zoom;  // it is as long on the screen, however near the canvas is
+        Trail trail({.motion_filtering = 0.5f, .zoom = zoom}, {0, 0, {}, 0, START});
+        std::vector<Link> way;
+        uint64_t at = START;
+        auto go = [&](double x, double y) {
+            trail.follow({x, y, {}, 0, at += 8 * MS}, way);
+            return place(trail.tip());
+        };
+        CHECK(go(rope * 0.9, 0) == Point{0, 0});
+        const Point drawn = go(rope * 2, 0);
+        CHECK(length(minus(drawn, {rope, 0})) < 1e-6);
+        CHECK(go(rope * 0.5, rope * 0.7) == drawn);  // back again, so it is slack
+        Point tip = drawn;
+        for (int i = 1; i <= 50; i++) {
+            const Point was = tip, hand = {rope * 0.5 + i * rope * 0.05, rope * (0.7 + i * 0.04)};
+            tip = go(hand.x, hand.y);
+            CHECK(length(minus(hand, tip)) < rope + 1e-6);
+            if (tip != was) CHECK(degrees(minus(tip, was), minus(hand, tip)) < 5);
+        }
+        CHECK(length(minus(tip, drawn)) > rope);
+    }
+}
+
+TEST_CASE("expression keeps the corners that a rope cuts off") {
+    const std::vector<Point> corners = {{0, 0}, {300, 0}, {300, 300}, {120, 0}, {20, 200}, {60, 200}};
+    auto cut = [&](float expression, double hz) {
+        const Line line = drawn({.motion_filtering = 1, .expression = expression}, mouse(hz, 2800, shaking(along(corners, 0.5))));
+        double sum = 0;
+        for (size_t i = 1; i + 1 < corners.size(); i++) sum += nearest(line.way, corners[i]);
+        return sum / double(corners.size() - 2);
+    };
+    for (double hz : {125, 1000}) {
+        const double none = cut(0, hz), half = cut(0.5f, hz), all = cut(1, hz);
+        CHECK(none > 30);
+        CHECK(half < none * 0.75);
+        CHECK(all < 7);
+    }
+}
+
+TEST_CASE("expression leaves a circle its size and round, and still takes the wobble out of a line") {
+    auto circle = [](float expression) {
+        const Line line = drawn({.motion_filtering = 1, .expression = expression}, mouse(1000, 2200, shaking(around(0.5))));
+        return even(std::span(line.way).first(line.lifted).last(line.lifted / 2), 6);
+    };
+    auto radius = [](const std::vector<Point>& places) {
+        double sum = 0;
+        for (Point p : places) sum += length(p);
+        return sum / double(places.size());
+    };
+    CHECK(radius(circle(0)) < RADIUS * 0.8);
+    CHECK(radius(circle(1)) > RADIUS * 0.95);
+    CHECK(sharpest(circle(0.7f)) < 12);  // a true one turns by 4 degrees there
+    // Also after a corner, where the rope has to get straight again.
+    const Touches hand = mouse(1000, 1900, shaking(along({{0, -150}, {0, 0}, {800, 0}}, 0.5)));
+    CHECK(wobble(drawn(TIGHT, hand).way) < 0.4 * wobble(drawn({}, hand).way));
 }
 
 // The mean
@@ -265,6 +346,7 @@ TEST_CASE("stabilization goes by time and not by how often the hand reports") {
 TEST_CASE("a hand that rests is reached") {
     const Touches all = mouse(1000, 900, shaking(around(0.4)));
     for (const Steady& how : KINDS) {
+        if (how.motion_filtering > 0) continue;  // a rope is only as near as it is long
         Trail trail(how, all[0]);
         std::vector<Link> way;
         for (size_t i = 1; i < all.size(); i++) trail.follow(all[i], way);
@@ -295,8 +377,10 @@ TEST_CASE("steadying takes the wobble out of a line, and the tip lags by a known
         const Touches hand = mouse(hz, 1600, shaking(along({{0, 0}, {800, 0}}, 0.5)));
         const double before = wobble(drawn({}, hand).way);
         CHECK(before > 0.7);
-        for (const Want& w : {Want{{.stabilization = 0.2f}, 0.4, 60}, Want{{.stabilization = 0.5f}, 0.2, 150}, Want{MEAN, 0.2, 300}}) {
+        for (const Want& w : {Want{{.motion_filtering = 0.5f}, 0.5, 60}, Want{ROPE, 0.3, 120}, Want{{.stabilization = 0.2f}, 0.4, 60},
+                              Want{{.stabilization = 0.5f}, 0.2, 150}, Want{MEAN, 0.2, 300}}) {
             const Line line = drawn(w.how, hand);
+            CAPTURE(w.how.motion_filtering);
             CAPTURE(w.how.stabilization);
             CHECK(wobble(line.way) < before * w.part);
             CHECK(std::abs((line.hands.back().x - line.tips.back().x) / 0.5 - w.lag) < 15);
@@ -351,7 +435,9 @@ TEST_CASE("the line goes on to where the hand let go") {
 }
 
 TEST_CASE("the end of a much steadied line is a curve that arrives as the hand did, and no hook") {
-    for (const Steady& how : {MEAN, Steady{.stabilization = 0.5f}}) {
+    for (const Steady& how : {ROPE, TIGHT, MEAN, Steady{.stabilization = 0.5f, .motion_filtering = 0.7f},
+                              Steady{.motion_filtering = 1, .expression = 0.5f}}) {
+        CAPTURE(how.motion_filtering);
         CAPTURE(how.stabilization);
         const Line line = drawn(how, mouse(1000, 1000, around(0.4)));
         const std::vector<Point> last = even(std::span(line.way).subspan(line.lifted - 10), 2);
@@ -360,14 +446,20 @@ TEST_CASE("the end of a much steadied line is a curve that arrives as the hand d
         const Point went = minus(around(0.4)(1000), around(0.4)(990)), arrives = minus(last.back(), last[last.size() - 4]);
         CHECK(degrees(went, arrives) < 25);
     }
+    // A corner just before the end stays one with expression, and what comes after it does not sag.
+    const Line foot = drawn(TIGHT, mouse(1000, 300, along({{0, 0}, {0, 110}, {40, 110}}, 0.5)));
+    CHECK(nearest(foot.way, {0, 110}) < 6);
+    for (const Link& l : foot.way) CHECK(l.y < 112);
 }
 
 TEST_CASE("with much steadying the line trails the hand, and with little it is shown up to it") {
     auto ahead = [](const Steady& how) { return Trail(how, {0, 0, {}, 0, START}).ahead(); };
     CHECK(ahead(PRESSURE) == 1);
+    CHECK(ahead({.motion_filtering = 0.2f}) == 1);
     CHECK(ahead({.stabilization = 0.2f}) == 1);
+    CHECK(ahead(ROPE) == 0);
     CHECK(ahead(MEAN) == 0);
-    CHECK(ahead({.smooth = 0.3f, .stabilization = 0.3f}) == 0);
+    CHECK(ahead({.smooth = 0.2f, .stabilization = 0.2f, .motion_filtering = 0.2f}) == 0);
     CHECK(ahead({.stabilization = 0.35f}) == doctest::Approx(0.6));
     for (const Steady& how : KINDS)
         for (double part : {0.0, 0.3, 0.7, 1.0}) {
