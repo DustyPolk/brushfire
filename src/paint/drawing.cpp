@@ -55,9 +55,9 @@ std::optional<Point> Drawing::reached() const {
     return stroke_->reached();
 }
 
-void Drawing::press(Brush brush, uint32_t color, double zoom, Touch t) {
+void Drawing::press(Brush brush, Colors colors, Seen seen, Touch t) {
     settle();
-    stroke_ = std::make_unique<Stroke>(brush, color, layer().locked, zoom, t, paper_grain(), layers_[at_].sheet, area_.get());
+    stroke_ = std::make_unique<Stroke>(std::move(brush), colors, layer().locked, seen, t, paper_grain(), layers_[at_].sheet, area_.get());
     stroke_->touch_down();
 }
 
@@ -93,7 +93,7 @@ void Drawing::end_stroke() {
     auto tiles = s->finish();
     if (tiles.empty()) return;
     add_tiles(std::move(tiles));
-    last_ = Last{history_.state(), layer().id, s->brush(), s->paint(), s->zoom(), std::move(way)};
+    last_ = Last{history_.state(), layer().id, s->brush(), s->colors(), s->seen(), std::move(way)};
 }
 
 void Drawing::add_tiles(std::vector<Old> tiles) {
@@ -103,15 +103,15 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
 
 // Shapes
 
-void Drawing::go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line) {
+void Drawing::go_live(Shape shape, Brush brush, Colors colors, Seen seen, Held tool, std::vector<Old> line) {
     // Where it goes is told by the shape alone. The state stands in for a time, so that each gets noise of its own.
-    Stroke stroke(brush, color, layer().locked, zoom, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet, area_.get());
+    Stroke stroke(std::move(brush), colors, layer().locked, seen, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet, area_.get());
     live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});
 }
 
-void Drawing::begin_shape(Shape shape, Brush brush, uint32_t color, double zoom) {
+void Drawing::begin_shape(Shape shape, Brush brush, Colors colors, Seen seen) {
     settle();
-    go_live(std::move(shape), brush, color, zoom, {1.0f}, {});
+    go_live(std::move(shape), std::move(brush), colors, seen, {1.0f}, {});
 }
 
 void Drawing::reshape(Shape shape) {
@@ -156,10 +156,10 @@ bool Drawing::perfect() {
     }
     end_piece();
     if (!last_ || last_->state != history_.state() || last_->layer != layer().id || !history_.can_undo()) return false;
-    auto shape = Shape::meant(last_->way.places, 1 / last_->zoom);
+    auto shape = Shape::meant(last_->way.places, 1 / last_->seen.zoom);
     if (!shape) return false;
     auto line = history_.lift_last(layers_);
-    go_live(std::move(*shape), last_->brush, last_->color, last_->zoom, last_->way.tool, std::move(line));
+    go_live(std::move(*shape), last_->brush, last_->colors, last_->seen, last_->way.tool, std::move(line));
     return true;
 }
 

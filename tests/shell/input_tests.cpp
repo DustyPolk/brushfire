@@ -160,7 +160,7 @@ TEST_CASE("the other end of the pen rubs out, whatever the tool is") {
     CHECK(alpha_at(t.a, 400, 300) == 255);
     t.pen_line(300, 300, 1, SDL_PEN_INPUT_ERASER_TIP);
     CHECK(alpha_at(t.a, 400, 300) == 0);
-    CHECK(t.a.brush().tool == Tool::Ink);
+    CHECK(t.a.brush().make == paint::basic(Tool::Ink));
 }
 
 // The ring goes where the edge of a hard brush is half as strong, which is just inside its size.
@@ -211,7 +211,7 @@ TEST_CASE("the upper switch of the pen takes up a color, and the third one rubs 
     CHECK(paints_at(t.a, 400, 300));
     t.pen_line(300, 300, 1, SDL_PEN_INPUT_BUTTON_3);
     CHECK(!paints_at(t.a, 400, 300));
-    CHECK(t.a.brush().tool == Tool::Ink);
+    CHECK(t.a.brush().make == paint::basic(Tool::Ink));
 }
 
 TEST_CASE("a switch that is pressed while the pen paints does not end the line") {
@@ -246,7 +246,7 @@ TEST_CASE("a tablet that is unplugged ends the line, and the mouse does not go o
 
 TEST_CASE("a pen that cannot tell its pressure presses fully") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 20, 1, 0};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 20, 1, 0};
     t.pen_touches(true, 0, 200, 300);
     t.pen_goes(200, 300, 400, 300, SDL_PEN_INPUT_DOWN);
     t.pen_touches(false, 110, 400, 300);
@@ -259,7 +259,7 @@ TEST_CASE("a pen that cannot tell its pressure presses fully") {
 
 TEST_CASE("the first touch of a pen leaves no blot before it tells its pressure") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 40, 1, 0};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 40, 1, 0};
     t.pen_line(200, 300, 0.2f);
     for (int64_t x = 180; x < 420; x++) CHECK(t.width_at(x, 300) <= 10);
 }
@@ -291,7 +291,7 @@ TEST_CASE("fingers paint until there is a pen, and then move the canvas") {
     // They still work on the panels.
     const auto [x, y] = middle_of(t.a, Panel::Brushes, {What::Row, 2});
     t.finger_goes(x, y, x, y);
-    CHECK(t.a.brush().tool == Tool::Marker);
+    CHECK(t.a.brush().make == paint::basic(Tool::Marker));
 }
 
 TEST_CASE("a palm on the screen does not keep the pen from painting") {
@@ -380,7 +380,7 @@ TEST_CASE("a straight line has the hardest press of the tap that draws it") {
         CAPTURE(held);
         CAPTURE(step);
         Tester t;
-        set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
+        set(t.a, Tool::Ink) = {basic(Tool::Ink), 30, 1, 0.1f};
         t.pen_line(100, 300, 1);
         t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
         t.pen_moves_to(1000, 700, 300);
@@ -402,7 +402,7 @@ TEST_CASE("a straight line has the hardest press of the tap that draws it") {
 
 TEST_CASE("a straight line does not wait for a hand that is not quite even") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 30, 1, 0.1f};
     t.pen_line(100, 300, 1);
     t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
     t.pen_moves_to(1000, 700, 300);
@@ -420,7 +420,7 @@ TEST_CASE("the line leaves the first touch of the pen as wide as that") {
         CAPTURE(smooth);
         CAPTURE(rests);
         Tester t;
-        set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, smooth};
+        set(t.a, Tool::Ink) = {basic(Tool::Ink), 30, 1, smooth};
         t.pen_touches(true, 0, 200, 300);
         t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.6f, 0, 200, 300, SDL_PEN_INPUT_DOWN);
         for (uint64_t k = 1; k <= 60; k++) t.pen_moves_to(k * 8 + (rests ? 300 : 0), 200 + double(k) * 4, 300, SDL_PEN_INPUT_DOWN);
@@ -431,7 +431,7 @@ TEST_CASE("the line leaves the first touch of the pen as wide as that") {
 
 TEST_CASE("what one pen cannot tell, another one may") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 20, 1, 0};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 20, 1, 0};
     t.pen_line(200, 300, 0.5f);
     t.pen_touches(true, 1000, 200, 500, SDL_PEN_INPUT_DOWN, 7);
     t.pen_touches(false, 1010, 200, 500, 0, 7);
@@ -447,7 +447,7 @@ TEST_CASE("the eraser rubs freely, whatever was drawn before") {
     plain(t.a, 'e');
     CHECK(t.a.draws == Draws::Free);
     plain(t.a, 'e');
-    CHECK(t.a.brush().tool == Tool::Ink);
+    CHECK(t.a.brush().make == paint::basic(Tool::Ink));
     CHECK(t.a.draws == Draws::Free);
 }
 

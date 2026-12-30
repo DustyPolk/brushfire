@@ -184,6 +184,7 @@ private:
     // The hand.
     paint::Point place_at(double x, double y) const { return camera.to_canvas(x, y); }
     paint::Touch touch(const Hand& hand) const;
+    paint::Seen seen() const { return {camera.zoom, camera.lean(), camera.flipped}; }
     paint::Brush held_brush() const;
     bool drops() const;
     bool takes_aim() const;

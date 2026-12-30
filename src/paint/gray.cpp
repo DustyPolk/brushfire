@@ -1,0 +1,126 @@
+#include "paint/gray.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "paint/numbers.hpp"
+
+namespace paint {
+
+namespace {
+
+constexpr uint32_t FULL = 32767;
+
+uint64_t print_of(int w, int h, const std::vector<uint8_t>& pixels) {
+    uint64_t p = 0xcbf29ce484222325u;
+    auto add = [&](uint64_t v) { p = (p ^ v) * 0x100000001b3u; };
+    add(uint64_t(w));
+    add(uint64_t(h));
+    for (uint8_t v : pixels) add(v);
+    return p;
+}
+
+// A level without its rim, which `texel(x, y)` fills.
+template <class F> Copies::Level level(int w, int h, F texel) {
+    Copies::Level l{w, h, w + 3, {}};  // a row can be read two texels at a time up to its end
+    l.texels.assign(size_t(l.stride) * size_t(h + 2), 0);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) l.texels[size_t(y + 1) * size_t(l.stride) + size_t(x + 1)] = texel(x, y);
+    return l;
+}
+
+Copies::Level half_of(const Copies::Level& big) {
+    const uint16_t* const from = big.first();
+    const int w = std::max(big.w / 2, 1), h = std::max(big.h / 2, 1);
+    return level(w, h, [&](int x, int y) {
+        // A side of one texel is as wide as it gets.
+        const int x0 = std::min(2 * x, big.w - 1), x1 = std::min(2 * x + 1, big.w - 1), y0 = std::min(2 * y, big.h - 1), y1 = std::min(2 * y + 1, big.h - 1);
+        const uint32_t sum = uint32_t(from[y0 * big.stride + x0]) + from[y0 * big.stride + x1] + from[y1 * big.stride + x0] + from[y1 * big.stride + x1];
+        return uint16_t((sum + 2) / 4);
+    });
+}
+
+// Puts the other side of the picture around a level, so that it goes on without a seam.
+void wrap(Copies::Level& l) {
+    auto at = [&](int x, int y) -> uint16_t& { return l.texels[size_t(y + 1) * size_t(l.stride) + size_t(x + 1)]; };
+    for (int y = 0; y < l.h; y++) {
+        at(-1, y) = at(l.w - 1, y);
+        at(l.w, y) = at(0, y);
+        at(l.w + 1, y) = at(1 % l.w, y);
+    }
+    for (int x = -1; x <= l.w + 1; x++) {
+        at(x, -1) = at(x, l.h - 1);
+        at(x, l.h) = at(x, 0);
+    }
+}
+
+int next_power(int n) {
+    int out = 1;
+    while (out < n) out *= 2;
+    return out;
+}
+
+}  // namespace
+
+Gray::Gray(int w, int h, std::vector<uint8_t> pixels, std::string name)
+    : w_(clamp(w, 1, MOST)), h_(clamp(h, 1, MOST)), pixels_(std::move(pixels)), name_(std::move(name)) {
+    pixels_.resize(size_t(w_) * size_t(h_));
+    print_ = print_of(w_, h_, pixels_);
+}
+Gray::~Gray() = default;
+
+const Copies& Gray::tip() const {
+    if (tip_) return *tip_;
+    tip_ = std::make_unique<Copies>();
+    // The square is 2^n texels wide where the picture is not much smaller, so that each half of it is exact.
+    const int side = next_power(std::max(w_, h_)), left = (side - w_) / 2, top = (side - h_) / 2, longer = std::max(w_, h_);
+    auto pixel = [&](int x, int y) { return x < 0 || y < 0 || x >= w_ || y >= h_ ? 0u : uint32_t(pixels_[size_t(y) * size_t(w_) + size_t(x)]); };
+    if (longer == side) {
+        tip_->levels.push_back(level(side, side, [&](int x, int y) { return uint16_t((pixel(x - left, y - top) * FULL + 127) / 255); }));
+    } else {
+        // Others are stretched over the whole square, evenly between their pixels.
+        const double step = double(longer) / side, dx = (longer - w_) / 2.0, dy = (longer - h_) / 2.0;
+        tip_->levels.push_back(level(side, side, [&](int x, int y) {
+            const double u = (x + 0.5) * step - 0.5 - dx, v = (y + 0.5) * step - 0.5 - dy;
+            const int x0 = int(std::floor(u)), y0 = int(std::floor(v));
+            const double a = u - x0, b = v - y0;
+            const double sum = (pixel(x0, y0) * (1 - a) + pixel(x0 + 1, y0) * a) * (1 - b) + (pixel(x0, y0 + 1) * (1 - a) + pixel(x0 + 1, y0 + 1) * a) * b;
+            return uint16_t(sum * FULL / 255 + 0.5);
+        }));
+    }
+    while (tip_->levels.back().w > 1) tip_->levels.push_back(half_of(tip_->levels.back()));
+    return *tip_;
+}
+
+const Copies& Gray::grain() const {
+    if (grain_) return *grain_;
+    grain_ = std::make_unique<Copies>();
+    // Stretched to the next 2^n on each side. Its seams still meet, as the places beside the edge come from the other side.
+    const int w = next_power(w_), h = next_power(h_);
+    auto pixel = [&](int x, int y) { return uint32_t(pixels_[size_t((y + h_) % h_) * size_t(w_) + size_t((x + w_) % w_)]); };
+    const double across = double(w_) / w, down = double(h_) / h;
+    grain_->levels.push_back(level(w, h, [&](int x, int y) {
+        const double u = (x + 0.5) * across - 0.5, v = (y + 0.5) * down - 0.5;
+        const int x0 = int(std::floor(u)), y0 = int(std::floor(v));
+        const double a = u - x0, b = v - y0;
+        const double sum = (pixel(x0, y0) * (1 - a) + pixel(x0 + 1, y0) * a) * (1 - b) + (pixel(x0, y0 + 1) * (1 - a) + pixel(x0 + 1, y0 + 1) * a) * b;
+        return uint16_t(sum * FULL / 255 + 0.5);
+    }));
+    while (grain_->levels.back().w > 1 || grain_->levels.back().h > 1) grain_->levels.push_back(half_of(grain_->levels.back()));
+    for (Copies::Level& l : grain_->levels) wrap(l);
+    return *grain_;
+}
+
+float Gray::reach() const {
+    if (reach_ >= 0) return reach_;
+    // The faint rim of a soft picture does not count.
+    const double mx = w_ / 2.0, my = h_ / 2.0, half = std::max(w_, h_) / 2.0;
+    double most = 0;
+    for (int y = 0; y < h_; y++)
+        for (int x = 0; x < w_; x++)
+            if (pixels_[size_t(y) * size_t(w_) + size_t(x)] >= 64) most = std::max(most, (x + 0.5 - mx) * (x + 0.5 - mx) + (y + 0.5 - my) * (y + 0.5 - my));
+    reach_ = float(clamp(std::sqrt(most) / half, 0.05, 1.42));
+    return reach_;
+}
+
+}  // namespace paint

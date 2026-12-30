@@ -93,7 +93,7 @@ TEST_CASE("each tool keeps its own size") {
     drag(a, x, y, x + 500, y);
     CHECK(a.brush().size == 500);
     plain(a, '2');
-    CHECK(a.brush().tool == Tool::Pencil);
+    CHECK(a.brush().make == paint::basic(Tool::Pencil));
     CHECK(a.brush().size == 5);
     drag(a, x, y, x - 500, y);
     CHECK(a.brush().size == 1);
@@ -231,14 +231,14 @@ TEST_CASE("the eraser takes turns with the last brush") {
     App a = small();
     plain(a, '3');
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Eraser);
+    CHECK(a.brush().make == paint::basic(Tool::Eraser));
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
     click_on(a, Panel::Colors, {What::Eraser});
-    CHECK(a.brush().tool == Tool::Eraser);
+    CHECK(a.brush().make == paint::basic(Tool::Eraser));
     // Whoever chooses a color wants to paint.
     click_on(a, Panel::Colors, {What::Swatch, 8});
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
     CHECK(a.color.rgb() == SWATCHES[8]);
 }
 
@@ -902,7 +902,7 @@ TEST_CASE("Esc stops choosing a part, and the hand paints again") {
 TEST_CASE("6 blends, which needs paint on the layer and no color") {
     App a = small();
     plain(a, '6');
-    CHECK(a.brush().tool == Tool::Blend);
+    CHECK(a.brush().make == paint::basic(Tool::Blend));
     drag(a, 200, 300, 400, 300);
     CHECK(says(a, "nothing on “Layer 1” to blend"));
     CHECK(state(a) == 0);
@@ -919,12 +919,12 @@ TEST_CASE("6 blends, which needs paint on the layer and no color") {
     // The eraser goes back to it, but whoever takes a color wants to paint.
     plain(a, 'e');
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Blend);
+    CHECK(a.brush().make == paint::basic(Tool::Blend));
     a.choose(0x00ff00);
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
     plain(a, 'e');
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
 }
 
 TEST_CASE("G fills with the color, and says so when it cannot") {

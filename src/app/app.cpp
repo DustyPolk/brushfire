@@ -199,7 +199,7 @@ void App::slide(Spot spot, const Hand& hand) {
             case What::Smooth: b.smooth = percent(t); break;
             case What::Hard: b.hard = percent(t); break;
             case What::Flow:
-                if (has_flow(b.tool)) b.flow = std::max(percent(t), 0.01f);
+                if (has_flow(*b.make)) b.flow = std::max(percent(t), 0.01f);
                 break;
             case What::RefFade:
                 if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
@@ -271,7 +271,7 @@ void App::wheel(double dx, double dy, const Hand& hand) {
         case What::Smooth: steady(dy); break;
         case What::Hard: harden(dy); break;
         case What::Flow:
-            if (has_flow(b.tool)) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
+            if (has_flow(*b.make)) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
             break;
         case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
         case What::RefFade:
@@ -327,7 +327,7 @@ void App::use_tool(Tool t) {
     // wants to paint.
     if (t == Tool::Eraser || draws == Draws::Fill || draws == Draws::Select) draw_as(Draws::Free);
     if (t != Tool::Eraser) former_ = t;
-    if (takes_color(t)) painter_ = t;
+    if (takes_color(*brushes[size_t(t)].make)) painter_ = t;
     tool = t;
 }
 
@@ -355,7 +355,7 @@ void App::harden(double steps) {
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
 void App::paint_with(look::Hsv c) {
     color = c;
-    if (!takes_color(tool)) former_ = tool = painter_;
+    if (!takes_color(*brush().make)) former_ = tool = painter_;
 }
 
 void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }

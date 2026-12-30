@@ -225,7 +225,7 @@ TEST_CASE("merging two layers leaves the picture as it was") {
         // See-through paint of both, on the same places and on others.
         stripe(d, faint(FULL, 0.5f), 0x2080f0, 60, 500, 110);
         d.choose(id_of(d, 1));
-        stripe(d, {Tool::Air, 90, 0.8f, 0}, 0x10c040, 150, 200, 180);
+        stripe(d, {basic(Tool::Air), 90, 0.8f, 0}, 0x10c040, 150, 200, 180);
         d.choose(id_of(d, 2));
         auto look = [&] {
             std::vector<uint32_t> out;
@@ -398,15 +398,15 @@ static std::vector<uint32_t> alphas(const Drawing& d) {
 TEST_CASE("on a locked layer every brush changes the colour of what is there, and nothing else") {
     for (int i = 0; i < TOOLS; i++) {
         Tool tool = Tool(i);
-        CAPTURE(name_of(tool));
+        CAPTURE(basic(tool)->name);
         Drawing d;
         // Soft and hard edges, and paint that one sees through.
-        for (int n = 0; n < 8; n++) stripe(d, {Tool::Air, 60, 1, 0}, 0x0000ff, 60, 190, 100);
+        for (int n = 0; n < 8; n++) stripe(d, {basic(Tool::Air), 60, 1, 0}, 0x0000ff, 60, 190, 100);
         stripe(d, faint(FULL, 0.7f), 0x00ff00, 60, 190, 180);
         auto before = alphas(d);
         uint32_t was = d.pixel(120, 100);
         d.toggle_lock(d.layer().id);
-        for (double y : {90.0, 130.0, 175.0}) stripe(d, {tool, 50, 0.9f, 0}, 0xff0000, 20, 700, y);
+        for (double y : {90.0, 130.0, 175.0}) stripe(d, {basic(tool), 50, 0.9f, 0}, 0xff0000, 20, 700, y);
         CHECK((alphas(d) == before));
         CHECK(d.layer().sheet.count() == 1);
         if (tool == Tool::Eraser) {
@@ -494,7 +494,7 @@ TEST_CASE("a tile, a pixel and merged layers agree where a layer multiplies") {
         for (double y : {90.0, 120.0, 150.0}) stripe(d, w.solid ? FULL : faint(FULL, 0.6f), 0x30a0e0, 50, 230, y);
         d.add_layer();
         d.mix_layer(Mix::Multiply);
-        stripe(d, {Tool::Air, 70, 0.9f, 0}, 0xc04060, 80, 200, 120);
+        stripe(d, {basic(Tool::Air), 70, 0.9f, 0}, 0xc04060, 80, 200, 120);
         stripe(d, faint(FULL, 0.5f), 0x2020ff, 90, 190, 110);
         d.fade_layer(0.8f);
         d.lift();
@@ -547,7 +547,7 @@ Drawing clipped() {
     Drawing d;
     for (double y : {60.0, 95.0, 130.0, 165.0, 200.0}) stripe(d, with(FULL, 60), RED, 40, 240, y);
     d.add_layer();
-    for (int i = 0; i < 4; i++) stripe(d, {Tool::Air, 90, 0.7f, 0}, 0x40c0f0, 100, 170, 130);
+    for (int i = 0; i < 4; i++) stripe(d, {basic(Tool::Air), 90, 0.7f, 0}, 0x40c0f0, 100, 170, 130);
     d.add_layer();
     stripe(d, faint(FULL, 0.6f), 0xff2010, 20, 250, 120);
     d.clip_layer(true);

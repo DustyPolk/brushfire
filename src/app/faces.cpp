@@ -183,14 +183,15 @@ Samples Samples::make(double window_scale) {
         // Each on a tile of its own, so that no two meet.
         const double top = i * 256.0;
         const Brush& fresh = paint::FRESH[size_t(i)];
-        const Brush brush{.tool = Tool(i), .size = float(sizes[i] * k), .opacity = opacities[i], .hard = fresh.hard, .flow = fresh.flow};
+        const Brush brush{.make = fresh.make, .size = float(sizes[i] * k), .opacity = opacities[i], .hard = fresh.hard, .flow = fresh.flow};
+        const paint::Make& marker = paint::basic(Tool::Marker);
         // There has to be something to rub out, or two colors to mix.
-        if (brush.tool == Tool::Eraser) sweep(d, {.tool = Tool::Marker, .size = float(15 * k), .opacity = 0.55f}, LIGHT, 0, top, k);
-        if (brush.tool == Tool::Blend) {
-            sweep(d, {.tool = Tool::Marker, .size = float(9 * k)}, LIGHT, 2.5, top, k, 0, 0.45);
-            sweep(d, {.tool = Tool::Marker, .size = float(9 * k)}, BLUE, 2.5, top, k, 0.55, 1);
+        if (brush.make->does == paint::Does::Erase) sweep(d, {.make = marker, .size = float(15 * k), .opacity = 0.55f}, LIGHT, 0, top, k);
+        if (brush.make->does == paint::Does::Blend) {
+            sweep(d, {.make = marker, .size = float(9 * k)}, LIGHT, 2.5, top, k, 0, 0.45);
+            sweep(d, {.make = marker, .size = float(9 * k)}, BLUE, 2.5, top, k, 0.55, 1);
         }
-        sweep(d, brush, LIGHT, brush.tool == Tool::Eraser ? 1.8 : 2.5, top, k);
+        sweep(d, brush, LIGHT, brush.make->does == paint::Does::Erase ? 1.8 : 2.5, top, k);
         std::vector<uint32_t> stroke;
         stroke.reserve(size_t(w * h));
         for (int y = 0; y < h; y++)
@@ -214,8 +215,8 @@ std::string BarFace::label(What what) const {
     switch (what) {
         case What::Brush:
             // These do not take a brush.
-            if (draws == Draws::Fill) return brush.tool == paint::Tool::Eraser ? "Clear" : "Fill";
-            return draws == Draws::Select ? "Select" : paint::name_of(brush.tool);
+            if (draws == Draws::Fill) return brush.make->does == paint::Does::Erase ? "Clear" : "Fill";
+            return draws == Draws::Select ? "Select" : brush.make->name;
         case What::Color: return "Color";
         case What::Layers: return "Layers";
         case What::Refs: return "Refs";
@@ -254,7 +255,7 @@ Board BarFace::draw(const Font& font) const {
         switch (what) {
             case What::Brush:
                 if (draws != Draws::Free) icon(icon_of(draws), 1.8);
-                else if (brush.tool == paint::Tool::Eraser) icon(icons::ERASER, 1.7);
+                else if (brush.make->does == paint::Does::Erase) icon(icons::ERASER, 1.7);
                 else {
                     icon(icons::BRUSH, 2.4);
                     b.shape(icons::HAIRS, left, top, 22, ink);
@@ -303,7 +304,7 @@ Board BrushesFace::draw(const Font& font, const Samples& samples) const {
             if (hover == Spot{What::Row, uint64_t(i)}) b.rect(line, y, wide, TOOL_H, 0, {WHITE, 0.08});
             if (i > 0 && i != chosen + 1) b.rule(line, y, wide, {PANEL_LINE});
         }
-        b.text(font, paint::name_of(paint::Tool(i)), 14, y + 17, 12.5, {TEXT});
+        b.text(font, paint::basic(paint::Tool(i))->name, 14, y + 17, 12.5, {TEXT});
         b.stamp(samples.strokes[size_t(i)], samples.w, PANEL_W - 98, y);
     }
     b.rule(line, BRUSHES_H - DRAWS_H - TIPS_H, wide, {EDGE});
@@ -311,7 +312,7 @@ Board BrushesFace::draw(const Font& font, const Samples& samples) const {
     for (const Part& p : brush_parts()) {
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
-            const bool works = hardness || paint::has_flow(tool);
+            const bool works = hardness || paint::has_flow(*paint::basic(tool));
             const float value = hardness ? hard : flow;
             draw_slider(b, p.at, p.at.y + 12, double(value), hover == p.spot, works);
             b.text_mid(font, (hardness ? "Hard " : "Flow ") + in_percent(value), middle(p.at), p.at.y + 29, 11.5, {TEXT, works ? 1 : 0.35});

@@ -90,7 +90,7 @@ TEST_CASE("reference hit-test and seen_pixel respect visibility, opacity, and fr
     d.set_reference_above(back, false);
     const uint64_t front = add_box(d, "front", {{120, 100}, 50, 50}, 0, 255, 0);
     // Solid blue across both.
-    stripe(d, {Tool::Ink, 30, 1}, 0xff0000, 60, 160, 100);
+    stripe(d, {basic(Tool::Ink), 30, 1}, 0xff0000, 60, 160, 100);
     CHECK(d.reference_at({120, 100}) == front);
     CHECK(d.seen_pixel(120, 100) == 0xff00ff00);
     // Here only the one behind the paint is.

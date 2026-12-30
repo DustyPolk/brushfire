@@ -88,12 +88,12 @@ TEST_CASE("the canvas is shown in a window as wide as two large screens, however
     Hidden d(7680, 2160);
     d.app.resize(7680, 2160, 1);
     const auto camera = d.app.camera;
-    samples::line(d.app.drawing, {paint::Tool::Marker, 200, 1, 0}, 0x0000ff, {960, 1000}, {1040, 1000});
+    samples::line(d.app.drawing, {paint::basic(paint::Tool::Marker), 200, 1, 0}, 0x0000ff, {960, 1000}, {1040, 1000});
     CHECK(d.seen(1000, 1000) == 0xff0000);
     d.app.camera.zoom_to(0, 0, 0.512);
     CHECK(d.seen(512, 512) == 0xff0000);
     d.app.camera = camera;
-    samples::line(d.app.drawing, {paint::Tool::Marker, 200, 1, 0}, 0xff0000, {960, 1000}, {1040, 1000});
+    samples::line(d.app.drawing, {paint::basic(paint::Tool::Marker), 200, 1, 0}, 0xff0000, {960, 1000}, {1040, 1000});
     CHECK(d.seen(1000, 1000) == 0x0000ff);
     d.app.camera.zoom_to(0, 0, 0.512);
     d.app.camera.turn_to(512, 512, 0.7);
@@ -103,7 +103,7 @@ TEST_CASE("the canvas is shown in a window as wide as two large screens, however
 TEST_CASE("the canvas is shown from a smaller copy where the usual one would be over what the graphics card can take") {
     Hidden d(7680, 4320);
     d.app.resize(7680, 4320, 1);
-    samples::line(d.app.drawing, {paint::Tool::Marker, 200, 1, 0}, 0x0000ff, {960, 1000}, {1040, 1000});
+    samples::line(d.app.drawing, {paint::basic(paint::Tool::Marker), 200, 1, 0}, 0x0000ff, {960, 1000}, {1040, 1000});
     d.app.camera.zoom_to(0, 0, 0.512);
     d.app.camera.turn_to(512, 512, 0.7);
     CHECK(d.seen(512, 512) == 0xff0000);

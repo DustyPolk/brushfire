@@ -228,7 +228,7 @@ TEST_CASE("pressing a row twice gives the layer another name") {
     plain(a, '3');
     a.write("3");
     CHECK(a.frame(Panel::Brushes));
-    CHECK(a.brush().tool == Tool::Ink);
+    CHECK(a.brush().make == paint::basic(Tool::Ink));
     plain(a, KEY_ENTER);
     CHECK(!a.naming);
     CHECK(all_names(a) == "b3;Layer 2;");

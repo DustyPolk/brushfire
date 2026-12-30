@@ -48,7 +48,7 @@ double App::angle_of(const Hand& hand) const { return angle(minus({hand.x, hand.
 // The color to paint with, as the canvas has it.
 uint32_t App::use_color() {
     const uint32_t rgb = color.rgb();
-    if (takes_color(held_brush().tool)) remember(rgb);
+    if (takes_color(*held_brush().make)) remember(rgb);
     return swapped(rgb);
 }
 
@@ -142,7 +142,7 @@ void App::put_down(const Hand& hand, std::optional<Point> from) {
     Touch t = touch(hand);
     if (from) b.smooth = 0, t.x = from->x, t.y = from->y;
     const uint32_t c = use_color();
-    drawing.press(b, c, camera.zoom, t);
+    drawing.press(b, c, seen(), t);
     if (from) {
         drawing.follow(touch(hand));
         drawing.tick(hand.at_ns + PRESS_NS);  // as if it rested, so that the line does not bend toward where the hand goes next
@@ -155,7 +155,7 @@ bool App::layer_takes_paint() {
     const Layer& l = drawing.layer();
     const std::string name = "“" + l.name + "”";
     const bool empty = l.sheet.count() == 0;
-    const Tool held = held_brush().tool;
+    const Does does = held_brush().make->does;
     if (!l.shows()) {
         say(name + " is " + (l.shown ? "at 0% opacity. Turn it up" : "hidden. Show it") + " in the Layers panel to paint on it");
         return false;
@@ -165,12 +165,12 @@ bool App::layer_takes_paint() {
         say(name + " is clipped to “" + base.name + "”, which cannot be seen. Show that in the Layers panel to paint here");
         return false;
     }
-    if (l.locked && (empty || held == Tool::Eraser)) {
+    if (l.locked && (empty || does == Does::Erase)) {
         say(name + " has its alpha locked, so " + (empty ? "there is nothing on it to paint over" : "nothing on it can be erased") + ". K unlocks it.");
         return false;
     }
     const bool fills = draws == Draws::Fill && !turned_;
-    if (held == Tool::Blend && !fills && empty) {
+    if (does == Does::Blend && !fills && empty) {
         say("There is nothing on " + name + " to blend. The brush only mixes paint that is on one layer.");
         return false;
     }
@@ -183,7 +183,7 @@ bool App::layer_takes_paint() {
 void App::fill_at(const Hand& hand) {
     const Point p = place_at(hand.x, hand.y);
     const uint32_t rgb = color.rgb();
-    const bool clears = tool == Tool::Eraser;
+    const bool clears = brush().make->does == Does::Erase;
     const std::string name = "“" + drawing.layer().name + "”";
     const auto with = clears ? std::nullopt : std::optional(swapped(rgb));
     switch (drawing.fill(whole_number<int64_t>(std::floor(p.x)), whole_number<int64_t>(std::floor(p.y)), with, sight())) {
@@ -300,7 +300,7 @@ void App::stretch() {
     }
     if (s->begun) return drawing.reshape(shape->turned(lean));
     s->begun = true;
-    drawing.begin_shape(shape->turned(lean), brush(), use_color(), camera.zoom);
+    drawing.begin_shape(shape->turned(lean), brush(), use_color(), seen());
 }
 
 // Makes the last line into the shape it was meant to be, or a shape into a more regular one. The hand need not let go

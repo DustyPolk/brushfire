@@ -108,7 +108,7 @@ TEST_CASE("areas are added, taken away and turned inside out") {
 
 TEST_CASE("where an area is selected, every brush only paints in there") {
     for (const Brush& fresh : FRESH) {
-        CAPTURE(name_of(fresh.tool));
+        CAPTURE(fresh.make->name);
         Drawing d;
         stripe(d, with(FULL, 120), RED, 40, 700, 100);
         d.add_layer();

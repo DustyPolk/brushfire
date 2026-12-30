@@ -17,8 +17,15 @@ struct Touch {
     std::optional<float> pressure;  // 0..1; none if it cannot be told, as by a mouse
     float tilt = 0;                 // degrees from upright; 0 if unknown
     uint64_t at_ns = 0;
+    float toward = 0;               // which way its top leans on the canvas: 0 to the right, a quarter down, and so on
+    float twist = 0;                // how far it is turned around itself, in whole turns as well
 };
-struct Link { double x, y; float pressure, tilt; };  // a place on the way, and how the tool was held there
+struct Link {  // a place on the way, and how the tool was held there
+    double x, y;
+    float pressure, tilt;
+    float toward = 0, twist = 0;
+    float speed = 0;  // of the hand, in places per millisecond
+};
 
 constexpr uint64_t NEVER = std::numeric_limits<uint64_t>::max();
 

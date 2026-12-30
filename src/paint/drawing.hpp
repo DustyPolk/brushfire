@@ -52,8 +52,8 @@ public:
     const History& history() const { return history_; }
     Mark mark() const;
 
-    // What the hand does. `color` is 0xBBGGRR, and `zoom` tells how fast the hand is on the screen.
-    void press(Brush brush, uint32_t color, double zoom, Touch t);
+    // What the hand does.
+    void press(Brush brush, Colors colors, Seen seen, Touch t);
     void follow(Touch t);
     void tick(uint64_t now_ns);  // once a picture: time went by, so paint what is covered by now
     void lift();                 // ends the stroke or whatever else the hand was changing
@@ -75,9 +75,8 @@ public:
     std::vector<Handle> grips(double unit) const;
     std::optional<std::array<Point, 4>> frame(double unit) const;  // the box that the handles are on, if there is one
 
-    // `color` and `zoom` are as in `press`.
     bool has_shape() const { return live_ != nullptr; }
-    void begin_shape(Shape shape, Brush brush, uint32_t color, double zoom);
+    void begin_shape(Shape shape, Brush brush, Colors colors, Seen seen);
     void reshape(Shape shape);  // while it is first dragged out: there is no way back to what it was
     // Makes the last stroke into the shape it was meant to be, or a shape into a more regular one. Says whether there
     // was anything to do that with.
@@ -156,13 +155,13 @@ private:
     struct Last {
         uint64_t state, layer;
         Brush brush;
-        uint32_t color;
-        double zoom;
+        Colors colors;
+        Seen seen;
         Way way;
     };
 
     void end_stroke();
-    void go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line);
+    void go_live(Shape shape, Brush brush, Colors colors, Seen seen, Held tool, std::vector<Old> line);
     void show_shape();
     void end_shape();
     void let_piece_go();

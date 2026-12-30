@@ -24,6 +24,20 @@ namespace paint {
 struct Held {
     float pressure, tilt = 0;
 };
+// What a brush paints with, 0xBBGGRR. The second one is for brushes that vary their color.
+struct Colors {
+    uint32_t first, second;
+    Colors(uint32_t both) : Colors(both, both) {}
+    Colors(uint32_t one, uint32_t other) : first(one), second(other) {}
+};
+// How the canvas is looked at when a stroke begins. The zoom tells how fast the hand is on the screen, and the lean how
+// far something has to be turned on the canvas to be upright on the screen, in radians.
+struct Seen {
+    double zoom, lean = 0;
+    bool flipped = false;
+    Seen(double z) : zoom(z) {}
+    Seen(double z, double l, bool f) : zoom(z), lean(l), flipped(f) {}
+};
 struct Cover {
     std::vector<float> amount, fine;  // one of the two: fine for Blend, amount for the others
     std::vector<float> settled = {};  // the amount in `ahead` without what is only painted ahead, while there is some
@@ -47,11 +61,11 @@ class Stroke {
 public:
     // Nothing is painted before `touch_down`, `follow` or `redraw`. The sheet must stay where it is until the stroke
     // is finished, and so must the area that paint may go on, if there is one.
-    Stroke(Brush b, uint32_t color, bool locked, double zoom, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area = nullptr);
+    Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area = nullptr);
 
     const Brush& brush() const { return brush_; }
-    uint32_t paint() const { return paint_; }
-    double zoom() const { return zoom_; }
+    Colors colors() const { return colors_; }
+    Seen seen() const { return seen_; }
     Point tip() const { return {trail_.tip().x, trail_.tip().y}; }  // where the smoothed line is
     Point reached() const;                                          // where the line ends that is shown up to the hand
     size_t tiles() const { return covers_.size(); }  // how many it takes up room for
@@ -71,6 +85,7 @@ public:
     void redraw(const std::vector<Point>& way, Held h);
 
 private:
+    bool blends() const { return is_.does == Does::Blend; }
     struct Nib { float radius, opacity, flow; };
     Nib nib(float pressure, float tilt) const;
     void run(uint64_t until);
@@ -90,10 +105,11 @@ private:
     Cover* cover(Key k);
 
     Brush brush_;
-    Feel feel_;
+    const Recipe& is_;  // what the brush is like
+    Colors colors_;
     uint32_t paint_;  // 0 rubs out
     bool keeps_;      // the layer is locked
-    double zoom_;
+    Seen seen_;
     uint32_t seed_;   // of the noise that rounds soft paint
     std::map<Key, Cover> covers_;
     Trail trail_;

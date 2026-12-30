@@ -145,7 +145,7 @@ TEST_CASE("a picture without paper looks the same on white, and has nothing wher
     Drawing d = sample();
     d.toggle_layer(d.layers()[3].id);
     d.choose(d.layers()[2].id);
-    line(d, {Tool::Air, 90, 0.6f}, 0x2080f0, {100, 100}, {400, 180});
+    line(d, {basic(Tool::Air), 90, 0.6f}, 0x2080f0, {100, 100}, {400, 180});
     const Image white = picture(d).image, bare = picture(d, {}, true).image;
     REQUIRE(bare.w == white.w);
     REQUIRE(bare.h == white.h);
