@@ -326,9 +326,10 @@ const Plist* Archive::find(std::string_view kind) const {
 
 const Plist* Archive::behind(const Plist* value) const {
     const auto* link = value ? value->as<Plist::Link>() : nullptr;
-    // The first entry of the table stands for nothing.
-    if (link) value = link->to > 0 && link->to < table_.size() ? &table_[size_t(link->to)] : nullptr;
+    if (link) value = link->to < table_.size() ? &table_[size_t(link->to)] : nullptr;
     if (!value || value->as<std::nullptr_t>()) return nullptr;
+    // An entry with this text, which is always the first one, stands for nothing.
+    if (const std::string* text = value->as<std::string>(); text && *text == "$null") return nullptr;
     for (const char* inside : {"NS.string", "NS.objects"})
         if (const Plist* p = value->at(inside)) return p;
     return value;

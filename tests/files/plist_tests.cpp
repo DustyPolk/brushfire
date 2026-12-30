@@ -1,5 +1,5 @@
 // Property lists: that they say what they hold, and that no broken one does harm.
-#include <doctest.h>
+#include "doctest.h"
 
 #include <cstdio>
 #include <random>
@@ -81,12 +81,14 @@ TEST_CASE("texts come in all letters") {
 
 TEST_CASE("a property list in XML says the same as a binary one") {
     const std::string xml = XML_HEAD +
-                            "<!-- a set of brushes -->\n<dict>\n\t<key>name</key>\n\t<string>Ink &amp; W&#xe4;sh &lt;3</string>\n\t<key>brushes</key>\n"
+                            "<!-- a set of brushes -->\n<dict>\n\t<key>name</key>\n\t<string>Ink &amp; W&#xe4;sh &lt;3</string>\n"
+                            "\t<key>brushes</key>\n"
                             "\t<array>\n\t\t<string>8F1C</string>\n\t\t<string></string>\n\t\t<string/>\n\t</array>\n"
                             "\t<key>numbers</key><array><integer>-7</integer><real>0.25</real></array>\n"
                             "\t<key>on</key><true/><key>off</key><false/><key>none</key><array/><key>day</key><date>2020-01-01T00:00:00Z</date>\n"
                             "\t<key>inner</key><dict/>\n</dict>\n</plist>\n";
-    CHECK(said_by(xml) == "{name: “Ink & Wäsh <3”, brushes: [“8F1C”, “”, “”], numbers: [-7, 0.25], on: yes, off: no, none: [], day: nothing, inner: {}}");
+    CHECK(said_by(xml) == "{name: “Ink & Wäsh <3”, brushes: [“8F1C”, “”, “”], numbers: [-7, 0.25], on: yes, off: no, none: [], day: nothing, "
+                          "inner: {}}");
     CHECK(said_by("\xef\xbb\xbf" + xml) == said_by(xml));
 }
 
@@ -94,12 +96,14 @@ TEST_CASE("an object of an archive is found by its class, and its keys lead to w
     const Plist::List table{{"$null"},
                             {Plist::Object{{"$class", {Plist::Link{3}}}}},
                             {Plist::Object{{"$class", {Plist::Link{4}}}, {"size", {0.5}}, {"name", {Plist::Link{5}}}, {"note", {Plist::Link{6}}},
-                                           {"maker", {Plist::Link{0}}}, {"points", {Plist::Link{7}}}, {"lost", {Plist::Link{99}}}}},
+                                           {"maker", {Plist::Link{0}}}, {"place", {Plist::Link{8}}}, {"points", {Plist::Link{7}}},
+                                           {"lost", {Plist::Link{99}}}}},
                             {Plist::Object{{"$classname", {"Other"}}}},
                             {Plist::Object{{"$classname", {"Brush"}}}},
                             {"Dry ink"},
                             {Plist::Object{{"NS.string", {"Wet"}}}},
-                            {Plist::Object{{"NS.objects", {Plist::List{{Plist::Link{5}}, {Plist::Link{6}}}}}}}};
+                            {Plist::Object{{"NS.objects", {Plist::List{{Plist::Link{5}}, {Plist::Link{6}}}}}}},
+                            {"$null"}};
     const Archive a(written({Plist::Object{{"$version", {100000.0}}, {"$objects", {table}}}}));
     CHECK(!a.find("Pencil"));
     const Plist* brush = a.find("Brush");
@@ -109,6 +113,7 @@ TEST_CASE("an object of an archive is found by its class, and its keys lead to w
     CHECK(said_at("name") == "“Dry ink”");
     CHECK(said_at("note") == "“Wet”");
     CHECK(said_at("maker") == "nullptr");
+    CHECK(said_at("place") == "nullptr");  // some programs write more than one of these
     CHECK(said_at("lost") == "nullptr");
     CHECK(said_at("nowhere") == "nullptr");
     const auto* points = a.at(*brush, "points")->as<Plist::List>();
@@ -165,8 +170,9 @@ TEST_CASE("places and counts beyond the end of a file are refused") {
 TEST_CASE("XML that is cut off, closes the wrong tag or brings entities of its own is refused") {
     auto why = [](const std::string& inside) { return fault([&] { parse_plist(bytes(XML_HEAD + inside + "</plist>")); }); };
     CHECK(why("<string>x</string>") == "");
-    for (const char* bad : {"", "<string>x", "<string>x</array>", "<array><string>x</string>", "<dict><string>x</string></dict>", "<dict><key>x</key></dict>",
-                            "<string>&what;</string>", "<string>&amp</string>", "<string>&#zz;</string>", "<integer>x</integer>", "<real></real>", "<thing/>", "x"})
+    for (const char* bad : {"", "<string>x", "<string>x</array>", "<array><string>x</string>", "<dict><string>x</string></dict>",
+                            "<dict><key>x</key></dict>", "<string>&what;</string>", "<string>&amp</string>", "<string>&#zz;</string>",
+                            "<integer>x</integer>", "<real></real>", "<thing/>", "x"})
         CHECK_MESSAGE(why(bad) == "it is damaged", bad);
     std::string deep;
     for (int i = 0; i < 100'000; i++) deep += "<array>";
@@ -179,7 +185,8 @@ TEST_CASE("XML that is cut off, closes the wrong tag or brings entities of its o
 TEST_CASE("whatever is changed in a property list, it is read or refused") {
     const Bytes binary = written({Plist::Object{{"name", {"Dry ink"}}, {"list", {Plist::List{{1.0}, {0.5}, {true}, {Plist::Link{3}}}}},
                                                 {"inner", {Plist::Object{{"a", {"ä"}}, {"b", {}}}}}}});
-    const Bytes xml = bytes(XML_HEAD + "<dict><key>name</key><string>A &amp; B</string><key>list</key><array><real>1.5</real><true/></array></dict></plist>");
+    const Bytes xml = bytes(XML_HEAD + "<dict><key>name</key><string>A &amp; B</string><key>list</key><array><real>1.5</real><true/></array>"
+                                       "</dict></plist>");
     std::mt19937 random(11);
     size_t fine = 0;
     auto try_it = [&](const Bytes& data) { fine += fault([&] { said(parse_plist(data)); }).empty(); };
