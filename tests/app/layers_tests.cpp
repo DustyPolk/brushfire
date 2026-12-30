@@ -279,7 +279,7 @@ TEST_CASE("a name that is being typed can be kept in many ways, or given up") {
 TEST_CASE("a color is taken up the way all layers show it") {
     App a = small();
     a.choose(0xff0000);
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     set(a, Tool::Marker).opacity = 1;
     drag(a, 300, 300, 500, 300);
     click_on(a, Panel::Layers, {What::NewLayer});
@@ -358,7 +358,7 @@ TEST_CASE("K and the button lock the layer, and the app says why nothing can be 
     drag(a, 300, 100, 300, 200);
     CHECK(a.drawing.layer().sheet.pixel(300, 130) == 0);
     CHECK(state(a) == was + 1);
-    a.use_tool(Tool::Eraser);
+    take(a, Tool::Eraser);
     drag(a, 300, 100, 300, 200);
     CHECK(state(a) == was + 1);
     CHECK(says(a, "nothing on it can be erased"));
@@ -369,7 +369,7 @@ TEST_CASE("K and the button lock the layer, and the app says why nothing can be 
     // Without this, painting would do nothing without a word.
     click_on(a, Panel::Layers, {What::NewLayer});
     click_on(a, Panel::Layers, {What::Lock});
-    a.use_tool(Tool::Ink);
+    take(a, Tool::Ink);
     drag(a, 300, 100, 300, 200);
     CHECK(is_clean(a));
     CHECK(says(a, "nothing on it to paint over"));
@@ -381,7 +381,7 @@ TEST_CASE("the button makes the layer multiply, and the dropper finds what is se
     a.drawing.set_reference_above(0, false);
     click_on(a, Panel::Layers, {What::NewLayer});
     a.choose(0xff8080);
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     set(a, Tool::Marker).opacity = 1;
     drag(a, 200, 130, 400, 130);
     click_on(a, Panel::Layers, {What::Multiply});

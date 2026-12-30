@@ -145,7 +145,7 @@ struct Tester {
 
 TEST_CASE("the pen's pressure sets the width of ink") {
     Tester t;
-    t.a.brushes[0].size = 40;
+    set(t.a, Tool::Ink).size = 40;
     t.pen_line(300, 200, 0.2f);
     t.pen_line(300, 400, 1);
     const int light = t.width_at(400, 200), hard = t.width_at(400, 400);
@@ -360,7 +360,7 @@ TEST_CASE("brackets with alt or shift come through") {
 
 TEST_CASE("shift and the tip of the pen draw a line that has the pressure of the pen all along") {
     Tester t;
-    t.a.brushes[0].size = 40;
+    set(t.a, Tool::Ink).size = 40;
     t.pen_line(100, 300, 1);
     t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
     // The pen tells how hard it presses only after it has touched.
@@ -460,10 +460,10 @@ TEST_CASE("a tilted pencil shades with its side, and no other brush minds") {
             set(t.a, tool).size = 12;
             set(t.a, tool).opacity = 1;
             if (tool == Tool::Eraser) {
-                t.a.use_tool(Tool::Marker);
+                take(t.a, Tool::Marker);
                 drag(t.a, 200, 300, 600, 300);
             }
-            t.a.use_tool(tool);
+            take(t.a, tool);
             t.tilt_pen(0, tilt, 0);
             t.pen_line(300, 300, 1);
             widths.push_back(t.rows());
@@ -506,7 +506,7 @@ TEST_CASE("the tilt is one angle, however the pen leans, and each pen has its ow
 
 TEST_CASE("the ring shows how wide the side of the pencil is, and a mouse has none") {
     Tester t;
-    t.a.use_tool(Tool::Pencil);
+    take(t.a, Tool::Pencil);
     set(t.a, Tool::Pencil).size = 10;
     set(t.a, Tool::Pencil).hard = 1;
     t.tilt_pen(0, 70, 0);
@@ -521,7 +521,7 @@ TEST_CASE("the ring shows how wide the side of the pencil is, and a mouse has no
 
 TEST_CASE("a line drawn with the side of the pencil keeps that when S makes it perfect") {
     Tester t;
-    t.a.use_tool(Tool::Pencil);
+    take(t.a, Tool::Pencil);
     set(t.a, Tool::Pencil).size = 12;
     t.tilt_pen(0, 65, 0);
     t.pen_line(300, 300, 0.8f);

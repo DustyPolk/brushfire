@@ -30,6 +30,17 @@ size_t index_of(const std::vector<T>& all, uint64_t id) {
     return size_t(std::find_if(all.begin(), all.end(), [&](const T& t) { return t.id == id; }) - all.begin());
 }
 
+// A brush of the library that is like this: the last one that was, if it still is, or else the first one. Empty if there is
+// none.
+template <class F>
+std::string like(const Library& library, const std::string& last, F is_it) {
+    if (const Entry* e = library.find(last); e && is_it(*e->brush.make)) return last;
+    for (const Set& s : library.sets())
+        for (const std::string& id : s.brushes)
+            if (is_it(*library.find(id)->brush.make)) return id;
+    return {};
+}
+
 }  // namespace
 
 std::string last_part(const std::string& path) { return path.substr(path.rfind('/') + 1); }
@@ -170,7 +181,7 @@ void App::press_on(Spot spot, const Hand& hand) {
             if (auto f = frame(spot.panel())) hold_ = Dragging{spot.panel(), hand.x / scale - f->x, hand.y / scale - f->y};
             break;
         // These answer at once, the rest when they are let go.
-        case What::Row: use_tool(Tool(spot.n)); break;
+        case What::Row: take(library.pins()[spot.n]); break;
         case What::Draws: draw_as(Draws(spot.n)); break;
         case What::Swatch: choose(SWATCHES[spot.n]); break;
         case What::Recent:
@@ -189,7 +200,7 @@ void App::slide(Spot spot, const Hand& hand) {
     const double x = hand.x / scale - f->x, y = hand.y / scale - f->y;
     if (spot.what == What::Ring) return paint_with({WHEEL.hue_at(x, y), color.s, color.v});
     if (spot.what == What::Triangle) return paint_with(WHEEL.color_at(color.h, x, y));
-    Brush& b = brushes[size_t(tool)];
+    Brush& b = sliders();
     for (const Part& p : parts(spot.panel())) {
         if (p.spot != spot) continue;
         const double t = std::clamp((x - p.at.x - SLIDER_PAD) / (p.at.w - 2 * SLIDER_PAD), 0.0, 1.0);
@@ -264,7 +275,7 @@ void App::wheel(double dx, double dy, const Hand& hand) {
     }
     // A wheel that is only pushed to its side changes nothing on a panel.
     if (dy == 0) return;
-    Brush& b = brushes[size_t(tool)];
+    Brush& b = sliders();
     switch (hover->what) {
         case What::Size: grow(dy); break;
         case What::Opacity: b.opacity = std::max(percent(double(b.opacity) + dy * 0.05), 0.01f); break;
@@ -322,18 +333,32 @@ void App::show_all() {
 
 // The tools
 
-void App::use_tool(Tool t) {
-    // Whoever takes the eraser wants to rub, whatever was drawn before. The last two take no brush, so whoever takes one
+void App::take(const std::string& id) {
+    const Entry* e = library.find(id);
+    if (!e) return;
+    const Does does = e->brush.make->does;
+    // Whoever takes an eraser wants to rub, whatever was drawn before. The last two take no brush, so whoever takes one
     // wants to paint.
-    if (t == Tool::Eraser || draws == Draws::Fill || draws == Draws::Select) draw_as(Draws::Free);
-    if (t != Tool::Eraser) former_ = t;
-    if (takes_color(*brushes[size_t(t)].make)) painter_ = t;
-    tool = t;
+    if (does == Does::Erase || draws == Draws::Fill || draws == Draws::Select) draw_as(Draws::Free);
+    if (does == Does::Erase) eraser_ = id;
+    else former_ = id;
+    if (does == Does::Paint) painter_ = id;
+    in_hand = id;
+}
+
+// The brush that rubs out, for whoever turns the pen around or presses E: the last one there was in the hand, or any other
+// of the library. Empty if there is none.
+std::string App::rubber() const { return like(library, eraser_, [](const Recipe& r) { return r.does == Does::Erase; }); }
+
+void App::toggle_eraser() {
+    if (brush().make->does == Does::Erase) take(like(library, former_, [](const Recipe& r) { return r.does != Does::Erase; }));
+    else if (const std::string id = rubber(); !id.empty()) take(id);
+    else say("No brush in the library rubs out");
 }
 
 // Makes the brush wider by some steps, or thinner.
 void App::grow(double steps) {
-    float& size = brushes[size_t(tool)].size;
+    float& size = sliders().size;
     const double now = double(size);
     double next = std::round(now * std::pow(1.15, steps));
     if (next == now) next += steps > 0 ? 1 : -1;
@@ -342,20 +367,22 @@ void App::grow(double steps) {
 
 // Takes more of the shaking out of the lines by some steps, or less.
 void App::steady(double steps) {
-    float& smooth = brushes[size_t(tool)].smooth;
+    float& smooth = sliders().smooth;
     smooth = percent(double(smooth) + steps * 0.05);
 }
 
 // Makes the tip harder by some steps, or softer.
 void App::harden(double steps) {
-    float& hard = brushes[size_t(tool)].hard;
+    float& hard = sliders().hard;
     hard = percent(double(hard) + steps * 0.05);
 }
 
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
 void App::paint_with(look::Hsv c) {
     color = c;
-    if (!takes_color(*brush().make)) former_ = tool = painter_;
+    if (takes_color(*brush().make)) return;
+    const std::string id = like(library, painter_, takes_color);
+    if (!id.empty()) former_ = in_hand = id;
 }
 
 void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }
@@ -726,7 +753,12 @@ void App::letter(uint32_t key) {
         case '3':
         case '4':
         case '5':
-        case '6': use_tool(Tool(key - '1')); break;
+        case '6':
+        case '7':
+        case '8':
+        case '9':
+            if (key - '1' < library.pins().size()) take(library.pins()[key - '1']);
+            break;
         case 'e': toggle_eraser(); break;
         case 'i': picking = !picking; break;
         case 's': perfect(); break;

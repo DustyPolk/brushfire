@@ -22,8 +22,8 @@ TEST_CASE("the left button paints on the canvas, and not through a panel") {
 
 TEST_CASE("a click with a brush of one pixel fills the pixel that the mouse is on") {
     App a = small();
-    a.use_tool(Tool::Marker);
-    a.brushes[size_t(Tool::Marker)].size = a.brushes[size_t(Tool::Marker)].opacity = 1;
+    take(a, Tool::Marker);
+    set(a, Tool::Marker).size = set(a, Tool::Marker).opacity = 1;
     drag(a, 200, 300, 200, 300);
     CHECK(alpha_at(a, 200, 300) == 255);
     CHECK(alpha_at(a, 199, 300) + alpha_at(a, 200, 299) + alpha_at(a, 199, 299) == 0);
@@ -31,7 +31,7 @@ TEST_CASE("a click with a brush of one pixel fills the pixel that the mouse is o
 
 TEST_CASE("a stroke that goes over a panel goes on beneath it") {
     App a = small();
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     drag(a, 900, 300, 1200, 300);
     CHECK(alpha_at(a, 1150, 300) > 100);
     CHECK(a.color.rgb() == 0);
@@ -191,7 +191,7 @@ TEST_CASE("shift and the brackets change the hardness by quarters") {
 
 TEST_CASE("a line is seen between the pointer and a line that trails it") {
     App a = small();
-    a.brushes[0].smooth = 1;
+    set(a, Tool::Ink).smooth = 1;
     a.press(Button::Left, hand(200, 300, 0));
     CHECK(!a.tether());
     for (uint64_t i = 1; i <= 40; i++) a.follow(hand(200 + double(i) * 5, 300, i * 8));
@@ -205,7 +205,7 @@ TEST_CASE("a line is seen between the pointer and a line that trails it") {
     a.release(Button::Left, hand(400, 300, 330));
     CHECK(!a.tether());
     // Without smoothing the line is close enough.
-    a.brushes[0].smooth = 0;
+    set(a, Tool::Ink).smooth = 0;
     a.press(Button::Left, hand(200, 400, 400));
     a.follow(hand(400, 400, 408));
     CHECK(!a.tether());
@@ -260,7 +260,7 @@ TEST_CASE("colors come from the wheel") {
 TEST_CASE("alt and the dropper take up the color that is seen") {
     App a = small();
     a.choose(0xff0000);
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     set(a, Tool::Marker).opacity = 0.5f;
     drag(a, 300, 300, 500, 300);
     a.choose(0x00ff00);
@@ -578,7 +578,7 @@ constexpr paint::Grip edge(double x, double y) { return {.kind = paint::GripKind
 TEST_CASE("s makes a circle perfect, also before the hand lets go") {
     for (bool early : {false, true}) {
         App a = small();
-        a.brushes[0].smooth = 0;  // which would make it smaller
+        set(a, Tool::Ink).smooth = 0;  // which would make it smaller
         swing(a, 400, 400, 120);
         if (!early) a.release(Button::Left, hand(519, 390, 500));
         plain(a, 's');
@@ -609,7 +609,7 @@ TEST_CASE("s says so if there is nothing to make perfect") {
 
 TEST_CASE("shapes are drawn from corner to corner, and pulled by their handles") {
     App a = small();
-    a.brushes[0].size = 10;
+    set(a, Tool::Ink).size = 10;
     plain(a, 'r');
     drag(a, 200, 200, 400, 300);
     CHECK((size_of(a) == Size{210, 110}));
@@ -637,7 +637,7 @@ TEST_CASE("shapes are drawn from corner to corner, and pulled by their handles")
 
 TEST_CASE("shift makes a square, and also when it is pressed on the way") {
     App a = small();
-    a.brushes[0].size = 10;
+    set(a, Tool::Ink).size = 10;
     plain(a, 'r');
     a.press(Button::Left, hand(200, 200, 0));
     a.follow(hand(300, 240, 10));
@@ -1114,7 +1114,7 @@ TEST_CASE("after M and a line around it, paint only goes in there, until Ctrl+D"
     // Within it the eraser leaves what is beside it.
     plain(a, 'm');
     rope_around(a, 630, 450, 660, 550);
-    a.use_tool(Tool::Eraser);
+    take(a, Tool::Eraser);
     drag(a, 600, 500, 700, 500);
     CHECK(!paints_at(a, 645, 500));
     CHECK(paints_at(a, 610, 500));
@@ -1367,7 +1367,7 @@ TEST_CASE("shift and a click draw a straight line from where the last stroke end
 
 TEST_CASE("the straight line does not trail the hand, and the stroke goes on with the button") {
     App a = small();
-    a.brushes[0].smooth = 1;
+    set(a, Tool::Ink).smooth = 1;
     click(a, 200, 300);
     a.key(KEY_SHIFT, {.shift = true}, false);
     a.press(Button::Left, hand(600, 300, 100));
@@ -1388,7 +1388,7 @@ TEST_CASE("the straight line does not trail the hand, and the stroke goes on wit
 
 TEST_CASE("a straight line does not bend toward where the hand goes next") {
     App a = small();
-    a.brushes[0].size = 4;
+    set(a, Tool::Ink).size = 4;
     click(a, 200, 300);
     a.key(KEY_SHIFT, {.shift = true}, false);
     a.press(Button::Left, hand(600, 300, 100));

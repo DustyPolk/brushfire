@@ -24,7 +24,11 @@ double far(Point a, Point b) { return length(minus(a, b)); }
 }  // namespace
 
 // The brush in the hand. The other end of the pen always rubs out.
-Brush App::held_brush() const { return turned_ ? brushes[size_t(Tool::Eraser)] : brush(); }
+Brush App::held_brush() const {
+    if (!turned_) return brush();
+    const Entry* e = library.find(rubber());
+    return e ? e->brush : fresh(basic(Tool::Eraser));
+}
 
 // Whether the next press takes up a color. Alt has another meaning while areas are selected.
 bool App::drops() const { return picking || (mods_.alt && (draws != Draws::Select || turned_)); }

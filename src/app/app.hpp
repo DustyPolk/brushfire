@@ -15,6 +15,7 @@
 #include "app/panels.hpp"
 #include "paint/camera.hpp"
 #include "paint/drawing.hpp"
+#include "paint/library.hpp"
 
 namespace app {
 
@@ -75,7 +76,7 @@ public:
     void let_go();  // the app ends right now, whatever the hand is doing
 
     // What is there to see.
-    const paint::Brush& brush() const { return brushes[size_t(tool)]; }
+    const paint::Brush& brush() const { return library.find(in_hand)->brush; }
     std::optional<Frame> frame(Panel p) const;  // where a panel is, in units; none while it is closed
     std::vector<Part> parts(Panel p) const;
     std::vector<uint64_t> rows() const;      // the layers that have a row in sight, from the top one down
@@ -108,15 +109,15 @@ public:
     std::optional<Tether> tether() const;
     paint::Joins joins_now() const;  // with the keys that are held
 
-    void use_tool(paint::Tool t);
+    void take(const std::string& id);  // a brush of the library into the hand
     void choose(uint32_t rgb);
     void show_all();
 
     paint::Drawing drawing;
     uint64_t drawing_no = 0;  // goes up when another drawing is shown
     paint::Camera camera;
-    std::array<paint::Brush, paint::TOOLS> brushes = paint::FRESH;
-    paint::Tool tool = paint::Tool::Ink;
+    paint::Library library{paint::shipped_brushes()};
+    std::string in_hand = library.pins().front();  // the brush, which is always one of the library
     Draws draws = Draws::Free;
     Outline outline = Outline::Freehand;            // around the next area that is selected
     paint::Joins joins = paint::Joins::New;         // and what becomes of the one that is
@@ -225,7 +226,9 @@ private:
     void zoom_home();
 
     // The tools.
-    void toggle_eraser() { use_tool(tool == paint::Tool::Eraser ? former_ : paint::Tool::Eraser); }
+    paint::Brush& sliders() { return *library.sliders(in_hand); }
+    std::string rubber() const;
+    void toggle_eraser();
     void grow(double steps);
     void steady(double steps);
     void harden(double steps);
@@ -261,8 +264,9 @@ private:
     void letter(uint32_t key);
 
     std::optional<paint::Point> left_off_;    // where the hand let go of its last line in this drawing
-    paint::Tool former_ = paint::Tool::Ink;   // the one before the eraser
-    paint::Tool painter_ = paint::Tool::Ink;  // the last one that painted with the chosen color
+    // Brushes that were in the hand: the one before the last eraser, the last one that painted with the chosen color, and
+    // the last eraser. They may be gone from the library.
+    std::string former_ = in_hand, painter_ = in_hand, eraser_;
     std::vector<paint::Point> lasso_;         // what the line around something went through so far
     std::array<Place, 4> places_;             // Brush, Color, Layers and References
     bool tidy_ = true;                        // the app still sees to that itself

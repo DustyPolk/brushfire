@@ -54,7 +54,10 @@ inline bool is_clean(const App& a) { return a.drawing.layer().sheet.count() == 0
 inline uint32_t alpha_at(const App& a, int64_t x, int64_t y) { return a.drawing.layer().sheet.pixel(x, y) >> 24; }
 inline bool paints_at(const App& a, int64_t x, int64_t y) { return alpha_at(a, x, y) != 0; }
 inline uint64_t state(const App& a) { return a.drawing.history().state(); }
-inline paint::Brush& set(App& a, paint::Tool t) { return a.brushes[size_t(t)]; }
+// The six brushes that everybody begins with, by their ids in the library.
+inline std::string id_of(paint::Tool t) { return paint::shipped_brushes()[size_t(t)].id; }
+inline paint::Brush& set(App& a, paint::Tool t) { return *a.library.sliders(id_of(t)); }
+inline void take(App& a, paint::Tool t) { a.take(id_of(t)); }
 
 // Where a handle is. Fails the test if there is no such handle.
 inline paint::Point handle(const App& a, paint::Grip grip) {

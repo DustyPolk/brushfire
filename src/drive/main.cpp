@@ -283,10 +283,13 @@ void Driver::look_at(const Words& words) {
 }
 
 void Driver::take_brush(const Words& words) {
-    const int tool = whole_number<int>(number(words, 1));
-    if (tool < 1 || tool > paint::TOOLS) throw BadScript("there is no tool " + words[1]);
-    d_.app.use_tool(paint::Tool(tool - 1));
-    paint::Brush& b = d_.app.brushes[size_t(tool - 1)];
+    // By its number on the panel, or by its id.
+    const std::vector<std::string>& pins = d_.app.library.pins();
+    const bool counted = words[1].size() == 1 && words[1][0] >= '1' && size_t(words[1][0] - '1') < pins.size();
+    const std::string id = counted ? pins[size_t(words[1][0] - '1')] : words[1];
+    if (!d_.app.library.find(id)) throw BadScript("there is no brush " + id);
+    d_.app.take(id);
+    paint::Brush& b = *d_.app.library.sliders(id);
     b.size = float(number(words, 2));
     b.opacity = float(number(words, 3));
     b.smooth = float(number(words, 4));

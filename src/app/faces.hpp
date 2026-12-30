@@ -55,7 +55,8 @@ struct BarFace {
 
 struct BrushesFace {
     double scale;
-    paint::Tool tool;
+    size_t chosen;  // the row of the brush in the hand
+    bool flows;     // and whether it has a flow
     Draws draws;
     float hard, flow;
     std::optional<Spot> hover;

@@ -290,29 +290,30 @@ Board BarFace::draw(const Font& font) const {
 }
 
 BrushesFace BrushesFace::of(const App& a) {
-    return {a.scale, a.tool, a.draws, a.brush().hard, a.brush().flow, on(a, Panel::Brushes)};
+    const std::vector<std::string>& pins = a.library.pins();
+    const size_t row = size_t(std::find(pins.begin(), pins.end(), a.in_hand) - pins.begin());
+    return {a.scale, row, paint::has_flow(*a.brush().make), a.draws, a.brush().hard, a.brush().flow, on(a, Panel::Brushes)};
 }
 
 Board BrushesFace::draw(const Font& font, const Samples& samples) const {
     Board b = titled(BRUSHES_H, scale, "Brush", hover, font);
     const double line = 1 / scale, wide = PANEL_W - 2 * line;
-    const int chosen = int(tool);
-    for (int i = 0; i < paint::TOOLS; i++) {
-        const double y = TITLE_H + i * TOOL_H;
+    for (size_t i = 0; i < size_t(paint::TOOLS); i++) {
+        const double y = TITLE_H + double(i) * TOOL_H;
         if (i == chosen) b.rect(line, y, wide, TOOL_H, 0, {CHOSEN});
         else {
-            if (hover == Spot{What::Row, uint64_t(i)}) b.rect(line, y, wide, TOOL_H, 0, {WHITE, 0.08});
+            if (hover == Spot{What::Row, i}) b.rect(line, y, wide, TOOL_H, 0, {WHITE, 0.08});
             if (i > 0 && i != chosen + 1) b.rule(line, y, wide, {PANEL_LINE});
         }
         b.text(font, paint::basic(paint::Tool(i))->name, 14, y + 17, 12.5, {TEXT});
-        b.stamp(samples.strokes[size_t(i)], samples.w, PANEL_W - 98, y);
+        b.stamp(samples.strokes[i], samples.w, PANEL_W - 98, y);
     }
     b.rule(line, BRUSHES_H - DRAWS_H - TIPS_H, wide, {EDGE});
     b.rule(line, BRUSHES_H - DRAWS_H, wide, {EDGE});
     for (const Part& p : brush_parts()) {
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
-            const bool works = hardness || paint::has_flow(*paint::basic(tool));
+            const bool works = hardness || flows;
             const float value = hardness ? hard : flow;
             draw_slider(b, p.at, p.at.y + 12, double(value), hover == p.spot, works);
             b.text_mid(font, (hardness ? "Hard " : "Flow ") + in_percent(value), middle(p.at), p.at.y + 29, 11.5, {TEXT, works ? 1 : 0.35});
@@ -329,7 +330,7 @@ Board BrushesFace::draw(const Font& font, const Samples& samples) const {
     return b;
 }
 
-ColorsFace ColorsFace::of(const App& a) { return {a.scale, a.color, a.recent, on(a, Panel::Colors), a.tool == paint::Tool::Eraser, a.picking}; }
+ColorsFace ColorsFace::of(const App& a) { return {a.scale, a.color, a.recent, on(a, Panel::Colors), a.brush().make->does == paint::Does::Erase, a.picking}; }
 
 Board ColorsFace::draw(const Font& font) const {
     Board b = titled(COLORS_H, scale, "Color", hover, font);
