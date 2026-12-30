@@ -4,12 +4,22 @@
 #include <cmath>
 
 #include "paint/numbers.hpp"
+#include "paint/turns.hpp"
 
 namespace paint {
 
 namespace {
 
 constexpr uint64_t CATCH_UP_NS = 50'000'000;
+// A hand that moves reports more often than this. After that it rests, and is looked at again and again.
+constexpr uint64_t RESTS_NS = 20'000'000, LOOK_NS = 10'000'000;
+// The speed is the mean of a while, so it is half of that old. In less the steps of a mouse from pixel to pixel would show,
+// and the tremble of a hand, which goes to and fro some 10 times a second.
+constexpr double SPEED_MS = 80;
+constexpr int STRETCHES = 4;  // of that are measured straight: with one, a small loop would seem slow
+constexpr int LOOKS = 100;    // of a while are enough, however often a mouse reports
+
+double ms(uint64_t ns) { return double(ns) / 1e6; }
 
 // The part of its way that the tip goes with each place the hand reports, as measured in Photoshop.
 double part_of(float smooth) {
@@ -22,8 +32,10 @@ double part_of(float smooth) {
     return std::exp(lerp(std::log(TABLE[i - 1].part), std::log(TABLE[i].part), t));
 }
 
-Link mix(Link a, Link b, double t) {
-    return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.pressure, b.pressure, float(t)), lerp(a.tilt, b.tilt, float(t))};
+Link mix(const Link& a, const Link& b, double t) {
+    auto between = [&](float Link::*what) { return lerp(a.*what, b.*what, float(t)); };
+    return {lerp(a.x, b.x, t), lerp(a.y, b.y, t), between(&Link::pressure), between(&Link::tilt),
+            between(&Link::toward), between(&Link::twist), between(&Link::speed)};
 }
 Point place(Link l) { return {l.x, l.y}; }
 // Which way it turns at `b`: 1, -1, or 0 if it goes straight on.
@@ -34,69 +46,133 @@ int turn_of(Point a, Point b, Point c) {
 }
 bool opposite(std::optional<int> one, int other) { return one && *one * other < 0; }
 Link held(const Touch& t) {  // what tells no pressure, as a mouse, presses fully
-    return {t.x, t.y, t.pressure ? clamp(*t.pressure, 0.0f, 1.0f) : 1.0f, t.tilt};
+    return {t.x, t.y, t.pressure ? clamp(*t.pressure, 0.0f, 1.0f) : 1.0f, t.tilt, t.toward, t.twist};
+}
+Link gripped(const Link& at, const Link& as) { return {at.x, at.y, as.pressure, as.tilt, as.toward, as.twist, at.speed}; }
+Link put(Link l, Point to) {
+    l.x = to.x, l.y = to.y;
+    return l;
+}
+double speed_of(const Past& hand) {
+    double far = 0;
+    for (int i = 0; i < STRETCHES; i++)
+        far += length(minus(place(hand.ago(SPEED_MS * i / STRETCHES)), place(hand.ago(SPEED_MS * (i + 1) / STRETCHES))));
+    return far / SPEED_MS;
+}
+// A place on the curve from `a` to `b` that leaves `a` for `c1` and gets to `b` from `c2`.
+Point curve(Point a, Point c1, Point c2, Point b, double f) {
+    const double g = 1 - f;
+    const double w0 = g * g * g, w1 = 3 * g * g * f, w2 = 3 * g * f * f, w3 = f * f * f;
+    return {w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x, w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y};
 }
 
 }  // namespace
 
-Trail::Trail(const Steady& how, const Touch& t)
-    : smooth_(how.smooth), tip_(held(t)), hand_(tip_), at_ns_(t.at_ns), moved_ns_(t.at_ns), a_(tip_), b_(tip_) {}
-
-bool Trail::behind() const {
-    return tip_.x != hand_.x || tip_.y != hand_.y || tip_.pressure != hand_.pressure || tip_.tilt != hand_.tilt;
+void Past::add(double at, Link l) {
+    if (at <= now() || (all_.size() > 1 && at - all_[all_.size() - 2].at < step_)) all_.pop_back();
+    all_.push_back({at, l});
+    while (all_.size() > 2 && at - all_[1].at >= far_) all_.pop_front();
 }
 
-double Trail::ahead() const { return clamp((0.5 - double(smooth_)) / 0.25, 0.0, 1.0); }
+Link Past::ago(double much) const {
+    const double at = now() - much;
+    size_t i = all_.size() - 1;
+    while (i > 0 && all_[i - 1].at >= at) i--;
+    if (i == 0) return all_[0].link;
+    const Was &a = all_[i - 1], &b = all_[i];
+    return mix(a.link, b.link, (at - a.at) / (b.at - a.at));
+}
+
+Trail::Trail(const Steady& how, const Touch& t)
+    : how_(how), pen_(t.pressure.has_value()), hand_(held(t)), goal_(hand_), tip_(hand_), down_ns_(t.at_ns), at_ns_(t.at_ns), now_ns_(t.at_ns),
+      moved_ns_(t.at_ns), held_(hand_, SPEED_MS, LOOKS), a_(tip_), b_(tip_) {}
+
+bool Trail::behind() const {
+    return tip_.x != goal_.x || tip_.y != goal_.y || tip_.pressure != goal_.pressure || tip_.tilt != goal_.tilt;
+}
+
+double Trail::ahead() const { return clamp((0.5 - double(how_.smooth)) / 0.25, 0.0, 1.0); }
 
 void Trail::pull(double part) {
-    tip_ = mix(tip_, hand_, part);
+    tip_ = mix(tip_, goal_, part);
     // It would never quite get there.
-    if (length(minus(place(hand_), place(tip_))) < 0.05 && std::abs(hand_.pressure - tip_.pressure) < 0.005f &&
-        std::abs(hand_.tilt - tip_.tilt) < 0.5f)
-        tip_ = hand_;
+    if (length(minus(place(goal_), place(tip_))) < 0.05 && std::abs(goal_.pressure - tip_.pressure) < 0.005f &&
+        std::abs(goal_.tilt - tip_.tilt) < 0.5f)
+        tip_ = goal_;
 }
 
 void Trail::grip() {
-    tip_.pressure = b_.pressure = hand_.pressure;
-    tip_.tilt = b_.tilt = hand_.tilt;
+    for (Link* l : {&goal_, &tip_, &b_}) *l = gripped(*l, hand_);
     if (!pending_) a_ = b_;
 }
 
 void Trail::follow(const Touch& t, std::vector<Link>& way) {
-    const double ms = t.at_ns > at_ns_ ? double(t.at_ns - at_ns_) / 1e6 : 0;
-    Link now = held(t);
-    // Tablets are not so sure about the tilt, and it would show in the width.
-    now.tilt = hand_.tilt + (t.tilt - hand_.tilt) * float(1 - std::exp(-ms / 40));
+    while (due() <= t.at_ns) go_on(way);
+    const Link was = hand_;
+    hand_ = held(t);
+    // Tablets are not so sure about how a pen leans, and it would show in the width.
+    const float part = float(1 - std::exp(-(t.at_ns > at_ns_ ? ms(t.at_ns - at_ns_) : 0) / 40));
+    hand_.tilt = was.tilt + (t.tilt - was.tilt) * part;
+    hand_.toward = float(turn_between(was.toward, t.toward, part));
+    hand_.twist = float(turn_between(was.twist, t.twist, part));
+    pen_ = t.pressure.has_value();
     at_ns_ = std::max(at_ns_, t.at_ns);
-    if (now.x == hand_.x && now.y == hand_.y) {  // held differently, but no step
-        const bool there = tip_.x == hand_.x && tip_.y == hand_.y;
-        hand_ = now;
-        if (there) add(tip_ = now, way);
+    now_ns_ = std::max(now_ns_, at_ns_);
+    note();
+    chase(hand_, at_ns_, way);
+}
+
+// The hand is there now. If it said nothing for a while, it was where it had been until a moment ago.
+void Trail::note() {
+    const double now = ms(now_ns_ - down_ns_), still = now - ms(RESTS_NS);
+    if (still > held_.now()) held_.add(still, held_.last());
+    held_.add(now, hand_);
+    hand_.speed = float(speed_of(held_));
+}
+
+void Trail::chase(const Link& goal, uint64_t at, std::vector<Link>& way) {
+    if (place(goal) == place(goal_)) {  // held differently, but no step
+        const bool there = place(tip_) == place(goal_);
+        goal_ = goal;
+        if (there) add(tip_ = goal, way);
         return;
     }
-    if (smooth_ > 0) {
-        // Toward the place reported before this one. Photoshop takes a step for each place: those of a pen are at least 8 ms
-        // apart, those of a mouse 16. Faster ones count for less.
-        const double since = t.at_ns > moved_ns_ ? double(t.at_ns - moved_ns_) / 1e6 : 0;
-        const double share = std::min(since / (t.pressure ? 8 : 16), 1.0);
-        pull(1 - std::pow(1 - part_of(smooth_), share));
-        hand_ = now;
-    } else tip_ = hand_ = now;
-    moved_ns_ = at_ns_;
+    if (how_.smooth > 0) {
+        // Toward the place before this one. Photoshop takes a step for each place that is reported: those of a pen are at
+        // least 8 ms apart, those of a mouse 16. Faster ones count for less.
+        const double since = at > moved_ns_ ? ms(at - moved_ns_) : 0;
+        const double share = std::min(since / (pen_ ? 8 : 16), 1.0);
+        pull(1 - std::pow(1 - part_of(how_.smooth), share));
+        goal_ = goal;
+    } else tip_ = goal_ = goal;
+    moved_ns_ = at;
     steps_ = 0;
     add(tip_, way);
 }
 
-uint64_t Trail::due() const {
-    if (!pending_ && !(smooth_ > 0 && behind())) return NEVER;
+// While the hand rests its speed falls.
+uint64_t Trail::looks() const {
+    if (now_ns_ >= at_ns_ + uint64_t(SPEED_MS * 1e6) + LOOK_NS) return NEVER;
+    return std::max(now_ns_ + LOOK_NS, at_ns_ + RESTS_NS);
+}
+
+uint64_t Trail::catches_up() const {
+    if (!pending_ && !(how_.smooth > 0 && behind())) return NEVER;
     return moved_ns_ + uint64_t(steps_ + 1) * CATCH_UP_NS;
 }
 
+uint64_t Trail::due() const { return std::min(looks(), catches_up()); }
+
 void Trail::go_on(std::vector<Link>& way) {
+    if (const uint64_t at = looks(); at != NEVER && at <= catches_up()) {
+        now_ns_ = at;
+        note();
+        return chase(hand_, now_ns_, way);
+    }
     steps_++;
-    if (smooth_ > 0 && behind()) {
+    if (how_.smooth > 0 && behind()) {
         const Point was = place(tip_);
-        pull(part_of(smooth_));
+        pull(part_of(how_.smooth));
         add(tip_, way);
         if (place(tip_) != was) return;
     }
@@ -138,7 +214,7 @@ std::optional<int> Trail::turn_at_a() const {
 void Trail::give(std::optional<Point> next, bool flips, std::vector<Link>& way) {
     const Point a = place(a_), b = place(b_), chord = minus(b, a);
     const double h0 = std::sqrt(length(chord));
-    if (smooth_ > 0 && (flips || !before_)) {
+    if (how_.smooth > 0 && (flips || !before_)) {
         way.push_back(b_);
         heading_ = times(chord, 1 / h0);
     } else if (next) {
@@ -175,12 +251,8 @@ Point Trail::arc(std::optional<Point> arrive, double after, std::vector<Link>& w
     const double reach = length(out) + length(minus(c2, c1)) + length(in);
     const int n = bend <= 0.05 ? 1 : int(clamp(std::ceil(reach / 2), 1.0, 256.0));
     for (int i = 1; i < n; i++) {
-        const double f = double(i) / n, g = 1 - f;
-        const double w0 = g * g * g, w1 = 3 * g * g * f, w2 = 3 * g * f * f, w3 = f * f * f;
-        Link l = mix(a_, b_, f);
-        l.x = w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x;
-        l.y = w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y;
-        way.push_back(l);
+        const double f = double(i) / n;
+        way.push_back(put(mix(a_, b_, f), curve(a, c1, c2, b, f)));
     }
     way.push_back(b_);
     return times(in, 3 / h);

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -23,8 +24,8 @@ struct Touch {
 struct Link {  // a place on the way, and how the tool was held there
     double x, y;
     float pressure, tilt;
-    float toward = 0, twist = 0;
-    float speed = 0;  // of the hand, in places per millisecond
+    float toward = 0, twist = 0;  // they go on past a whole turn, so that between two links they go evenly, as all the rest
+    float speed = 0;              // of the hand, in places per millisecond
 };
 
 // How much the hand is steadied, each from 0 to 1. Section "Steadiness" of docs/brush-suite.md says what they do.
@@ -35,6 +36,26 @@ struct Steady {
 };
 
 constexpr uint64_t NEVER = std::numeric_limits<uint64_t>::max();
+
+// One link after the other, each with when it was. From one to the next it went evenly, and before the first
+// it was as it was there.
+class Past {
+public:
+    struct Was {
+        double at;
+        Link link;
+    };
+    // Nobody looks further back than `far`, and about so many `pieces` of that are enough.
+    Past(const Link& first, double far, int pieces) : far_(far), step_(far / pieces), all_{{0, first}} {}
+    void add(double at, Link l);
+    double now() const { return all_.back().at; }
+    const Link& last() const { return all_.back().link; }
+    Link ago(double much) const;  // as it was so much before the last one
+
+private:
+    double far_, step_;
+    std::deque<Was> all_;
+};
 
 class Trail {
 public:
@@ -48,7 +69,8 @@ public:
     double ahead() const;
 
     // These add to `way` the places that come after the ones they have given before. A stretch of the curve is given
-    // once the place after it is known, so the way ends a place behind the tip.
+    // once the place after it is known, so the way ends a place behind the tip. All of it depends on what the hand reports
+    // and when, but not on when or how often the trail is asked to go on.
     void follow(const Touch& t, std::vector<Link>& way);
     uint64_t due() const;                  // when something happens though the hand reports nothing, NEVER if not
     void go_on(std::vector<Link>& way);    // what happens then: the tip catches up, or the way is drawn to it
@@ -56,6 +78,10 @@ public:
     void run_ahead(double part, std::vector<Link>& way);      // the same, but only for a part of what is left
 
 private:
+    uint64_t looks() const;
+    uint64_t catches_up() const;
+    void note();
+    void chase(const Link& goal, uint64_t at, std::vector<Link>& way);
     bool behind() const;
     void pull(double part);
     void add(Link to, std::vector<Link>& way);
@@ -64,10 +90,14 @@ private:
     void give(std::optional<Point> next, bool flips, std::vector<Link>& way);
     Point arc(std::optional<Point> arrive, double after, std::vector<Link>& way);
 
-    float smooth_;
-    Link tip_, hand_;
-    uint64_t at_ns_, moved_ns_;  // of the last report, and of the last one with a new place
-    int steps_ = 0;              // of catching up since then
+    Steady how_;
+    bool pen_;
+    Link hand_, goal_, tip_;            // the goal is where the hand was last seen, and the tip goes after that
+    uint64_t down_ns_, at_ns_;          // of the first report and the last one
+    uint64_t now_ns_;                   // up to when all is worked out
+    uint64_t moved_ns_;                 // when the goal was at a new place
+    int steps_ = 0;                     // of catching up since then
+    Past held_;                         // where the hand was
     // The curve is given up to `a`, and goes from there to `b` if something is pending.
     Link a_, b_;
     bool pending_ = false;
