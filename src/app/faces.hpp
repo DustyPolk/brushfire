@@ -19,8 +19,6 @@ namespace app {
 
 class App;
 
-constexpr double AROUND = 12;  // units around a panel that its shadow takes up
-
 // A stroke of each tool, for the list, made by the engine itself.
 struct Samples {
     double scale;

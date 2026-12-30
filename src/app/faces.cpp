@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "app/app.hpp"
+#include "app/features.hpp"
 #include "look/icons.hpp"
 
 namespace app {
@@ -16,15 +17,9 @@ namespace icons = look::icons;
 
 namespace {
 
-constexpr uint32_t PANEL = 0x3d3d3d, PANEL_LINE = 0x333333, BAR_TOP = 0x595959, BAR_LOW = 0x474747, EDGE = 0x282828;
-constexpr uint32_t TEXT = 0xececec, SOFT = 0xa8a8a8, CHOSEN = 0x363691, WHITE = 0xffffff, BLACK = 0;
-constexpr double ROUND = 3;
 constexpr double NOTE_H = 34;
 
 std::string in_percent(float part) { return std::to_string(std::lround(part * 100)) + "%"; }
-
-void box(Board& b, const Frame& f, double r, Ink ink) { b.rect(f.x, f.y, f.w, f.h, r, ink); }
-double middle(const Frame& f) { return f.x + f.w / 2; }
 
 const char* icon_of(Draws d) {
     switch (d) {
@@ -37,43 +32,6 @@ const char* icon_of(Draws d) {
         case Draws::Select: break;
     }
     return icons::LASSO;
-}
-
-// A slider in a part of a panel, at some height.
-void draw_slider(Board& b, const Frame& at, double y, double t, bool lit, bool works = true) {
-    const double x = at.x + SLIDER_PAD, w = at.w - 2 * SLIDER_PAD, alpha = works ? 1 : 0.35;
-    b.rect(x, y - 1, w, 2, 1, {0x202020, 0.8});
-    b.rect(x, y - 1, w * t, 2, 1, {TEXT, alpha});
-    if (works && lit) b.disc(x + w * t, y, 9, {WHITE, 0.15});
-    b.disc(x + w * t, y, 5.5, {TEXT, alpha});
-}
-
-// The body of a panel or of a note, with its shadow.
-Board body(double w, double h, double r, double scale) {
-    Board b(w, h, scale, AROUND);
-    b.shadow(0, 1, w, h, r, AROUND - 1, 0.42);
-    b.rect(0, 0, w, h, r, {PANEL});
-    return b;
-}
-
-Board titled(double h, double scale, const char* title, const std::optional<Spot>& hover, const Font& font) {
-    Board b = body(PANEL_W, h, ROUND, scale);
-    const double line = 1 / scale;
-    b.shade(line, line, PANEL_W - 2 * line, TITLE_H - line, BAR_TOP, BAR_LOW);
-    b.rule(0, TITLE_H - line, PANEL_W, {EDGE});
-    b.text_mid(font, title, PANEL_W / 2, 18.5, 12, {TEXT});
-    b.icon(icons::CROSS, PANEL_W - 21, 7, 14, 2.4, {hover && hover->what == What::Close ? WHITE : SOFT});
-    b.frame(0, 0, PANEL_W, h, ROUND, 1, {EDGE});
-    return b;
-}
-
-// A button at the foot of a panel. One that stays down while something is on has the chosen color then.
-void draw_button(Board& b, const Frame& at, bool on, bool lit, bool works = true) {
-    box(b, at, 3, on ? Ink{CHOSEN} : Ink{WHITE, !works ? 0.04 : lit ? 0.22 : 0.12});
-}
-
-void draw_label(Board& b, const Font& font, const Frame& at, const char* text, bool works = true) {
-    b.text_mid(font, text, middle(at), at.y + 15, 11.5, {TEXT, works ? 1 : 0.35});
 }
 
 // Which part of a list is in sight, if not all of it is.
@@ -95,23 +53,6 @@ void draw_cell(Board& b, const Frame& at, uint32_t rgb, bool lit, bool chosen) {
         b.frame(at.x, at.y, at.w, at.h, 2, 2 * b.scale, {WHITE});
         b.frame(at.x + 2, at.y + 2, at.w - 4, at.h - 4, 1, b.scale, {BLACK, 0.6});
     } else b.frame(at.x, at.y, at.w, at.h, 2, 1, {WHITE, lit ? 0.85 : 0.22});
-}
-
-// A line of text that is being typed, in a box.
-void draw_line(Board& b, const Line& l, const Frame& at, const Font& font) {
-    constexpr double size = 12.5;
-    const double room = at.w - 8, x = at.x + 4;
-    const std::string_view text = l.text;
-    box(b, at, 2, {0x202020});
-    b.frame(at.x, at.y, at.w, at.h, 2, 1, {WHITE, 0.55});
-    // If it does not fit, the part before the caret is shown.
-    size_t from = 0, to = text.size();
-    while (font.width(text.substr(from, l.caret - from), size) > room) from = right_of(text, from);
-    while (font.width(text.substr(from, to - from), size) > room) to = left_of(text, to);
-    const std::string_view seen = text.substr(from, to - from);
-    if (l.marked) b.rect(x - 1, at.y + 3, font.width(seen, size) + 2, at.h - 6, 1, {0x5a5ad8});
-    b.text(font, seen, x, at.y + 15.5, size, {TEXT});
-    if (!l.marked) b.rect(x + font.width(text.substr(from, l.caret - from), size), at.y + 3, 1 / b.scale, at.h - 6, 0, {WHITE});
 }
 
 // The spots of a row, and whether it can be deleted.
@@ -142,9 +83,6 @@ void draw_row(Board& b, const RowFace& r, double y, const std::optional<Spot>& h
     }
     b.text(font, font.fit(r.name, 12.5, room), 36 + in, y + 19.5, 12.5, ink);
 }
-
-// What the pointer is on, if that is a part of this panel.
-std::optional<Spot> on(const App& a, Panel p) { return a.hover && a.hover->panel() == p ? a.hover : std::nullopt; }
 
 std::vector<uint64_t> ids_of(const std::vector<RowFace>& rows) {
     std::vector<uint64_t> out;
