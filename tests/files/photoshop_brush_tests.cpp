@@ -671,6 +671,9 @@ TEST_CASE("a set is called like its file, and a single brush is no set") {
     REQUIRE(box.brushes.size() == 2);
     CHECK(box.brushes[0].recipe.name == "One");
     CHECK(box.brushes[1].recipe.name == "Two");
+    f.presets = {preset(u""), preset(u"Two"), preset(u"")};
+    CHECK(read(f).brushes[0].recipe.name == "My set 1");
+    CHECK(read(f).brushes[2].recipe.name == "My set 3");
 }
 
 TEST_CASE("the same brush is there once, and brushes that only share a name are all there") {
@@ -750,6 +753,7 @@ TEST_CASE("if settings cannot be read, the tips still come") {
     const Box box = read(f);
     REQUIRE(box.brushes.size() == 3);
     CHECK(box.brushes[0].recipe.name == "Good");
+    CHECK(box.brushes[0].recipe.tip->pixels() == L.gray);
     CHECK(box.brushes[1].recipe.tip->pixels() == Bytes{77});
     CHECK(box.brushes[2].recipe.tip->pixels() == Bytes{88, 99});
     CHECK(box.brushes[2].recipe.size == 2);
