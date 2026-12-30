@@ -19,6 +19,7 @@ struct Line {
     void write(std::string_view more);
     // Does what a key does to a line. Letters do not come from here, but through `write`.
     void key(uint32_t key, Mods mods);
+    std::string trimmed() const;  // without the blanks around it
 
 private:
     void cut(size_t from, size_t to);

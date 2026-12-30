@@ -38,9 +38,9 @@ void draw_label(Board& b, const Font& font, const Frame& at, const char* text, b
     b.text_mid(font, text, middle(at), at.y + 15, 11.5, {TEXT, works ? 1 : 0.35});
 }
 
-void draw_line(Board& b, const Line& l, const Frame& at, const Font& font) {
+void draw_line(Board& b, const Line& l, const Frame& at, const Font& font, double left, double right) {
     constexpr double size = 12.5;
-    const double room = at.w - 8, x = at.x + 4;
+    const double room = at.w - 8 - left - right, x = at.x + 4 + left;
     const std::string_view text = l.text;
     box(b, at, 2, {0x202020});
     b.frame(at.x, at.y, at.w, at.h, 2, 1, {WHITE, 0.55});

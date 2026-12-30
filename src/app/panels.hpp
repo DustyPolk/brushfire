@@ -17,7 +17,7 @@ struct Frame {
     bool has(double px, double py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
-enum class Panel { Bar, Brushes, Colors, Layers, Refs, Question, Area };
+enum class Panel { Bar, Brushes, Colors, Layers, Refs, Library, Question, Area };
 
 // What the hand draws with the brush: whatever it does, or a shape from one corner to the other. Or it fills places with
 // the color, or takes up what it draws a line around. In the order that they are on the panel.
@@ -34,8 +34,8 @@ enum class What {
     Title, Close, Blank,
     // A tool, a draw mode.
     Row, Draws,
-    // The tip of the tool in the hand, on the Brushes panel.
-    Hard, Flow,
+    // On the Brushes panel: what opens the library and the studio, and the tip of the tool in the hand.
+    Library, Studio, Hard, Flow,
     // On the Color panel. The little squares are counted.
     Ring, Triangle, Swatch, Recent, Eraser, Dropper,
     // On the Layers panel. `Fade` is how well a layer hides what is under it. The last three are parts of a layer's row, by
@@ -45,6 +45,9 @@ enum class What {
     AddRef, RefFade, PasteRef, RefOrder, Ref, RefEye, RefDelete,
     // An answer to the app's question, counted from the left, and whether a picture is without the white paper.
     Answer, Bare,
+    // In the library: a group of brushes and a brush, both counted along their list, the bars beside these lists, and a
+    // button.
+    Group, Entry, GroupBar, EntryBar, Search, Act,
     // On the bar at the bottom, while areas are selected.
     Outline, Add, Take, Invert, Drop,
 };

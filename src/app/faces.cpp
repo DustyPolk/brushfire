@@ -198,12 +198,17 @@ BrushesFace BrushesFace::of(const App& a) {
         if (id == a.in_hand) chosen = rows.size();
         rows.push_back({make->name, a.previews.find({make, SAMPLE_W, TOOL_H, a.scale})});
     }
-    return {a.scale, std::move(rows), chosen, paint::has_flow(*a.brush().make), a.draws, a.brush().hard, a.brush().flow, on(a, Panel::Brushes)};
+    return {a.scale, std::move(rows), chosen, paint::has_flow(*a.brush().make), a.draws, a.brush().hard, a.brush().flow,
+            a.frame(Panel::Library).has_value(), on(a, Panel::Brushes)};
 }
 
 Board BrushesFace::draw(const Font& font) const {
     const double high = brushes_h(rows.size());
-    Board b = titled(high, scale, "Brush", hover, font);
+    const bool on_library = hover == Spot{What::Library}, on_studio = hover == Spot{What::Studio};
+    Board b = titled(high, scale, on_library || on_studio ? "" : "Brush", hover, font);
+    // The title says what the pictures in it are for.
+    if (on_library) b.text(font, library_open ? "Close the library" : "Open the library", 12, 18.5, 12, {TEXT});
+    if (on_studio) b.text(font, "Change the brush", 12, 18.5, 12, {TEXT});
     const double line = 1 / scale, wide = PANEL_W - 2 * line;
     for (size_t i = 0; i < rows.size(); i++) {
         const double y = TITLE_H + double(i) * TOOL_H;
@@ -218,6 +223,10 @@ Board BrushesFace::draw(const Font& font) const {
     b.rule(line, high - DRAWS_H - TIPS_H, wide, {EDGE});
     b.rule(line, high - DRAWS_H, wide, {EDGE});
     for (const Part& p : brush_parts(rows.size())) {
+        if (p.spot.what == What::Library || p.spot.what == What::Studio) {
+            const bool books = p.spot.what == What::Library;
+            b.icon(books ? icons::LIBRARY : icons::SLIDERS, p.at.x + 4.5, 6.5, 15, 2.1, {hover == p.spot ? WHITE : books && library_open ? TEXT : SOFT});
+        }
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
             const bool works = hardness || flows;

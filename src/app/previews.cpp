@@ -78,9 +78,8 @@ Preview stroke_of(const Previews::Want& want) {
         row.prepare(0.6 * row.h, 0.55f, LIGHT, 0);  // something to rub out
         rise = 0.115;
     } else if (r.does == Does::Blend) {  // two colors to mix
-        const double apart = 0.14 * row.h / row.wide;
-        row.prepare(0.36 * row.h, 1, LIGHT, rise, 0, 0.5 - apart);
-        row.prepare(0.36 * row.h, 1, BLUE, rise, 0.5 + apart, 1);
+        row.prepare(0.36 * row.h, 1, BLUE, rise, 0.5, 1);
+        row.prepare(0.36 * row.h, 1, LIGHT, rise, 0, 0.5);
     }
     // One that hardly does anything says little.
     const float opacity = std::max(r.opacity, r.does == Does::Blend ? 0.8f : 0.6f);

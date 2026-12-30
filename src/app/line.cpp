@@ -60,6 +60,12 @@ void Line::key(uint32_t key, Mods mods) {
     }
 }
 
+std::string Line::trimmed() const {
+    constexpr const char* BLANKS = " \t\n\r\v\f";
+    const size_t from = text.find_first_not_of(BLANKS);
+    return from == std::string::npos ? "" : text.substr(from, text.find_last_not_of(BLANKS) + 1 - from);
+}
+
 void Line::go(size_t at) {
     caret = at;
     marked = false;

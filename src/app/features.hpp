@@ -27,8 +27,8 @@ look::Board titled(double h, double scale, const char* title, const std::optiona
 // A button at the foot of a panel. One that stays down while something is on has the chosen color then.
 void draw_button(look::Board& b, const Frame& at, bool on, bool lit, bool works = true);
 void draw_label(look::Board& b, const look::Font& font, const Frame& at, const char* text, bool works = true);
-// A line of text that is being typed, in a box.
-void draw_line(look::Board& b, const Line& l, const Frame& at, const look::Font& font);
+// A line of text that is being typed, in a box. So many units at both ends of the box are for something else.
+void draw_line(look::Board& b, const Line& l, const Frame& at, const look::Font& font, double left = 0, double right = 0);
 
 // What the pointer is on, if that is a part of this panel.
 std::optional<Spot> on(const App& a, Panel p);

@@ -54,6 +54,7 @@ struct BrushesFace {
     bool flows;     // and whether it has a flow
     Draws draws;
     float hard, flow;
+    bool library_open;
     std::optional<Spot> hover;
     bool operator==(const BrushesFace&) const = default;
 

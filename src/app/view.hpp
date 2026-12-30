@@ -13,6 +13,7 @@
 
 #include "app/app.hpp"
 #include "app/faces.hpp"
+#include "app/library_panel.hpp"
 #include "app/mesh.hpp"
 
 namespace app {
@@ -143,6 +144,8 @@ private:
     Pane<ColorsFace> colors_;
     Pane<LayersFace> layers_;
     Pane<RefsFace> refs_panel_;
+    Pane<LibraryFace> library_;
+    Pane<DraggedFace> dragged_;
     Pane<QuestionFace> question_;
     Pane<AreaFace> area_;
     Pane<NoteFace> note_;
