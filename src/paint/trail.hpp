@@ -28,7 +28,8 @@ struct Link {  // a place on the way, and how the tool was held there
     float speed = 0;              // of the hand, in places per millisecond
 };
 
-// How much the hand is steadied, each from 0 to 1. Section "Steadiness" of docs/brush-suite.md says what they do.
+// How much the hand is steadied, each from 0 to 1. Section "Steadiness" of docs/brush-suite.md says what they do. The
+// tip goes after the mean of where the hand was, as the slider says.
 struct Steady {
     float smooth = 0;  // the slider of the brush
     float stabilization = 0, motion_filtering = 0, expression = 0, pressure_smoothing = 0;
@@ -48,9 +49,11 @@ public:
     // Nobody looks further back than `far`, and about so many `pieces` of that are enough.
     Past(const Link& first, double far, int pieces) : far_(far), step_(far / pieces), all_{{0, first}} {}
     void add(double at, Link l);
+    void grip(const Link& as);  // it was held like that all the time
     double now() const { return all_.back().at; }
     const Link& last() const { return all_.back().link; }
-    Link ago(double much) const;  // as it was so much before the last one
+    Link ago(double much) const;   // as it was so much before the last one
+    Link mean(double much) const;  // of all since then
 
 private:
     double far_, step_;
@@ -64,7 +67,7 @@ public:
     Link tip() const { return tip_; }    // where the smoothed tip is
     Link hand() const { return hand_; }  // and the hand
     void grip();                         // the tip is held like the hand at once, though it may not be there yet
-    // How much of the way from the tip to the hand is shown before the tip has gone it. With much smoothing that would be a
+    // How much of the way from the tip to the hand is shown before the tip has gone it. With much steadying that would be a
     // long straight line which swings about, so there the line trails the hand.
     double ahead() const;
 
@@ -80,7 +83,10 @@ public:
 private:
     uint64_t looks() const;
     uint64_t catches_up() const;
-    void note();
+    Link steadied();
+    Link averaged(const Link& l);
+    void note(Past& past, const Link& l) const;
+    void run_out(std::vector<Link>& way);
     void chase(const Link& goal, uint64_t at, std::vector<Link>& way);
     bool behind() const;
     void pull(double part);
@@ -92,12 +98,13 @@ private:
 
     Steady how_;
     bool pen_;
-    Link hand_, goal_, tip_;            // the goal is where the hand was last seen, and the tip goes after that
+    Link hand_, goal_, tip_;            // the goal is where the steadied hand is, and the tip goes after that
     uint64_t down_ns_, at_ns_;          // of the first report and the last one
-    uint64_t now_ns_;                   // up to when all is worked out
+    uint64_t now_ns_, lasts_ns_;        // up to when all is worked out, and how long it goes on once the hand rests
     uint64_t moved_ns_;                 // when the goal was at a new place
     int steps_ = 0;                     // of catching up since then
     Past held_;                         // where the hand was
+    std::optional<Past> drawn_;         // the same with its pressure smoothed, for the mean
     // The curve is given up to `a`, and goes from there to `b` if something is pending.
     Link a_, b_;
     bool pending_ = false;

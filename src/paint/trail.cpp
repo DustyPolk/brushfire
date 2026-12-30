@@ -20,6 +20,9 @@ constexpr int STRETCHES = 4;  // of that are measured straight: with one, a smal
 constexpr int LOOKS = 100;    // of a while are enough, however often a mouse reports
 
 double ms(uint64_t ns) { return double(ns) / 1e6; }
+// How long the whiles are that these take the mean of. The pressure is half of that late.
+double pressure_ms(const Steady& how) { return 800 * double(how.pressure_smoothing); }
+double mean_ms(const Steady& how) { return 600 * double(how.stabilization); }
 
 // The part of its way that the tip goes with each place the hand reports, as measured in Photoshop.
 double part_of(float smooth) {
@@ -74,6 +77,10 @@ void Past::add(double at, Link l) {
     while (all_.size() > 2 && at - all_[1].at >= far_) all_.pop_front();
 }
 
+void Past::grip(const Link& as) {
+    for (Was& was : all_) was.link = gripped(was.link, as);
+}
+
 Link Past::ago(double much) const {
     const double at = now() - much;
     size_t i = all_.size() - 1;
@@ -83,15 +90,31 @@ Link Past::ago(double much) const {
     return mix(a.link, b.link, (at - a.at) / (b.at - a.at));
 }
 
+Link Past::mean(double much) const {
+    Link all = last();
+    double done = 0;
+    for (size_t i = all_.size() - 1; i > 0 && done < much; i--) {
+        const double whole = all_[i].at - all_[i - 1].at, some = std::min(whole, much - done);
+        done += some;
+        all = mix(all, mix(all_[i].link, all_[i - 1].link, some / whole / 2), some / done);
+    }
+    return done < much ? mix(all, all_[0].link, (much - done) / much) : all;
+}
+
 Trail::Trail(const Steady& how, const Touch& t)
     : how_(how), pen_(t.pressure.has_value()), hand_(held(t)), goal_(hand_), tip_(hand_), down_ns_(t.at_ns), at_ns_(t.at_ns), now_ns_(t.at_ns),
-      moved_ns_(t.at_ns), held_(hand_, SPEED_MS, LOOKS), a_(tip_), b_(tip_) {}
+      lasts_ns_(uint64_t((std::max(SPEED_MS, pressure_ms(how)) + mean_ms(how)) * 1e6) + LOOK_NS), moved_ns_(t.at_ns),
+      held_(hand_, std::max(SPEED_MS, pressure_ms(how)), LOOKS), a_(tip_), b_(tip_) {
+    if (how.stabilization > 0) drawn_.emplace(hand_, mean_ms(how), LOOKS);
+}
 
 bool Trail::behind() const {
     return tip_.x != goal_.x || tip_.y != goal_.y || tip_.pressure != goal_.pressure || tip_.tilt != goal_.tilt;
 }
 
-double Trail::ahead() const { return clamp((0.5 - double(how_.smooth)) / 0.25, 0.0, 1.0); }
+double Trail::ahead() const {
+    return clamp((0.5 - double(how_.smooth) - double(how_.stabilization)) / 0.25, 0.0, 1.0);
+}
 
 void Trail::pull(double part) {
     tip_ = mix(tip_, goal_, part);
@@ -104,6 +127,8 @@ void Trail::pull(double part) {
 void Trail::grip() {
     for (Link* l : {&goal_, &tip_, &b_}) *l = gripped(*l, hand_);
     if (!pending_) a_ = b_;
+    held_.grip(hand_);
+    if (drawn_) drawn_->grip(hand_);
 }
 
 void Trail::follow(const Touch& t, std::vector<Link>& way) {
@@ -118,16 +143,29 @@ void Trail::follow(const Touch& t, std::vector<Link>& way) {
     pen_ = t.pressure.has_value();
     at_ns_ = std::max(at_ns_, t.at_ns);
     now_ns_ = std::max(now_ns_, at_ns_);
-    note();
-    chase(hand_, at_ns_, way);
+    chase(steadied(), at_ns_, way);
 }
 
-// The hand is there now. If it said nothing for a while, it was where it had been until a moment ago.
-void Trail::note() {
-    const double now = ms(now_ns_ - down_ns_), still = now - ms(RESTS_NS);
-    if (still > held_.now()) held_.add(still, held_.last());
-    held_.add(now, hand_);
+// Where the hand is by now, steadied by all but the slider.
+Link Trail::steadied() {
+    note(held_, hand_);
     hand_.speed = float(speed_of(held_));
+    Link l = hand_;
+    if (how_.pressure_smoothing > 0) l.pressure = held_.mean(pressure_ms(how_)).pressure;
+    return averaged(l);
+}
+
+Link Trail::averaged(const Link& l) {
+    if (!drawn_) return l;
+    note(*drawn_, l);
+    return drawn_->mean(mean_ms(how_));
+}
+
+// This is so now. If nothing was said for a while, all was still as before until a moment ago.
+void Trail::note(Past& past, const Link& l) const {
+    const double now = ms(now_ns_ - down_ns_), still = now - ms(RESTS_NS);
+    if (still > past.now()) past.add(still, past.last());
+    past.add(now, l);
 }
 
 void Trail::chase(const Link& goal, uint64_t at, std::vector<Link>& way) {
@@ -150,9 +188,9 @@ void Trail::chase(const Link& goal, uint64_t at, std::vector<Link>& way) {
     add(tip_, way);
 }
 
-// While the hand rests its speed falls.
+// While the hand rests, what it did before still runs out.
 uint64_t Trail::looks() const {
-    if (now_ns_ >= at_ns_ + uint64_t(SPEED_MS * 1e6) + LOOK_NS) return NEVER;
+    if (now_ns_ >= at_ns_ + lasts_ns_) return NEVER;
     return std::max(now_ns_ + LOOK_NS, at_ns_ + RESTS_NS);
 }
 
@@ -166,8 +204,7 @@ uint64_t Trail::due() const { return std::min(looks(), catches_up()); }
 void Trail::go_on(std::vector<Link>& way) {
     if (const uint64_t at = looks(); at != NEVER && at <= catches_up()) {
         now_ns_ = at;
-        note();
-        return chase(hand_, now_ns_, way);
+        return chase(steadied(), now_ns_, way);
     }
     steps_++;
     if (how_.smooth > 0 && behind()) {
@@ -180,9 +217,21 @@ void Trail::go_on(std::vector<Link>& way) {
 }
 
 void Trail::run_ahead(double part, std::vector<Link>& way) {
-    tip_ = part >= 1 ? hand_ : mix(tip_, hand_, part);
+    if (part >= 1) run_out(way);
+    const Link there = put(goal_, place(hand_));
+    tip_ = part >= 1 ? there : mix(tip_, there, part);
     add(tip_, way);
     finish(way);
+}
+
+// As if the hand rested until the mean is there too.
+void Trail::run_out(std::vector<Link>& way) {
+    if (!drawn_) return;
+    const Link last = drawn_->last();
+    for (const uint64_t end = now_ns_ + uint64_t(mean_ms(how_) * 1e6); now_ns_ <= end;) {
+        now_ns_ += LOOK_NS;
+        chase(averaged(last), now_ns_, way);
+    }
 }
 
 // The tip is at a new place. The stretch before it can be given now, as its end heads for this place.

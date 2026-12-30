@@ -1,4 +1,4 @@
-// What the trail tells about the hand.
+// How the trail steadies a hand, and what it tells about it. The limits are wide: they are about what is seen in a line.
 #include <algorithm>
 #include <cmath>
 #include <functional>
@@ -79,8 +79,40 @@ Line drawn(const Steady& how, const Touches& all) {
 }
 
 Point place(const Link& l) { return {l.x, l.y}; }
+double apart(const Link& a, const Link& b) { return length(minus(place(a), place(b))); }
 
-const std::vector<Steady> KINDS = {{}, {.smooth = 0.4f}};
+// How much a line wobbles that should go along y = 0, without its two ends.
+double wobble(const std::vector<Link>& way) {
+    double sum = 0, all = 0;
+    for (size_t i = 1; i < way.size(); i++) {
+        if (way[i].x < way.back().x * 0.2 || way[i].x > way.back().x * 0.8) continue;
+        sum += way[i].y * way[i].y * apart(way[i], way[i - 1]);
+        all += apart(way[i], way[i - 1]);
+    }
+    return std::sqrt(sum / all);
+}
+// Places along a line that are so many pixels apart.
+std::vector<Point> even(std::span<const Link> way, double gap) {
+    std::vector<Point> out{place(way[0])};
+    for (const Link& l : way)
+        while (length(minus(place(l), out.back())) >= gap) {
+            const Point step = minus(place(l), out.back());
+            out.push_back(plus(out.back(), times(step, gap / length(step))));
+        }
+    return out;
+}
+double degrees(Point a, Point b) { return std::abs(std::atan2(cross(a, b), dot(a, b))) * 180 / std::numbers::pi; }
+// The most that they turn at one of them.
+double sharpest(const std::vector<Point>& places) {
+    double most = 0;
+    for (size_t i = 2; i < places.size(); i++)
+        most = std::max(most, degrees(minus(places[i - 1], places[i - 2]), minus(places[i], places[i - 1])));
+    return most;
+}
+
+const Steady MEAN{.stabilization = 1}, PRESSURE{.pressure_smoothing = 1};
+const std::vector<Steady> KINDS = {{}, {.smooth = 0.4f}, MEAN, PRESSURE, {.stabilization = 0.2f},
+                                   {.smooth = 0.3f, .stabilization = 0.4f, .pressure_smoothing = 0.6f}};
 
 }  // namespace
 
@@ -123,7 +155,7 @@ TEST_CASE("more reports on the same way leave the speed as it is") {
 }
 
 TEST_CASE("the speed falls to nothing while the hand rests") {
-    for (const Steady& how : {Steady{}, Steady{.smooth = 0.5f}}) {
+    for (const Steady& how : {Steady{}, MEAN, Steady{.smooth = 0.5f}}) {
         const Touches all = mouse(1000, 700, along({{0, 0}, {1000, 0}}, 0.8));
         Trail trail(how, all[0]);
         std::vector<Link> way;
@@ -179,7 +211,98 @@ TEST_CASE("which way a pen leans and how it is twisted is smoothed like its tilt
     }
 }
 
+// Pressure
+
+TEST_CASE("smoothed pressure is late by up to 0.4 s, however often the pen reports") {
+    auto presses = [](double ms) { return float(0.1 + ms / 2000); };
+    for (float much : {0.25f, 1.0f})
+        for (double hz : {130, 1000}) {
+            const Line line = drawn({.pressure_smoothing = much}, pen(hz, 1200, along({{0, 0}, {1000, 0}}, 0.5), presses));
+            CHECK(line.tips.back().pressure == doctest::Approx(presses(1200 - 400 * double(much))).epsilon(0.01));
+            CHECK(place(line.tips.back()) == place(line.hands.back()));
+        }
+}
+
+TEST_CASE("smoothed pressure gets to that of a pen that rests") {
+    for (const Steady& how : {PRESSURE, Steady{.stabilization = 1, .pressure_smoothing = 1}}) {
+        Trail trail(how, {0, 0, 0.2f, 0, START});
+        std::vector<Link> way;
+        trail.follow({10, 0, 0.8f, 0, START + 10 * MS}, way);
+        CHECK(trail.tip().pressure < 0.3f);
+        while (trail.due() != NEVER) trail.go_on(way);
+        CHECK(trail.tip().pressure == 0.8f);
+    }
+}
+
+TEST_CASE("a grip holds the tip like the hand from then on") {
+    Trail trail({.smooth = 0.3f, .stabilization = 0.5f, .pressure_smoothing = 1}, {0, 0, 0.1f, 0, START});
+    std::vector<Link> way;
+    trail.follow({1, 0, 0.9f, 30, START + 8 * MS, 0.2f}, way);
+    CHECK(trail.tip().pressure < 0.5f);
+    trail.grip();
+    const Link hand = trail.hand();
+    CHECK(trail.tip().pressure == hand.pressure);
+    CHECK(trail.tip().tilt == hand.tilt);
+    CHECK(trail.tip().toward == hand.toward);
+    way.clear();
+    for (int i = 2; i < 100; i++) trail.follow({i * 4.0, 0, 0.9f, hand.tilt, START + i * 8 * MS, hand.toward}, way);
+    trail.lift(way);
+    for (const Link& l : way) CHECK(l.pressure == doctest::Approx(0.9f));
+}
+
+// The mean
+
+TEST_CASE("stabilization goes by time and not by how often the hand reports") {
+    const Goes goes = along({{0, 0}, {2000, 0}}, 1);
+    for (float much : {0.2f, 1.0f})
+        for (const Touches& all : {mouse(1000, 1200, goes), mouse(125, 1200, goes), pen(130, 1200, goes), pen(8000, 1200, goes)}) {
+            const Line line = drawn({.stabilization = much}, all);
+            // The mean of the last 0.6 s is 0.3 s old.
+            CHECK(line.hands.back().x - line.tips.back().x == doctest::Approx(300 * much).epsilon(0.03));
+        }
+}
+
+TEST_CASE("a hand that rests is reached") {
+    const Touches all = mouse(1000, 900, shaking(around(0.4)));
+    for (const Steady& how : KINDS) {
+        Trail trail(how, all[0]);
+        std::vector<Link> way;
+        for (size_t i = 1; i < all.size(); i++) trail.follow(all[i], way);
+        double before = apart(trail.tip(), trail.hand());
+        while (trail.due() != NEVER) {
+            trail.go_on(way);
+            CHECK(apart(trail.tip(), trail.hand()) <= before + 1e-9);
+            before = apart(trail.tip(), trail.hand());
+        }
+        CHECK(place(trail.tip()) == place(trail.hand()));
+        CHECK(place(way.back()) == place(trail.hand()));
+    }
+}
+
+TEST_CASE("after a long rest the first step of the hand is steadied like the others") {
+    Trail trail(MEAN, {0, 0, {}, 0, START});
+    std::vector<Link> way;
+    trail.follow({100, 0, {}, 0, START + 5000 * MS}, way);
+    CHECK(trail.tip().x < 5);
+    CHECK(trail.hand().speed > 1);
+}
+
 // All of it
+
+TEST_CASE("steadying takes the wobble out of a line, and the tip lags by a known time") {
+    struct Want { Steady how; double part, lag; };  // how much of the wobble may be left, and by how many ms the tip is late
+    for (double hz : {125, 1000}) {
+        const Touches hand = mouse(hz, 1600, shaking(along({{0, 0}, {800, 0}}, 0.5)));
+        const double before = wobble(drawn({}, hand).way);
+        CHECK(before > 0.7);
+        for (const Want& w : {Want{{.stabilization = 0.2f}, 0.4, 60}, Want{{.stabilization = 0.5f}, 0.2, 150}, Want{MEAN, 0.2, 300}}) {
+            const Line line = drawn(w.how, hand);
+            CAPTURE(w.how.stabilization);
+            CHECK(wobble(line.way) < before * w.part);
+            CHECK(std::abs((line.hands.back().x - line.tips.back().x) / 0.5 - w.lag) < 15);
+        }
+    }
+}
 
 TEST_CASE("what a stroke becomes depends on the hand, and not on when it was looked at") {
     // With rests in it, short and long.
@@ -224,5 +347,35 @@ TEST_CASE("the line goes on to where the hand let go") {
             const Line line = drawn(how, all);
             CHECK(place(line.way.back()) == Point{all.back().x, all.back().y});
             for (const Link& l : line.way) CHECK(std::abs(l.x) + std::abs(l.y) < 200);
+        }
+}
+
+TEST_CASE("the end of a much steadied line is a curve that arrives as the hand did, and no hook") {
+    for (const Steady& how : {MEAN, Steady{.stabilization = 0.5f}}) {
+        CAPTURE(how.stabilization);
+        const Line line = drawn(how, mouse(1000, 1000, around(0.4)));
+        const std::vector<Point> last = even(std::span(line.way).subspan(line.lifted - 10), 2);
+        REQUIRE(last.size() > 20);
+        CHECK(sharpest(last) < 15);
+        const Point went = minus(around(0.4)(1000), around(0.4)(990)), arrives = minus(last.back(), last[last.size() - 4]);
+        CHECK(degrees(went, arrives) < 25);
+    }
+}
+
+TEST_CASE("with much steadying the line trails the hand, and with little it is shown up to it") {
+    auto ahead = [](const Steady& how) { return Trail(how, {0, 0, {}, 0, START}).ahead(); };
+    CHECK(ahead(PRESSURE) == 1);
+    CHECK(ahead({.stabilization = 0.2f}) == 1);
+    CHECK(ahead(MEAN) == 0);
+    CHECK(ahead({.smooth = 0.3f, .stabilization = 0.3f}) == 0);
+    CHECK(ahead({.stabilization = 0.35f}) == doctest::Approx(0.6));
+    for (const Steady& how : KINDS)
+        for (double part : {0.0, 0.3, 0.7, 1.0}) {
+            Trail trail(how, {0, 0, {}, 0, START});
+            std::vector<Link> way{trail.tip()};
+            for (int i = 1; i < 60; i++) trail.follow({i * 4.0, 30 * std::sin(i * 0.2), {}, 0, START + i * 8 * MS}, way);
+            const Point tip = place(trail.tip()), hand = place(trail.hand());
+            trail.run_ahead(part, way);
+            CHECK(length(minus(place(way.back()), plus(tip, times(minus(hand, tip), part)))) < 1e-6);
         }
 }
