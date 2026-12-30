@@ -207,4 +207,30 @@ Bytes encode_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
     return out;
 }
 
+Bytes encode_gray_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
+    png_image image{};
+    image.version = PNG_IMAGE_VERSION;
+    image.width = w;
+    image.height = h;
+    image.format = PNG_FORMAT_GRAY;
+    png_alloc_size_t size = PNG_IMAGE_PNG_SIZE_MAX(image);
+    Bytes out(size);
+    if (!png_image_write_to_memory(&image, out.data(), &size, 0, pixels.data(), 0, nullptr)) throw BadFile("a picture could not be written");
+    out.resize(size);
+    return out;
+}
+
+GrayImage decode_gray_png(std::span<const uint8_t> bytes, size_t most) {
+    png_image image{};
+    image.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_memory(&image, bytes.data(), bytes.size())) damaged();
+    const std::unique_ptr<png_image, void (*)(png_image*)> held(&image, png_image_free);
+    if (uint64_t(image.width) * image.height > most) throw BadFile("the image is too large");
+    image.format = PNG_FORMAT_GRAY;
+    GrayImage out{image.width, image.height, {}};
+    out.pixels.resize(size_t(out.w) * out.h);
+    if (!png_image_finish_read(&image, nullptr, out.pixels.data(), 0, nullptr)) damaged();
+    return out;
+}
+
 }  // namespace files
