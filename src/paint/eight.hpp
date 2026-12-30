@@ -31,7 +31,6 @@ inline void store(uint32_t* p, U8 v) { std::memcpy(p, &v, sizeof v); }
 inline F8 least(F8 a, F8 b) { return b < a ? b : a; }
 inline F8 most(F8 a, F8 b) { return a < b ? b : a; }
 inline F8 within(F8 x, F8 lo, F8 hi) { return x < lo ? lo : (x > hi ? hi : x); }
-inline U8 least(U8 a, U8 b) { return b < a ? b : a; }
 inline I8 least(I8 a, I8 b) { return b < a ? b : a; }
 inline I8 most(I8 a, I8 b) { return a < b ? b : a; }
 inline F8 root(F8 x) {

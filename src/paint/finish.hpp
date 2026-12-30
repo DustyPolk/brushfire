@@ -19,9 +19,11 @@ struct Finish {
     const Copies* grain = nullptr;  // only one that lies still on the canvas
     Cut cut = Cut::Multiply;
     float depth = 1, grain_gain = 1, grain_lift = 0;
-    Turned lies;                  // from the canvas to pixels of the grain
+    Turned lies;                  // from the canvas to pixels of the grain, those of the first of its copies
     double grain_x = 0, grain_y = 0;  // the pixel of the grain at the corner of the tile
-    float level = 0, sharp = 1;   // what is covered less than the level is cut away, with an edge as steep as that. 0 for none
+    // What is covered less than the level is cut away, 0 for none. The edge is as steep as that, and at least so steep that bare
+    // places stay bare and full ones stay full.
+    float level = 0, sharp = 1;
     const Noise* noise = nullptr; // see `blend`
 };
 

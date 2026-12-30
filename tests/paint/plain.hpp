@@ -187,8 +187,8 @@ inline Color with_light(Color c, double l) {
     const double d = l - light(c);
     for (double& v : c.c) v += d;
     const double least = std::min({c.c[0], c.c[1], c.c[2]}), most = std::max({c.c[0], c.c[1], c.c[2]});
-    if (least < 0) for (double& v : c.c) v = l + (v - l) * l / (l - least);
-    if (most > 1) for (double& v : c.c) v = l + (v - l) * (1 - l) / (most - l);
+    if (least < 0 && least < l) for (double& v : c.c) v = l + (v - l) * l / (l - least);
+    if (most > 1 && most > l) for (double& v : c.c) v = l + (v - l) * (1 - l) / (most - l);
     return c;
 }
 inline Color as_vivid(Color c, double s) {
@@ -260,19 +260,18 @@ inline uint32_t finish(uint32_t before, const Gathered& gathered, bool colors, c
     if (!rubs) {
         Color ink{}, below{};
         for (int i = 0; i < 3; i++) {
-            ink.c[i] = colors ? (gathered.color[3] > 0 ? gathered.color[i] / gathered.color[3] : 0) / 255 : double(channel(how.paint, i * 8)) / 255;
+            ink.c[i] = part((colors ? (gathered.color[3] > 0 ? gathered.color[i] / gathered.color[3] : 0) : double(channel(how.paint, i * 8))) / 255);
             below.c[i] = old[3] > 0 ? old[i] / old[3] : 0;
         }
         if (burnt > 0) {
             const double k = burnt * (1 - smoothstep(0, 0.1 + 0.4 * burnt, e));
             const Color twice = mixed(how.burnt_tone, ink, ink);
-            for (int i = 0; i < 3; i++) ink.c[i] += (twice.c[i] - ink.c[i]) * k;
+            for (int i = 0; i < 3; i++) ink.c[i] = part(ink.c[i] + (twice.c[i] - ink.c[i]) * k);
         }
         const Color mix = mixed(how.tone, below, ink);
         for (int i = 0; i < 3; i++) out[i] += c * ((how.keeps ? 0 : (1 - old[3]) * ink.c[i]) + old[3] * mix.c[i]);
-        out[3] += c;
+        out[3] = how.keeps ? old[3] : out[3] + c;
     }
-    if (how.keeps) out[3] = old[3];
     return whole(float(out[0] * 255), float(out[1] * 255), float(out[2] * 255), float(out[3] * 255));
 }
 
