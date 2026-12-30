@@ -416,20 +416,21 @@ Board Words::draw(const Font& font) const {
     b.rect(0, 0, w, h, 0, {SIDE_PANEL});
     b.rule(0, 0, w, {EDGE});
     b.rect(w - 1 / scale, 0, 1 / scale, h, 0, {EDGE});
-    constexpr double SIZE = 11.5, LINE = 15.5;
+    constexpr double SIZE = 11.5, LINE = 15.5, EDGE_W = 16;
+    const double blank = font.width(" ", SIZE);
     double y = 19;
+    // Word by word, which is also much quicker than a whole line at once.
     auto write = [&](std::string_view text, Ink ink) {
+        double x = EDGE_W;
         while (!text.empty()) {
-            // As many words as go on a line, but one at least.
-            size_t end = text.find(' ');
-            for (size_t next = end; next != std::string_view::npos; end = next) {
-                next = text.find(' ', next + 1);
-                if (font.width(text.substr(0, next), SIZE) > w - 32) break;
-            }
-            b.text(font, text.substr(0, end), 16, y, SIZE, ink);
-            y += LINE;
-            text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+            const std::string_view word = text.substr(0, text.find(' '));
+            const double wide = font.width(word, SIZE);
+            if (x > EDGE_W && x + wide > w - EDGE_W) x = EDGE_W, y += LINE;
+            b.text(font, word, x, y, SIZE, ink);
+            x += wide + blank;
+            text.remove_prefix(std::min(word.size() + 1, text.size()));
         }
+        y += LINE;
     };
     if (!idle.empty()) write("Does nothing now: " + idle + ".", {TEXT});
     write(words, {idle.empty() ? TEXT : SOFT, 0.9});
