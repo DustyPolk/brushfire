@@ -196,7 +196,14 @@ brush that is not pinned gets a row of its own while it is in the hand. Two new 
 The **library** is a large panel beside it. The sets are on the left, with "Pinned" and "Recent" on top, and the brushes of the chosen one on the right,
 each with its name and a stroke that the engine painted. A click takes a brush, a double click opens it in the studio, and dragging puts it
 elsewhere or into another set. There are a search field, and buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted
-last can be brought back, and so can every brush that came with the app.
+last can be brought back until the app is closed, and so can every brush that came with the app at any time.
+
+Files come in with the Import button, from the command line, or by dropping them on the window. A set becomes a new set above the others, named after
+what is in the file or after the file. A brush that comes alone goes into the set that is open, or else into one named "Imported", and into the hand.
+One thing that could not be taken over is told in a note, and more of them in a list that stays until it is closed.
+
+The library is saved a second after the last change, when the user goes to another window, and when the app ends. If its folder cannot be read at all,
+nothing is written there. Two windows of the app have the same brushes: whoever comes back to one finds what was done in the other.
 
 The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
 is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at
