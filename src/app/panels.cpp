@@ -77,6 +77,7 @@ Panel Spot::panel() const {
         case What::EntryBar:
         case What::Search:
         case What::Act: return Panel::Library;
+        case What::ReportBar: return Panel::Report;
         case What::Answer:
         case What::Bare: return Panel::Question;
         case What::Outline:
@@ -90,7 +91,8 @@ Panel Spot::panel() const {
 
 bool Spot::slides() const {
     return what == What::Size || what == What::Opacity || what == What::Smooth || what == What::Hard || what == What::Flow || what == What::Fade ||
-           what == What::RefFade || what == What::Ring || what == What::Triangle || what == What::GroupBar || what == What::EntryBar;
+           what == What::RefFade || what == What::Ring || what == What::Triangle || what == What::GroupBar || what == What::EntryBar ||
+           what == What::ReportBar;
 }
 
 std::vector<Part> bar_parts(double w) {

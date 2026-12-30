@@ -383,7 +383,7 @@ std::string App::free_set_name(std::string name) const {
 
 void App::pin(const std::string& id, bool on) {
     const std::string name = quoted(library.find(id)->brush.make->name);
-    if (!library.pin(id, on)) return say("Nine brushes are pinned already, and there is no key for another one. Take one of them off the Brush panel first.");
+    if (!library.pin(id, on)) return say("Nine brushes are pinned already. Take one of them off the Brush panel first.");
     if (!on) return say(name + " is no longer on the Brush panel");
     say(name + " is on the Brush panel now, and on the key " + std::to_string(library.pins().size()));
 }

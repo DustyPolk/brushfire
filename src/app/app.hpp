@@ -15,6 +15,7 @@
 #include "app/line.hpp"
 #include "app/panels.hpp"
 #include "app/previews.hpp"
+#include "app/report.hpp"
 #include "paint/camera.hpp"
 #include "paint/drawing.hpp"
 #include "paint/library.hpp"
@@ -65,6 +66,7 @@ public:
 
     // What the world outside answers.
     void say(std::string note);
+    void tell(Report r);  // what is too long for a note
     void go_away(bool away);
     void has_saved(const std::string& path);
     void has_not_saved() { after_saving_.reset(); }
@@ -86,6 +88,8 @@ public:
     std::vector<uint64_t> ref_rows() const;  // the same for reference images
     size_t first_row() const;                // so many are above the first one in sight
     size_t first_ref_row() const;
+    size_t report_rows() const;              // of the report, so many are in sight, below the ones that are above
+    size_t first_report_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
     bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || list_passes() != 0 || holds<Ruling>() || behind_; }  // needs one picture after the other
     bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
@@ -163,6 +167,7 @@ public:
     bool bare = false;                // it is to be without paper
     std::string note;
     uint64_t note_until = 0;  // 0 until the next picture
+    Report report;
     Wish wish = Wish::Nothing;
 
 private:
@@ -240,6 +245,9 @@ private:
     void invert_area();
     void delete_piece();
     bool over_piece() const;
+
+    void put_report();
+    void scroll_report(double rows);
 
     // Reference images.
     const paint::Reference* chosen_ref() const { return selected_ref ? drawing.reference(*selected_ref) : nullptr; }
@@ -322,13 +330,13 @@ private:
     // the last eraser. They may be gone from the library.
     std::string former_ = in_hand, painter_ = in_hand, eraser_;
     std::vector<paint::Point> lasso_;         // what the line around something went through so far
-    std::array<Place, 5> places_;             // Brush, Color, Layers, References and the library
+    std::array<Place, 6> places_;             // Brush, Color, Layers, References, the library and the report
     bool tidy_ = true;                        // the app still sees to that itself
     size_t pins_ = library.pins().size();     // what the panels below the Brush panel make room for: so many pinned brushes,
     bool extra_ = false;                      // and one that is not
     bool behind_ = false;
     bool refs_dismissed_ = false;             // the user closed the References panel by hand
-    double scroll_ = 0, ref_scroll_ = 0;      // so many rows are above the ones in sight
+    double scroll_ = 0, ref_scroll_ = 0, report_scroll_ = 0;  // so many rows are above the ones in sight
     uint64_t scrolled_ns_ = 0;                // when that last changed by itself
     std::optional<std::pair<uint64_t, uint64_t>> last_row_;  // the one that was pressed last, and when
     std::optional<std::pair<std::string, uint64_t>> pressed_;  // the same in the library

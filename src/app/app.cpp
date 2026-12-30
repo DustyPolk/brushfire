@@ -45,7 +45,7 @@ std::string like(const Library& library, const std::string& last, F is_it) {
 std::string last_part(const std::string& path) { return path.substr(path.rfind('/') + 1); }
 
 App::App(double w_, double h_, double scale_) : w(w_ / scale_), h(h_ / scale_), scale(scale_), saved_(drawing.mark()) {
-    place_of(Panel::Refs).open = place_of(Panel::Library).open = false;
+    place_of(Panel::Refs).open = place_of(Panel::Library).open = place_of(Panel::Report).open = false;
     browse.group.set = library.set_of(in_hand)->id;
     arrange();
 }
@@ -110,6 +110,7 @@ void App::resize(double w_, double h_, double scale_) {
         at = kept_in(p, at);
     }
     if (!browse.moved) put_library();
+    put_report();
     point();
 }
 
@@ -133,11 +134,12 @@ std::optional<Frame> App::frame(Panel p) const {
     return Frame{at.x, at.y, width_of(p), height_of(p)};
 }
 
-double App::width_of(Panel p) const { return p == Panel::Library ? stock().w : PANEL_W; }
+double App::width_of(Panel p) const { return p == Panel::Library ? stock().w : p == Panel::Report ? REPORT_W : PANEL_W; }
 
 double App::height_of(Panel p) const {
     switch (p) {
         case Panel::Library: return stock().h();
+        case Panel::Report: return report_h(report_rows());
         case Panel::Brushes: return brushes_h(brush_rows().size());
         case Panel::Colors: return COLORS_H;
         case Panel::Refs: return LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT;
@@ -153,6 +155,7 @@ std::vector<Part> App::parts(Panel p) const {
         case Panel::Layers: return layer_parts(rows(), drawing.layers().size() == 1);
         case Panel::Refs: return ref_parts(ref_rows());
         case Panel::Library: return library_parts(stock());
+        case Panel::Report: return report_parts(report_rows(), report.rows.size() > report_rows());
         case Panel::Area: return area_parts();
         case Panel::Question: break;
     }
@@ -190,7 +193,7 @@ std::vector<uint64_t> App::ref_rows() const {
 // What is at a place in the window, in units. None is the canvas.
 std::optional<Spot> App::spot_at(double x, double y) const {
     // The ones on top come first.
-    for (Panel p : {Panel::Question, Panel::Bar, Panel::Library, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes, Panel::Area}) {
+    for (Panel p : {Panel::Question, Panel::Bar, Panel::Report, Panel::Library, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes, Panel::Area}) {
         if (is_waiting() && p != Panel::Question) return Spot::blank(Panel::Question);
         if (auto f = frame(p); f && f->has(x, y)) return spot_on(p, parts(p), x - f->x, y - f->y);
     }
@@ -244,6 +247,10 @@ void App::slide(Spot spot, const Hand& hand) {
     if (spot.what == What::Ring) return paint_with({WHEEL.hue_at(x, y), color.s, color.v});
     if (spot.what == What::Triangle) return paint_with(WHEEL.color_at(color.h, x, y));
     if (spot.panel() == Panel::Library) return slide_library(spot, y);
+    if (spot.what == What::ReportBar) {
+        const double middle_row = (y - TITLE_H) / (f->h - TITLE_H) * double(report.rows.size());
+        return scroll_report(middle_row - double(report_rows()) / 2 - report_scroll_);
+    }
     Brush& b = sliders();
     for (const Part& p : parts(spot.panel())) {
         if (p.spot != spot) continue;
@@ -339,6 +346,7 @@ void App::wheel(double dx, double dy, const Hand& hand) {
             if (hover->panel() == Panel::Layers) scroll_by(-dy);
             else if (hover->panel() == Panel::Refs) scroll_refs_by(-dy);
             else if (hover->panel() == Panel::Library) scroll_library(over_groups(), over_groups() ? -2 * dy : -dy);
+            else if (hover->panel() == Panel::Report) scroll_report(-3 * dy);
             break;
     }
 }
@@ -705,6 +713,32 @@ void App::say(std::string text) {
     note_until = 0;
 }
 
+void App::tell(Report r) {
+    report = std::move(r);
+    report_scroll_ = 0;
+    place_of(Panel::Report).open = true;
+    put_report();
+    point();
+}
+
+// In the middle of the window, where nobody overlooks it.
+void App::put_report() {
+    Place& at = place_of(Panel::Report);
+    at = kept_in(Panel::Report, {std::round((w - REPORT_W) / 2), std::round((h - report_h(report_rows())) / 2), at.open});
+}
+
+size_t App::report_rows() const {
+    const double room = std::floor((h - BAR_H - 2 * GAP - report_h(0)) / (report_h(1) - report_h(0)));
+    return std::min(report.rows.size(), size_t(std::clamp(room, 1.0, double(REPORT_ROWS))));
+}
+
+size_t App::first_report_row() const { return std::min(size_t(std::round(report_scroll_)), report.rows.size() - report_rows()); }
+
+void App::scroll_report(double rows) {
+    report_scroll_ = std::clamp(report_scroll_ + rows, 0.0, double(report.rows.size() - report_rows()));
+    point();
+}
+
 void App::tick(uint64_t now_ns) {
     if (const Ruling* r = std::get_if<Ruling>(&hold_); r && now_ns >= r->until) rule();
     drawing.tick(now_ns);
@@ -859,6 +893,10 @@ void App::letter(uint32_t key) {
                 hold_ = Nothing{};
                 break;
             }
+            if (frame(Panel::Report)) {
+                toggle(Panel::Report);
+                break;
+            }
             // The library goes first if the pointer is on it, and last if there is something else to get rid of.
             if (frame(Panel::Library) && ((hover && hover->panel() == Panel::Library) || is_at_rest())) {
                 close_library();
@@ -879,6 +917,7 @@ void App::letter(uint32_t key) {
             const bool open = std::none_of(places_.begin(), places_.end(), [](const Place& p) { return p.open; });
             for (Place& p : places_) p.open = open;
             place_of(Panel::Refs).open = open && !drawing.references().empty() && !refs_dismissed_;
+            place_of(Panel::Report).open = false;
             close_library();
             break;
         }

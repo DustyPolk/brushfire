@@ -246,7 +246,7 @@ void App::follow(const Hand& hand) {
     } else if (const Dragging* d = std::get_if<Dragging>(&hold_)) {
         place_of(d->panel) = kept_in(d->panel, {hand.x / scale - d->x, hand.y / scale - d->y, place_of(d->panel).open});
         if (d->panel == Panel::Library) browse.moved = true;
-        else tidy_ = false;
+        else if (d->panel != Panel::Report) tidy_ = false;
     } else if (Carrying* c = std::get_if<Carrying>(&hold_)) {
         if (!c->goes && std::abs(hand.y - c->y) < SLIPS * scale) return;
         c->goes = true;

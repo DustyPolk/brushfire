@@ -15,6 +15,7 @@
 #include "app/faces.hpp"
 #include "app/library_panel.hpp"
 #include "app/mesh.hpp"
+#include "app/report.hpp"
 
 namespace app {
 
@@ -47,6 +48,7 @@ public:
     // How long the screen shows a picture before it takes the next one. 0 if `present` waits for that.
     uint64_t beat_ns() const;
     SDL_Renderer* renderer() { return renderer_.get(); }
+    const look::Font& font() const { return font_; }
 
 private:
     struct Session {  // with SDL
@@ -146,6 +148,7 @@ private:
     Pane<RefsFace> refs_panel_;
     Pane<LibraryFace> library_;
     Pane<DraggedFace> dragged_;
+    Pane<ReportFace> report_;
     Pane<QuestionFace> question_;
     Pane<AreaFace> area_;
     Pane<NoteFace> note_;

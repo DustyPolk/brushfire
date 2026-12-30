@@ -436,13 +436,16 @@ Board AreaFace::draw(const Font& font) const {
     return b;
 }
 
-NoteFace NoteFace::of(const App& a) { return {a.scale, a.note}; }
+NoteFace NoteFace::of(const App& a) { return {a.scale, a.w, a.note}; }
 
 Board NoteFace::draw(const Font& font) const {
-    const double w = font.width(text, 13) + 32;
-    Board b = body(w, NOTE_H, 6, scale);
-    b.frame(0, 0, w, NOTE_H, 6, 1, {EDGE});
-    b.text(font, text, 16, 21.5, 13, {TEXT});
+    const std::vector<std::string> lines = font.wrap(text, 13, std::max(room - 64, 100.0));
+    double w = 0;
+    for (const std::string& line : lines) w = std::max(w, font.width(line, 13) + 32);
+    const double h = NOTE_H + 18 * double(lines.size() - 1);
+    Board b = body(w, h, 6, scale);
+    b.frame(0, 0, w, h, 6, 1, {EDGE});
+    for (size_t i = 0; i < lines.size(); i++) b.text(font, lines[i], 16, 21.5 + 18 * double(i), 13, {TEXT});
     return b;
 }
 

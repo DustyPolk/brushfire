@@ -17,7 +17,7 @@ struct Frame {
     bool has(double px, double py) const { return px >= x && px < x + w && py >= y && py < y + h; }
 };
 
-enum class Panel { Bar, Brushes, Colors, Layers, Refs, Library, Question, Area };
+enum class Panel { Bar, Brushes, Colors, Layers, Refs, Library, Report, Question, Area };
 
 // What the hand draws with the brush: whatever it does, or a shape from one corner to the other. Or it fills places with
 // the color, or takes up what it draws a line around. In the order that they are on the panel.
@@ -48,6 +48,8 @@ enum class What {
     // In the library: a group of brushes and a brush, both counted along their list, the bars beside these lists, and a
     // button.
     Group, Entry, GroupBar, EntryBar, Search, Act,
+    // The bar beside the rows of a report.
+    ReportBar,
     // On the bar at the bottom, while areas are selected.
     Outline, Add, Take, Invert, Drop,
 };

@@ -137,7 +137,7 @@ struct AreaFace {
 };
 
 struct NoteFace {
-    double scale;
+    double scale, room;  // the width of the window
     std::string text;
     bool operator==(const NoteFace&) const = default;
 
