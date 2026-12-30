@@ -275,13 +275,20 @@ TEST_CASE("a brush that blends covers like a dry one as long as there is no wate
     CHECK(r.pull == 0.9f);
     CHECK(r.attack > 0);  // a new brush of Procreate has 0 there, and paints
     CHECK(lost(wet).empty());
-    // What wet paint cannot have here.
-    wet.push_back({"burntEdgesAmount", {0.5}});
+    // Wet paint has no burnt edges here. It has no wet ones in Procreate either.
+    wet.insert(wet.end(), {{"wetEdgesAmount", {0.5}}, {"burntEdgesAmount", {0.5}}});
     CHECK(lost(wet) == Lines{"Oil: “Burnt edges” does nothing in wet paint"});
-    // Water in a glaze only makes it clearer.
-    const Values glaze{{"name", {"Wash"}}, {"renderingMaxTransfer", {true}}, {"dynamicsMix", {0.4}}};
-    CHECK(read(glaze).flow == doctest::Approx(0.6));
-    CHECK(lost(glaze) == Lines{"Wash: it does not mix with the paint on the canvas"});
+}
+
+TEST_CASE("water in a glaze makes the stroke clearer, however much its stamps add up") {
+    const Recipe r = read({{"renderingModulatedTransfer", {true}}, {"dynamicsMix", {0.4}}, {"paintOpacity", {0.5}}});
+    CHECK(r.glaze == paint::Glaze::Heavy);
+    CHECK(r.opacity == doctest::Approx(0.3));
+    CHECK(r.most_opacity == 1);  // whoever wants it as strong as without water can have that
+    CHECK(r.flow == 1);
+    CHECK(read({{"renderingMaxTransfer", {true}}, {"dynamicsMix", {1.0}}}).opacity >= 0.1f);
+    CHECK(lost({{"name", {"Wash"}}, {"renderingMaxTransfer", {true}}, {"dynamicsMix", {0.4}}}) ==
+          Lines{"Wash: it does not mix with the paint on the canvas"});
 }
 
 TEST_CASE("the newest name of a blend mode counts") {

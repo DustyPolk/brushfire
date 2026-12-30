@@ -484,6 +484,11 @@ private:
             if (const auto n = s.number(same.theirs)) put(r, same.ours, shown(*n));
     }
 
+    static void start_at(float opacity, Recipe& r) {
+        // With less than a tenth it would seem not to paint at all.
+        put(r, "opacity", std::clamp(opacity, std::max(r.least_opacity, std::min(0.1f, r.most_opacity)), r.most_opacity));
+    }
+
     static void read_sliders(const Settings& s, Recipe& r) {
         // Somebody measured what 100 % are with a brush that had neither a tip nor a grain of its own.
         constexpr float WHOLE = 256;
@@ -497,8 +502,7 @@ private:
         const float clearest = s.number("minOpacity", 0), fullest = std::max(s.number("maxOpacity", 1), clearest);
         put(r, "least_opacity", clearest);
         put(r, "most_opacity", fullest);
-        // With less than a tenth it would seem not to paint at all.
-        put(r, "opacity", std::clamp(clearest + (fullest - clearest) * s.number("paintOpacity", 1), std::min(0.1f, fullest), fullest));
+        start_at(clearest + (fullest - clearest) * s.number("paintOpacity", 1), r);
 
         // The limits of the opacity count for each stamp as well, and small numbers are for fine changes. With both limits at one half
         // somebody measured stamps of 9 %, which are 0.5^2.5 · 0.5.
@@ -611,7 +615,8 @@ private:
             put(r, "pull", s.number("dynamicsWetAccumulation", 0.5f));
             put(r, "grade", -s.number("dynamicsMixSoftening", 0));  // theirs gets smooth to the right
         } else if (water > 0) {
-            put(r, "flow", r.flow * (1 - water));
+            // It makes the paint clearer. If that went into each stamp, those that add up would undo it.
+            start_at(r.opacity * (1 - water), r);
             miss("it does not mix with the paint on the canvas");
         }
         if (s.on("alphaThreshold")) put(r, "threshold", std::max(s.number("alphaThresholdAmount", 0.2f), 0.01f));
@@ -624,6 +629,7 @@ private:
         if (stroke == BEHIND) miss("painting behind what is there was left out");
         if (r.burnt_edges > 0) r.burnt_tone = tone_of(mode(s, {"burntEdgesBlendModeExtended", "burntEdgesBlendMode"}, 1));
         if (s.on("blendGammaCorrect")) miss("blending by luminance was left out");
+        // Previews of Procreate show no wet edges in wet paint either, so those are not told.
         for (const char* key : {"burnt_edges", "blend_mode", "threshold"}) {
             const paint::Setting& ours = *paint::setting(key);
             if (ours.get(r) != 0 && ours.idle(r)) miss(std::string("“") + ours.name + "” does nothing in wet paint");
