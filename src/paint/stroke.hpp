@@ -113,6 +113,7 @@ private:
     std::vector<Side> sides_;
     std::optional<Walker> scout_;  // goes over every step of an airbrush at once, for the clock
     uint64_t sprays_ns_;       // when an airbrush leaves a stamp by itself, if there is none along the way before
+    bool same_ = false;        // nothing has happened since the last picture, which went up to the hand
     // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder.
     bool still_ = true;
     std::vector<Link> begun_;  // the way so far

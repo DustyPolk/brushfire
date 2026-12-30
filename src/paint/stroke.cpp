@@ -16,6 +16,7 @@ namespace {
 constexpr uint64_t SPRAY_NS = 100'000'000;
 constexpr size_t STILL = 1000;    // places after which a pen that only trembles is drawing
 constexpr size_t MANY = 20'000;   // stamps that wait for the next picture. More would take too much room
+constexpr int PILE = 300;         // stamps of a resting airbrush that wait for the end of the stroke
 
 uint32_t seed_of(const Touch& t) {
     uint64_t h = t.at_ns;
@@ -140,8 +141,13 @@ void Stroke::take(const Move& s, uint64_t now) {
 
 // Lets the walkers go as far as nothing can change any more. They go together, as the tiles get their stamps together.
 void Stroke::settle() {
+    same_ = false;
     size_t n = rest_.size();
     for (const Side& s : sides_) n = std::min(n, s.walker.settled(rest_));
+    // Each picture lays anew what waits. So an airbrush that rests for long does not hold on to all of it, though its end
+    // cannot get thin there any more.
+    auto piles = std::count_if(rest_.begin() + std::ptrdiff_t(n), rest_.end(), [](const Move& s) { return s.what == Move::Spray; });
+    while (piles > PILE) piles -= rest_[n++].what == Move::Spray;
     for (size_t i = 0; i < sides_.size(); i++) {
         const size_t was = sides_[i].stamps.size();
         sides_[i].walker.go(rest_, n, sides_[i].stamps);
@@ -312,6 +318,8 @@ Cover* Stroke::cover(Key k) {
 }
 
 void Stroke::show(bool up_to_the_hand) {
+    if (same_ && up_to_the_hand) return;
+    same_ = up_to_the_hand;
     if (finger_) smear(*finger_, rubs_);
     rubs_.clear();
     for (Side& s : sides_) s.settled = s.stamps.size();
