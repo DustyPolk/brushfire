@@ -93,6 +93,15 @@ void Board::circle(double x, double y, double r, double width, Ink ink) {
     line(width * scale, ink);
 }
 
+void Board::curve(std::span<const At> places, double width, Ink ink) {
+    for (size_t i = 0; i < places.size(); i++) {
+        const float x = float(places[i].x * scale + edge), y = float(places[i].y * scale + edge);
+        if (i == 0) plutovg_canvas_move_to(canvas_.get(), x, y);
+        else plutovg_canvas_line_to(canvas_.get(), x, y);
+    }
+    line(width * scale, ink);
+}
+
 void Board::shade(double x, double y, double wide, double high, uint32_t top, uint32_t low) {
     each(x, y, wide, high, [&](double, double py) { return premultiplied({between(top, low, std::clamp((py - y) / high, 0.0, 1.0))}); });
 }
