@@ -244,7 +244,7 @@ void Column::slider(const Part& p) const {
 }
 
 void Column::number(const Part& p) const {
-    if (face.typing && face.typing->spot == p.spot) return draw_line(b, face.typing->line, p.at, font);
+    if (face.typing && face.typing->spot == p.spot) return draw_line(b, face.typing->line, {p.at.x, p.at.y - 1, p.at.w, 22}, font);
     const paint::Setting& s = paint::settings()[p.spot.n];
     const State is = state_of(face.recipe, s);
     if (on(p.spot)) {
