@@ -216,7 +216,8 @@ Board BrushesFace::draw(const Font& font) const {
     for (const Part& p : brush_parts(rows.size())) {
         if (p.spot.what == What::Library || p.spot.what == What::Studio) {
             const bool books = p.spot.what == What::Library;
-            b.icon(books ? icons::LIBRARY : icons::SLIDERS, p.at.x + 4.5, 6.5, 15, 2.1, {hover == p.spot ? WHITE : books && library_open ? TEXT : SOFT});
+            const uint32_t color = hover == p.spot ? WHITE : books && library_open ? TEXT : SOFT;
+            b.icon(books ? icons::LIBRARY : icons::SLIDERS, p.at.x + 4.5, 6.5, 15, 2.1, {color});
         }
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;

@@ -139,10 +139,9 @@ void App::show_library(Library other) {
     browse.group_scroll = browse.scroll = 0;
     // Whoever begins wants to paint, and most likely with what there was in the hand last.
     std::string id;
-    for (const std::vector<std::string>* some : {&library.pins(), &library.recent()}) {
-        const auto paints = std::find_if(some->begin(), some->end(), [&](const std::string& s) { return library.find(s)->brush.make->does == Does::Paint; });
-        if (paints != some->end()) id = *paints;
-    }
+    auto paints = [&](const std::string& s) { return library.find(s)->brush.make->does == Does::Paint; };
+    for (const std::vector<std::string>* some : {&library.pins(), &library.recent()})
+        if (const auto it = std::find_if(some->begin(), some->end(), paints); it != some->end()) id = *it;
     former_ = painter_ = eraser_ = {};
     in_hand = id;
     mend();
@@ -414,7 +413,8 @@ void App::delete_set(const std::string& id) {
     open_group({Group::Set, sets[std::min(at, sets.size() - 1)].id});
     mend();
     const size_t n = was.brushes.size();
-    say("Deleted " + quoted(was.name) + (n == 0 ? ". It" : n == 1 ? " and the brush in it. Both" : " and the " + std::to_string(n) + " brushes in it. All of them") + TO_GET_BACK);
+    const std::string all = n == 0 ? ". It" : n == 1 ? " and the brush in it. Both" : " and the " + std::to_string(n) + " brushes in it. All of them";
+    say("Deleted " + quoted(was.name) + all + TO_GET_BACK);
 }
 
 // What was deleted last is shown again, and a brush goes back into the hand.

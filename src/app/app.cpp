@@ -50,6 +50,8 @@ App::App(double w_, double h_, double scale_) : w(w_ / scale_), h(h_ / scale_), 
     arrange();
 }
 
+bool App::is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || list_passes() != 0 || holds<Ruling>() || behind_; }
+
 // Panels
 
 // Puts them under each other on the right side of the window, and beside that if it is not high enough.
@@ -193,7 +195,8 @@ std::vector<uint64_t> App::ref_rows() const {
 // What is at a place in the window, in units. None is the canvas.
 std::optional<Spot> App::spot_at(double x, double y) const {
     // The ones on top come first.
-    for (Panel p : {Panel::Question, Panel::Bar, Panel::Report, Panel::Library, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes, Panel::Area}) {
+    for (Panel p : {Panel::Question, Panel::Bar, Panel::Report, Panel::Library, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes,
+                    Panel::Area}) {
         if (is_waiting() && p != Panel::Question) return Spot::blank(Panel::Question);
         if (auto f = frame(p); f && f->has(x, y)) return spot_on(p, parts(p), x - f->x, y - f->y);
     }

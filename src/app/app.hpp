@@ -91,7 +91,7 @@ public:
     size_t report_rows() const;              // of the report, so many are in sight, below the ones that are above
     size_t first_report_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
-    bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || list_passes() != 0 || holds<Ruling>() || behind_; }  // needs one picture after the other
+    bool is_busy() const;  // needs one picture after the other
     bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
@@ -198,8 +198,8 @@ private:
     struct Cutting { paint::Point from; };                      // the far corner of a part of the canvas
     struct Roping { paint::Point from; Outline outline; paint::Joins joins; };  // the end of a line around something
     struct Posing { uint64_t id; paint::Grip grip; paint::Point from; paint::Pose start; };  // a reference image
-    using Hold = std::variant<Nothing, Stroking, Ruling, Panning, Turning, Pressing, Dragging, Carrying, Moving, Dropping, Shaping, Pulling, Cutting, Roping,
-                              Posing>;
+    using Hold = std::variant<Nothing, Stroking, Ruling, Panning, Turning, Pressing, Dragging, Carrying, Moving, Dropping, Shaping, Pulling,
+                              Cutting, Roping, Posing>;
     template <class... T>
     bool holds() const { return (std::holds_alternative<T>(hold_) || ...); }
 
@@ -326,7 +326,9 @@ private:
 
     // Keys.
     // Whether Escape would find nothing to get rid of on the canvas.
-    bool is_at_rest() const { return !is_holding() && !picking && !selected_ref && !drawing.has_handles() && !drawing.area() && draws == Draws::Free; }
+    bool is_at_rest() const {
+        return !is_holding() && !picking && !selected_ref && !drawing.has_handles() && !drawing.area() && draws == Draws::Free;
+    }
     void hold_down(Mods mods);
     void command(uint32_t key, Mods mods);
     void letter(uint32_t key);

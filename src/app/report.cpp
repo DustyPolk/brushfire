@@ -34,7 +34,8 @@ std::vector<Part> report_parts(size_t rows, bool scrolls) {
 }
 
 ReportFace ReportFace::of(const App& a) {
-    ReportFace f{.scale = a.scale, .title = a.report.title, .all = a.report.rows.size(), .above = a.first_report_row(), .hover = on(a, Panel::Report)};
+    const size_t all = a.report.rows.size(), above = a.first_report_row();
+    ReportFace f{.scale = a.scale, .title = a.report.title, .all = all, .above = above, .hover = on(a, Panel::Report)};
     for (size_t i = 0; i < a.report_rows(); i++) f.rows.push_back(a.report.rows[f.above + i]);
     return f;
 }

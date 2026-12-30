@@ -80,7 +80,8 @@ TEST_CASE("a report is moved like the other panels, and is all in sight again wh
 TEST_CASE("a report goes with its cross, with Escape and with Tab, and does not come back by itself") {
     App a = small();
     a.open_library();
-    const auto ways = {+[](App& b) { click_on(b, REPORT, Spot::close(REPORT)); }, +[](App& b) { plain(b, KEY_ESCAPE); }, +[](App& b) { plain(b, KEY_TAB); }};
+    const auto ways = {+[](App& b) { click_on(b, REPORT, Spot::close(REPORT)); }, +[](App& b) { plain(b, KEY_ESCAPE); },
+                       +[](App& b) { plain(b, KEY_TAB); }};
     for (auto* way : ways) {
         a.tell(with_rows(3));
         REQUIRE(a.frame(REPORT));

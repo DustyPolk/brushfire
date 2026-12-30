@@ -223,7 +223,8 @@ TEST_CASE("the wheel and the bars go through the lists") {
 
     const Frame f = *s.app.frame(LIBRARY);
     const double top = f.y + LISTS_Y, low = f.y + s.app.stock().foot() - 1;
-    for (const auto& [bar, at_first] : {std::pair{Spot{What::EntryBar}, std::function<size_t()>(first)}, std::pair{Spot{What::GroupBar}, std::function<size_t()>(first_group)}}) {
+    using First = std::function<size_t()>;
+    for (const auto& [bar, at_first] : {std::pair{Spot{What::EntryBar}, First(first)}, std::pair{Spot{What::GroupBar}, First(first_group)}}) {
         s.drop(bar, {s.at(bar).x, low});
         CHECK(at_first() > 0);
         s.drop(bar, {s.at(bar).x, top});
@@ -733,7 +734,9 @@ TEST_CASE("the brushes in the lists have their strokes, and only those that are 
     const LibraryFace f = s.face();
     CHECK(f.brushes.size() == a.stock().rows);
     for (const LibraryFace::BrushRow& r : f.brushes) CHECK(r.stroke);
-    auto has = [&](const std::string& id) { return bool(a.previews.find({a.library.find(id)->brush.make, a.stock().w - GROUPS_W, SAMPLE_H, a.scale})); };
+    auto has = [&](const std::string& id) {
+        return bool(a.previews.find({a.library.find(id)->brush.make, a.stock().w - GROUPS_W, SAMPLE_H, a.scale}));
+    };
     CHECK(has("a1"));
     CHECK_FALSE(has(s.brushes(0).back()));
     CHECK_FALSE(has("h1"));
@@ -743,8 +746,9 @@ TEST_CASE("the brushes in the lists have their strokes, and only those that are 
 }
 
 TEST_CASE("the library fits into every window, and each of its buttons can be reached there") {
-    for (const auto& [w, h, scale] : {std::tuple{1280.0, 800.0, 1.0}, std::tuple{900.0, 600.0, 1.0}, std::tuple{2560.0, 1600.0, 2.0}, std::tuple{1800.0, 1200.0, 2.0},
-                                      std::tuple{1280.0, 800.0, 2.0}, std::tuple{640.0, 480.0, 1.0}, std::tuple{480.0, 320.0, 1.0}, std::tuple{3840.0, 2160.0, 1.0}}) {
+    struct Window { double w, h, scale; };
+    for (const auto& [w, h, scale] : {Window{1280, 800, 1}, Window{900, 600, 1}, Window{2560, 1600, 2}, Window{1800, 1200, 2}, Window{1280, 800, 2},
+                                      Window{640, 480, 1}, Window{480, 320, 1}, Window{3840, 2160, 1}}) {
         CAPTURE(w);
         CAPTURE(scale);
         Somebody s(w, h, scale);

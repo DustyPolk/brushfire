@@ -57,7 +57,9 @@ std::string hint_for(const App& a, Act act) {
         case Act::Change: return "Change " + brush_name + " in the studio (Ctrl+B)";
         case Act::Copy: return "Make a copy of " + brush_name;
         case Act::SendBrush: return "Export " + brush_name + " to a file";
-        case Act::Pin: return a.library.is_pinned(brush->id) ? "Take " + brush_name + " off the Brush panel" : "Pin " + brush_name + " to the Brush panel";
+        case Act::Pin:
+            if (a.library.is_pinned(brush->id)) return "Take " + brush_name + " off the Brush panel";
+            return "Pin " + brush_name + " to the Brush panel";
         case Act::NameBrush: return "Give " + brush_name + " another name";
         case Act::DeleteBrush: return "Delete " + brush_name;
         case Act::NameSet: return "Give " + set_name + " another name";
@@ -83,13 +85,15 @@ std::string hint_for(const App& a, const std::string& dragged) {
     if (!goal) return "Drag " + name + " to another place in a list, or onto a set";
     if (goal->kind != Goal::OnGroup) return "Let go to put " + name + " there";
     const Group g = a.groups()[goal->n];
-    return g.kind == Group::Set ? "Let go to move " + name + " to " + quoted(a.library.set(g.set)->name) : "Let go to pin " + name + " to the Brush panel";
+    if (g.kind != Group::Set) return "Let go to pin " + name + " to the Brush panel";
+    return "Let go to move " + name + " to " + quoted(a.library.set(g.set)->name);
 }
 
 std::string hint_of(const App& a) {
     const bool searches = !a.browse.search.text.empty();
     const size_t found = searches ? a.stock().brushes : 0;
-    const std::string finds = "Found " + many(found, "brush") + (found > 0 && a.browse.types == Browse::Types::Search ? ". Enter takes the first one." : "");
+    const char* const next = found > 0 && a.browse.types == Browse::Types::Search ? ". Enter takes the first one." : "";
+    const std::string finds = "Found " + many(found, "brush") + next;
     if (const std::string dragged = a.dragged(); !dragged.empty()) return hint_for(a, dragged);
     if (const std::optional<Spot> hover = on(a, Panel::Library)) {
         switch (hover->what) {
@@ -145,8 +149,10 @@ std::vector<Part> library_parts(const Stock& s) {
     const double lists = s.foot() - LISTS_Y, wide = s.w - GROUPS_W;
     if (s.groups > s.groups_in_sight()) out.push_back({{What::GroupBar}, {GROUPS_W - 10, LISTS_Y, 10, lists}});
     if (s.brushes > s.in_sight()) out.push_back({{What::EntryBar}, {s.w - 10, LISTS_Y, 10, lists}});
-    for (size_t i = 0; i < s.groups_in_sight(); i++) out.push_back({{What::Group, s.first_group + i}, {0, LISTS_Y + double(i) * GROUP_H, GROUPS_W, GROUP_H}});
-    for (size_t i = 0; i < s.in_sight(); i++) out.push_back({{What::Entry, s.first + i}, {GROUPS_W, LISTS_Y + double(i) * ENTRY_H, wide, ENTRY_H}});
+    for (size_t i = 0; i < s.groups_in_sight(); i++)
+        out.push_back({{What::Group, s.first_group + i}, {0, LISTS_Y + double(i) * GROUP_H, GROUPS_W, GROUP_H}});
+    for (size_t i = 0; i < s.in_sight(); i++)
+        out.push_back({{What::Entry, s.first + i}, {GROUPS_W, LISTS_Y + double(i) * ENTRY_H, wide, ENTRY_H}});
 
     const double below = s.foot() + (BUTTONS_H - ICON_W) / 2;
     for (size_t i = 0; i < SET_ACTS; i++) add(SET_BUTTONS[i], {6 + double(i) * ICON_STEP, below, ICON_W, ICON_W});
@@ -279,12 +285,14 @@ Board LibraryFace::draw(const Font& font) const {
             else {
                 box(b, p.at, 2, {0x202020});
                 b.frame(p.at.x, p.at.y, p.at.w, p.at.h, 2, 1, {WHITE, lit ? 0.4 : 0.15});
-                const std::string& text = search.text.empty() ? "Search" : search.text;
-                b.text(font, font.fit(text, 12.5, p.at.w - 8 - left - right), p.at.x + 4 + left, p.at.y + 15.5, 12.5, {search.text.empty() ? SOFT : TEXT});
+                const bool none = search.text.empty();
+                const std::string text = font.fit(none ? "Search" : search.text, 12.5, p.at.w - 8 - left - right);
+                b.text(font, text, p.at.x + 4 + left, p.at.y + 15.5, 12.5, {none ? SOFT : TEXT});
             }
             b.icon(icons::ZOOM, p.at.x + 5, y, 14, 2.4, {SOFT});
             // It is on the field, whose parts come after its own.
-            if (stock.searches) b.icon(icons::CROSS, p.at.x + p.at.w - 18, y, 14, 2.4, {hover == Spot{What::Act, uint64_t(Act::EndSearch)} ? WHITE : SOFT});
+            const bool ends = hover == Spot{What::Act, uint64_t(Act::EndSearch)};
+            if (stock.searches) b.icon(icons::CROSS, p.at.x + p.at.w - 18, y, 14, 2.4, {ends ? WHITE : SOFT});
             continue;
         }
         if (p.spot.what != What::Act) continue;
