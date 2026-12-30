@@ -1,0 +1,55 @@
+// One stamp of a brush with everything about it decided, and what it leaves on a tile.
+//
+// The walker decides where stamps lie and what they are like. In here they only turn into numbers: how much of each pixel
+// the stroke covers and, for the brushes that need it, in which color and how far from the rim.
+#pragma once
+
+#include "paint/cover.hpp"
+#include "paint/gray.hpp"
+#include "paint/recipe.hpp"
+
+namespace paint {
+
+// Turns a way on the canvas, in places, into one on a picture: u = xx * x + xy * y, and v = yx * x + yy * y.
+struct Turned { float xx = 0, xy = 0, yx = 0, yy = 0; };
+
+struct Stamp {
+    double x = 0, y = 0;   // its middle, on the canvas
+    float extent = 0;      // nothing of it is farther from there than this, in places
+    Tip round;             // what it looks like if the brush has no picture
+    Turned tip;            // or how the picture lies there. The sides of a picture are 1 from its middle
+    float flow = 1;        // how much of the way to the opacity it goes
+    float opacity = 1;
+    int halvings = 0;      // it is a half, a quarter ... of a stamp. Below 0 it stands for two, four ...
+    float gain = 1;        // makes the faint parts stronger: the tip and its grain times this, and at most 1
+    float ink[3] = {};     // red, green and blue from 0 to 255, for a brush whose stamps have colors of their own
+    Turned grain;          // from the canvas to pixels of the grain
+    float grain_x = 0, grain_y = 0;  // the pixel of the grain that is in the middle of the stamp
+    float depth = 1;       // of the grain
+    struct Core { double x = 0, y = 0, radius = 0; } done;  // a circle on the canvas that needs no more, see `Disc`
+};
+
+// What the stamps of a stroke have in common.
+struct Kit {
+    Glaze glaze = Glaze::Uniform;  // those that blend are like Uniform and Intense here
+    const Copies* tip = nullptr;   // the picture, none for a round tip
+    const Copies* depth = nullptr; // how deep inside of the picture each place is, if the rim is wanted
+    const Copies* grain = nullptr; // only one that goes along with the stamps
+    Cut cut = Cut::Multiply;       // what that does to them
+    float grain_gain = 1, grain_lift = 0;  // its brightness and contrast: each of its numbers times this, and so much more
+};
+
+// The planes that a brush needs of a tile, AREA numbers each.
+struct Planes {
+    float* amount = nullptr;  // how much of each pixel is covered
+    float* color = nullptr;   // four of them: red, green and blue times the fourth, which says how much color is there
+    float* rim = nullptr;     // how far inside of the stroke a pixel is: 0 at its rim, and 1 in the middle of a stamp
+};
+
+// Lays a stamp on a tile whose corner is at `ox`, `oy` on the canvas. Says whether it is on it at all.
+bool lay_stamp(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, double ox, double oy);
+
+// A round tip as a picture, for stamps that are flattened. Each hardness is made once and kept.
+Picture round_picture(float hard);
+
+}  // namespace paint

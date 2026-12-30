@@ -1,0 +1,32 @@
+// What becomes of all that a stroke covers before it goes onto the layer: its rim, the second brush, the grain, and how its
+// paint goes together with what is there.
+#pragma once
+
+#include "paint/stamp.hpp"
+
+namespace paint {
+
+struct Finish {
+    uint32_t paint = 0;           // 0 rubs out. Not used if the stamps have colors of their own
+    float opacity = 1;
+    bool keeps = false;           // the layer is locked, so its alpha stays
+    Tone tone = Tone::Normal;
+    // The rim. How wide it is goes with how strong it is, see docs/brush-suite.md.
+    float wet = 0, burnt = 0;
+    Tone burnt_tone = Tone::Multiply;
+    Cut second = Cut::Multiply;   // what the second brush does to the first one
+    Paper paper;                  // see `blend`
+    const Copies* grain = nullptr;  // only one that lies still on the canvas
+    Cut cut = Cut::Multiply;
+    float depth = 1, grain_gain = 1, grain_lift = 0;
+    Turned lies;                  // from the canvas to pixels of the grain
+    double grain_x = 0, grain_y = 0;  // the pixel of the grain at the corner of the tile
+    float level = 0, sharp = 1;   // what is covered less than the level is cut away, with an edge as steep as that. 0 for none
+    const Noise* noise = nullptr; // see `blend`
+};
+
+// Paints a patch of a tile. `before` is empty if there was no tile, and `second` is null if there is no second brush. The
+// alpha of `beside` holds paint off, all of it at 255.
+void finish(uint32_t* to, const Pixels& before, const Planes& planes, const float* second, Patch on, const Finish& how, const uint32_t* beside = nullptr);
+
+}  // namespace paint

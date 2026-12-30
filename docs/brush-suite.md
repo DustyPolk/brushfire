@@ -1,0 +1,221 @@
+# The brush suite
+
+Brushfire had six tools. With the suite the user has as many brushes as they like: a library to keep them in, a studio to make them in, and
+files to share them. This says what a brush is made of, what each setting does to the pixels, how the engine goes about it, and what the
+files hold. `docs/brushes.md` still says how the round tip and the six first brushes work.
+
+The studio of Procreate is the model, because it is the one that most makers of brushes know. Its handbook describes the settings but gives no
+formulas, so the formulas here are ours. Nothing was taken from the program itself: no code, no pictures, no brushes, and nothing that anybody
+found out by taking it apart.
+
+## What it has to do
+
+1. With only a mouse, somebody opens the library, makes a brush, picks a tip and a grain, changes any setting and sees the strokes on the pad
+   change at once, saves, paints, closes the app, opens it again and finds the brush as it was.
+2. Files of Procreate (`.brush`, `.brushset`), Photoshop (`.abr`) and GIMP (`.gbr`, `.gih`) come in, and what could not be taken over is said.
+   A damaged file is refused with a reason and never brings the app down.
+3. The six first brushes paint the same pixels as before, to the bit.
+4. A stroke is the same whether it was painted ahead of the hand or not, however the reports of the hand were split up, and with GCC and Clang.
+5. A brush of 500 px paints within the time of a picture (7 ms at 144 Hz) as far as its settings allow, and how far that is has been measured.
+
+## What a brush is
+
+A **recipe** (`paint/recipe.hpp`) is all that the maker of a brush decides: some numbers, two pictures (tip and grain), a bent line for the
+pressure, and perhaps a second recipe. It never changes once it is made. Whoever changes a setting makes another one. So strokes, previews and
+the library can all hold on to the same one, and undoing in the studio is going back to an older one.
+
+A **brush** (`paint/brush.hpp`) is a recipe in the hand of the user: together with how the sliders for size, opacity, smoothing, hardness and
+flow stand.
+
+A new recipe is a plain round brush, and in it every setting that is not one of the sliders does nothing. That is a rule: a file leaves out what
+is not set, and a brush pays only for what it uses.
+
+All settings that are numbers are in one table (`settings()`). It has the key that files use, the name, a sentence that says what it does, the
+limits, and why it does nothing in a brush that is like this one. The studio draws its sliders from the table, files are read and written by it,
+and tests go through it. A new setting is a member of the recipe, a row in the table, and a formula in the engine.
+
+## What the settings do
+
+Each place on the way of the hand gives these numbers:
+
+| | |
+| --- | --- |
+| `p` | pressure from 0 to 1, bent by the line of the brush. A mouse has 1 |
+| `lean` | the tilt from 0 to 1: `smoothstep(tilt_from, tilt_from + 30°, tilt)` |
+| `v` | the speed from 0 to 1: `s / (s + 1.2)`, with `s` in pixels of the screen per millisecond |
+| `way`, `left` | how far it is from the start of the stroke and from its end |
+| `dir` | the direction of the stroke in turns, smoothed over 6 px of the screen or a tenth of the width, whichever is more |
+| `luck(X)` | chance, from 0 to 1, for this stamp and for thing X (`paint/chance.hpp`). `sway(X)` is the same from -1 to 1 |
+
+Most influences go by one function. `k(a, x) = 1 - a (1 - x)` for `a` from 0 to 1: it takes all of `x` to keep the whole. For `a` below 0 it is
+`k(-a, 1 - x)`: here `x` takes away.
+
+**Stamps.** A stroke is a row of stamps, as before. For each one:
+
+- width `W = min(size · k(pressure_size, p) · (1 + tilt_size · lean), 500) · k(speed_size, 1 - v) · (1 - size_jitter · luck) · taper`
+- opacity `o = k(pressure_opacity, p) · (1 - tilt_opacity · lean) · k(speed_opacity, 1 - v) · (1 - opacity_jitter · luck) · taper · fall off`.
+  The opacity slider counts for the stroke as a whole, not for a stamp.
+- flow `f = flow · k(pressure_flow, p)`
+- bleed `gain = 1 / (1 - 0.95 min(pressure_bleed · p + tilt_bleed · lean, 1))`. The tip and its grain are made so much stronger, up to 1.
+- angle in turns `angle / 360 + rotation · dir + (toward or twist, if turned_by says so) + angle_jitter · sway / 2`, and `luck` of the stroke if
+  it is randomized. With `upright`, the turn of the canvas is taken out, and its mirror too.
+- height of the tip `H = roundness · k(pressure_roundness, p) · k(tilt_roundness, 1 - lean) · (1 - roundness_jitter · luck)` and width
+  `1 - width_jitter · luck`, both as parts of `W` and at least 0.03
+- a flip across and along for half of the stamps, if wanted
+
+**Gaps.** The next stamp is `spacing · W' · (1 + 2 spacing_jitter · luck) · (1 + 3 speed_spacing · v)` further on. `W'` is how wide the flattened
+tip is in the direction of the stroke. A gap below half a pixel is doubled until it is not, and then each stamp counts for so many more, so that
+the paint stays as dense. A round, hard tip whose spacing is 25 % or less gets its gap halved as in `docs/brushes.md`. With a wider spacing the
+user wants to see stamps, so it does not.
+
+**Place.** A stamp lies `lateral_jitter · sway · W` beside the way and `linear_jitter · sway · W` along it. `count` stamps lie on each place, of which
+`count_jitter` leaves out some: `max(1, round(count · (1 - count_jitter · luck)))` are left.
+
+**Taper.** The ends are `taper_start` and `taper_end` widths long, by the slider for the size, and at most 1500 px each. If the stroke is shorter
+than both together, both shrink so that they fit. So a short stroke is a leaf, and a dot is a whole stamp. With `x` from 0 at the very end to 1
+where the taper stops, `e = (1 - tip) x + tip √(x (2 - x))`. The width gets `1 - taper_size (1 - e)`, and the opacity the same with `taper_opacity`.
+
+**Fall off.** The opacity gets `max(0, 1 - way / (size · (0.5 + 60 (1 - fall_off)²)))`.
+
+**Glaze.** How stamps add up. `t` is the tip at a pixel, times grain and bleed, and `c` how much the stroke covers there:
+
+| | |
+| --- | --- |
+| light | `c = max(c, t f o)`: only the strongest stamp counts |
+| uniform | `c += t f (o - c)` if `c < o`: never beyond the opacity. The six first brushes do this |
+| intense | `c += t f o (1 - c)`: goes on up to full |
+| heavy | the same twice: `v = t f o`, `c += (1 - (1 - v)²) (1 - c)` |
+| uniform and intense blending | like the two above, but onto wet paint, see below |
+
+**Grain.** A picture that repeats. One of its pixels is `G = grain_scale · (1 + grain_zoom (size / 256 - 1))` places wide. Brightness `b` and contrast `c`
+make `g = clamp((m - 0.5) (1 + c) / (1.02 - c) + 0.5 + b)` of a pixel `m`, and `1 - m` takes its place if it is inverted.
+
+- One that lies still is cut out of the stroke as a whole, once per picture. So it keeps its contrast however close the stamps are.
+- One that moves is cut out of each stamp. With `movement` at 100 % it rolls along as if it lay still, at 0 one patch is dragged along into streaks.
+  `grain_rotation` turns it with the direction. Depth goes by `grain_depth · k(…pressure, p) · k(…tilt, lean) · (1 - …jitter · luck)`, but not below
+  `grain_depth_least` of it. Each stroke begins on another place of the grain, unless that is turned off.
+
+**Cuts.** How a grain `m` or a second brush `m` acts on `a`. The result is `a + (r - a) · depth`, within 0 and 1, except for the two that say so:
+
+| | `r` | | `r` |
+| --- | --- | --- | --- |
+| multiply | `a m` | overlay | `a < ½ ? 2am : 1 - 2(1-a)(1-m)` |
+| darken | `min(a, m)` | color dodge | `a / (1 - m)` |
+| color burn | `1 - (1 - a) / m` | lighten | `max(a, m)` |
+| linear burn | `a + m - 1` | screen | `a + m - a m` |
+| subtract | `a - m` | difference | `abs(a - m)` |
+| hard mix | `a + m ≥ 1`, within ⅛ | divide | `a / m` |
+| height | `(a - d (1 - m)) / (1 - 0.9 d)`, with the depth `d` in it | normal | `m` |
+| linear height | `q = a (1 + 11 d)`, `n = 1 - d (1 - m)`: `q < 1 ? q n : q - 1 + n` | | |
+
+The right column can add paint, but never where the stroke has none: `r` counts `min(1, 8a)`.
+
+**Edges.** `e` is how deep a pixel is inside of the stroke, 0 at the rim of a stamp and 1 in its middle, and the deepest of all stamps counts. For a
+picture that comes from a map of how far each place is from its outline. `S` is smoothstep. Wet edges leave `c · S(0, 0.6 wet, e)`. Burnt edges lay
+the paint over itself in the burnt mode, by `burnt · (1 - S(0, 0.1 + 0.4 burnt, e))`.
+
+**Threshold.** `clamp((c - level) · sharp + ½)`, where `sharp` is half as many as the soft edge of the tip has pixels, so that the cut has one smooth
+pixel.
+
+**Order.** Wet edges, second brush, still grain, paper, threshold, opacity, the selected area, and last the blend mode over what was on the layer.
+
+**Color.** For each stamp, or once for the stroke: hue `+ amount · sway / 2` turns, saturation `amount · luck` of the way to a chance one, `amount · luck`
+of the way to white, black and the second color. By pressure and by tilt `x`: hue `+ amount · x`, saturation `· k(amount, x)`, brightness `|amount| · x`
+of the way to white (above 0) or black, second color `amount · x` of the way (above 0) or `|amount| (1 - x)`. Hue and saturation are those of HSV.
+
+**Second brush.** It has stamps, gaps, chance and grain of its own along the same way, and is `second_size` times as big. How much it covers is cut
+out of the first one with `second_mode`. Its colors, sliders and edges do not count.
+
+**Wet mix.** A wet stamp changes the pixels themselves, as Blend does. The brush carries 16 colors `H` in a row across the direction of the stroke.
+For each stamp, `K` is the mean of the canvas under each sixteenth, and with `m = (1 - dilution) · e^(-way / (8 size · charge / (1 - charge)))`:
+
+    H = pull · H + (1 - pull) · K
+    ink = m · paint + (1 - m) · H
+    pixel += (ink - pixel) · t f · attack
+
+Uniform blending keeps to the opacity by the coverage `c`, which it gathers as well. `grade` changes the contrast of tip and grain, and `blur` first
+moves each pixel toward the mean around it.
+
+**Steadiness.** Streamline is the smoothing that was there before. Stabilization is the mean of where the hand was within a time of up to 0.6 s.
+Motion filtering is a rope: the tip only follows once the hand has pulled it taut, up to 60 px of the screen, and expression lets it follow
+earlier. Pressure smoothing gives the pressure a delay of up to 0.4 s. When the hand lets go, the line goes on to where it was.
+
+## How a stroke is made
+
+`Trail` turns reports of the hand into a smooth way. A `Walker` for each of the two brushes goes along it and decides on stamps. `lay_stamp`
+turns them into planes of numbers per tile, and `finish` paints the tile from those and from what was on it before the stroke.
+
+- A brush has only the planes that it needs: coverage; four for colors of its own; one for the rim; one for the second brush. A plain round brush
+  uses the loops that were there before, so its pixels stay the same.
+- Each picture is painted ahead to the hand, and that is taken back afterwards. All planes, the walker and the row of wet colors take part in this.
+- What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that follows a direction.
+  Until then these stamps are laid anew with each picture.
+- Numbers of chance come from the stroke, the number of the stamp and what they are for. So a stamp keeps its jitter from one picture to the next.
+- Stamps are gathered and laid tile by tile. No tile needs another one, so tiles can be shared out to the cores of the processor, and that cannot
+  change a pixel.
+- Only `+ - · ÷ √` go into pixels, never `sin`, `exp` or `pow` of the system, which differ in the last bit between computers.
+- A picture is read from smaller copies of itself, each half as big as the one before, from the smallest one that is not smaller than the stamp.
+  Between four pixels it goes evenly. If a stamp is flat, several places are read across it.
+
+## Files
+
+A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pictures/`:
+
+    {
+      "brushfire": 1,
+      "set": "Inks",
+      "brushes": [
+        {
+          "name": "Dry ink", "maker": "", "note": "",
+          "settings": {"spacing": 0.07, "glaze": "intense glaze", "sprays": false},
+          "pressure": [[0, 0], [0.4, 0.7], [1, 1]],
+          "tip": {"file": "pictures/0.png", "name": "Blot"},
+          "grain": {"file": "pictures/1.png", "name": "Rough paper"},
+          "second": {"settings": {}},
+          "origin": {"name": "Dry ink", "settings": {}}
+        }
+      ]
+    }
+
+- `set` is only there for a set. `second` is written like a brush, and so is `origin`: what "Reset" leads back to, if that is not the same.
+- Settings are named by their keys, choices are words, and what is as in a new recipe is left out. What is missing is as in a new recipe, a key that
+  this version does not know is passed over, and a number beyond its limits is taken to them.
+- A file with a higher number after `brushfire` is refused, as it was made by a newer version.
+- Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.
+
+The library is a folder, `brushfire/brushes/` in `$XDG_DATA_HOME` or `~/.local/share`. `library.json` has the sets, the order, the pinned and the last
+brushes and how the sliders stand. Each brush that the user made or changed is a `.firebrush` file of its own, named by its id. The brushes that
+come with the app are in the app, and are only written once they are changed. A file that `library.json` does not know, because somebody put it
+there, comes into a set named "Found". Files are replaced in one step, so a crash leaves the old one or the new one.
+
+## The library and the studio
+
+The **Brush panel** keeps its place and its look. Its rows are the pinned brushes, at first the six that were there before, on the keys 1 to 9. A
+brush that is not pinned gets a row of its own while it is in the hand. Two new icons in its title open the library and the studio.
+
+The **library** is a large panel beside it. The sets are on the left, with "Pinned" and "Recent" on top, and the brushes of the chosen one on the right,
+each with its name and a stroke that the engine painted. A click takes a brush, a double click opens it in the studio, and dragging puts it
+elsewhere or into another set. There are a search field, and buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted
+last can be brought back, and so can every brush that came with the app.
+
+The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
+is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at
+first there are some on it already, drawn with rising and falling pressure. So somebody with a mouse sees what a pen would do. Below the
+settings a line says what the one under the pointer does, and why it does nothing if that is so. Numbers can be typed. A double click takes a
+setting back to what a new brush has. Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is
+drawn on the canvas.
+
+A mouse has no pressure. If the user turns it on, the app makes it up from the speed: slow is firm and fast is light, with a soft start. That is off at
+first, so a mouse paints as it did.
+
+## What comes with the app
+
+About fifty brushes in sets: Basics (the six), Inking, Sketching, Painting, Wet, Airbrushes, Textures and Effects. Their tips and grains are made by
+formulas of our own when they are first asked for, so there is no picture whose license could be in doubt.
+
+## What is left out for now
+
+- Settings that only a pen can use and that need one to be judged: gradation by tilt, size by twist, hover.
+- Materials for painting on 3D models, and blending by luminance.
+- The older taper of Procreate, and how its app-wide smoothing adds up with that of a brush.
+- Libraries beside the one library. Sets do for now.
