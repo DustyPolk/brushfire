@@ -181,6 +181,44 @@ TEST_CASE("brushes that came with the app can all be brought back") {
     CHECK(l.bring_back_shipped() == 0);
 }
 
+TEST_CASE("the library says what can be brought back") {
+    Library l = usual();
+    CHECK_FALSE(l.removed_last());
+    CHECK(l.missing() == 0);
+    l.remove("ink");
+    CHECK(l.removed_last() == "Ink");
+    CHECK(l.missing() == 1);
+    const std::string set = l.add_set("Mine");
+    l.add(named("A"), set);
+    l.remove_set(set);
+    CHECK(l.removed_last() == "Mine");
+    CHECK(l.missing() == 1);
+    l.bring_back();
+    CHECK(l.removed_last() == "Ink");
+    l.bring_back_shipped();
+    CHECK(l.missing() == 0);
+    CHECK_FALSE(l.removed_last());
+}
+
+TEST_CASE("what the user made of a brush that came with the app is not lost when that one comes back") {
+    Library l({{"ink", "Basics", basic(Tool::Ink)}, {"pencil", "Basics", basic(Tool::Pencil)}});
+    Recipe mine = *l.find("ink")->brush.make;
+    mine.spacing = 0.5f;
+    l.change("ink", mine);
+    l.add(named("A"), l.add_set("Mine"));
+    l.remove_set("basics");
+    CHECK(l.bring_back_shipped() == 2);
+    CHECK(l.find("ink")->brush.make == basic(Tool::Ink));
+    CHECK(l.removed_last() == "Basics");
+    CHECK(l.bring_back());
+    CHECK(l.sets().size() == 2);
+    REQUIRE(l.set("basics")->brushes.size() == 3);
+    const Entry& back = *l.find(l.set("basics")->brushes[2]);
+    CHECK(back.brush.make->name == "Ink");
+    CHECK(back.brush.make->spacing == 0.5f);
+    CHECK_FALSE(back.built_in);
+}
+
 TEST_CASE("a library that was put away comes back the same") {
     Library l = usual();
     const std::string set = l.add_set("Mine");

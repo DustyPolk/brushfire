@@ -230,29 +230,35 @@ bool Library::remove_set(std::string_view id) {
     return true;
 }
 
+std::optional<std::string> Library::removed_last() const {
+    if (gone_.empty()) return {};
+    const Gone& g = gone_.back();
+    return g.set ? g.set->name : g.entries[0].brush.make->name;
+}
+
 bool Library::bring_back() {
     if (gone_.empty()) return false;
     Gone g = std::move(gone_.back());
     gone_.pop_back();
-    // It may have come back in another way since then.
-    std::erase_if(g.entries, [&](const Entry& e) { return find(e.id); });
-    if (g.set) {
-        std::erase_if(g.set->brushes, [&](const std::string& id) { return find(id); });
-        sets_.insert(sets_.begin() + long(std::min(g.at, sets_.size())), *g.set);
-    }
-    for (const Entry& e : g.entries) {
-        entries_.insert_or_assign(e.id, e);
-        removed_.erase(e.id);
-        if (!g.set) {
-            Set* to = open_set(g.from);
-            put((to ? to : &sets_.front())->brushes, e.id, g.at);
-        }
+    if (g.set && !set(g.set->id)) sets_.insert(sets_.begin() + long(std::min(g.at, sets_.size())), Set{g.set->id, g.set->name});
+    for (Entry& e : g.entries) {
+        const auto pin = std::find(g.pins.begin(), g.pins.end(), e.id);
+        // One that came with the app may be there again the way it came. This one lies beside it then.
+        if (find(e.id)) e.id = fresh_id("brush"), e.built_in = false;
+        Set* to = open_set(g.set ? g.set->id : g.from);
+        if (!to) to = &sets_.front();
+        put(to->brushes, e.id, g.set ? to->brushes.size() : g.at);
         // To its place among the pinned ones, if there is still room.
-        const auto was = std::find(g.pins.begin(), g.pins.end(), e.id);
-        if (was != g.pins.end() && pins_.size() < MOST_PINS) put(pins_, e.id, size_t(was - g.pins.begin()));
+        if (pin != g.pins.end() && pins_.size() < MOST_PINS) put(pins_, e.id, size_t(pin - g.pins.begin()));
+        removed_.erase(e.id);
+        entries_.insert_or_assign(e.id, e);
     }
     state_++;
     return true;
+}
+
+size_t Library::missing() const {
+    return size_t(std::count_if(shipped_.begin(), shipped_.end(), [&](const Shipped& s) { return !find(s.id); }));
 }
 
 size_t Library::bring_back_shipped() {
@@ -263,6 +269,11 @@ size_t Library::bring_back_shipped() {
         n++;
     }
     removed_.clear();
+    // What is there again just as it was removed needs no other way back.
+    std::erase_if(gone_, [&](Gone& g) {
+        const size_t some = std::erase_if(g.entries, [&](const Entry& e) { return find(e.id) && *find(e.id)->brush.make == *e.brush.make; });
+        return some > 0 && g.entries.empty();
+    });
     if (n > 0) state_++;
     return n;
 }
