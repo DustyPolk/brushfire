@@ -144,23 +144,32 @@ const Copies& Gray::depth() const {
     const uint16_t* const texels = from->first();
     uint16_t strongest = 1;
     for (int y = 0; y < side; y++) for (int x = 0; x < side; x++) strongest = std::max(strongest, texels[y * from->stride + x]);
-    std::vector<double> squares(size_t(wide) * size_t(wide), 0);
-    for (int y = 0; y < side; y++)
-        for (int x = 0; x < side; x++)
-            if (texels[y * from->stride + x] >= strongest / 4) squares[size_t(y + 1) * size_t(wide) + size_t(x + 1)] = 1e9;
-    std::vector<double> line(size_t(wide), 0);
-    for (int y = 0; y < wide; y++) {
-        const auto row = squares.begin() + y * wide;
-        line.assign(row, row + wide);
-        nearest(line);
-        std::copy(line.begin(), line.end(), row);
-    }
-    double most = 1;
-    for (int x = 0; x < wide; x++) {
-        for (int y = 0; y < wide; y++) line[size_t(y)] = squares[size_t(y) * size_t(wide) + size_t(x)];
-        nearest(line);
-        for (int y = 0; y < wide; y++) squares[size_t(y) * size_t(wide) + size_t(x)] = line[size_t(y)], most = std::max(most, line[size_t(y)]);
-    }
+    std::vector<double> squares, line;
+    // Each place has a way of its own, which `own` gives the square of. Now it gets the shortest one, there itself or by going to
+    // another place and on with the way of that. Says how long the longest is.
+    auto shorten = [&](auto own) {
+        squares.assign(size_t(wide) * size_t(wide), 0);
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+                squares[size_t(y + 1) * size_t(wide) + size_t(x + 1)] = own(double(texels[y * from->stride + x]) / strongest);
+        for (int y = 0; y < wide; y++) {
+            const auto row = squares.begin() + y * wide;
+            line.assign(row, row + wide);
+            nearest(line);
+            std::copy(line.begin(), line.end(), row);
+        }
+        double most = 0;
+        for (int x = 0; x < wide; x++) {
+            for (int y = 0; y < wide; y++) line[size_t(y)] = squares[size_t(y) * size_t(wide) + size_t(x)];
+            nearest(line);
+            for (int y = 0; y < wide; y++) squares[size_t(y) * size_t(wide) + size_t(x)] = line[size_t(y)], most = std::max(most, line[size_t(y)]);
+        }
+        return most;
+    };
+    // The outline is where a quarter of the strongest paint is left. With the way from there to the deepest place it is known how far
+    // full paint is from none, and weaker paint is as much nearer to it.
+    const double far = shorten([](double much) { return much >= 0.25 ? 1e9 : 0; });
+    const double most = std::max(shorten([&](double much) { return much * much * far; }), 1.0);
     depth_ = std::make_unique<Copies>();
     depth_->levels.push_back(level(side, side, [&](int x, int y) {
         return uint16_t(std::sqrt(squares[size_t(y + 1) * size_t(wide) + size_t(x + 1)] / most) * FULL + 0.5);

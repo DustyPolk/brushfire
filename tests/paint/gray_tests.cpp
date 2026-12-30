@@ -42,6 +42,23 @@ TEST_CASE("the depth of a tip knows holes, and the outline of a faint picture as
     CHECK(at(l, 0, 0) < 0.1);
 }
 
+TEST_CASE("the depth of a soft tip goes evenly down to where its paint ends") {
+    auto paint = [](int x, int y = 128) { return std::pow(std::max(1 - std::hypot(x + 0.5 - 128, y + 0.5 - 128) / 120, 0.0), 2); };
+    std::vector<uint8_t> px;
+    for (int y = 0; y < 256; y++)
+        for (int x = 0; x < 256; x++) px.push_back(uint8_t(paint(x, y) * 255 + 0.5));
+    const Gray g(256, 256, std::move(px));
+    const Copies::Level& l = g.depth().levels.front();
+    CHECK(at(l, 127, 128) > 0.95);
+    for (int x = 1; x < 128; x++) {
+        CAPTURE(x);
+        CHECK(at(l, x, 128) >= at(l, x - 1, 128));
+        CHECK(at(l, x, 128) - at(l, x - 1, 128) < 0.02);
+        if (paint(x) == 0) CHECK(at(l, x, 128) == 0);
+        if (paint(x) > 0.05) CHECK(at(l, x, 128) > 0.04);  // no part of the paint that can be seen lies outside
+    }
+}
+
 TEST_CASE("nothing at all has no depth") {
     const Gray g(8, 8, std::vector<uint8_t>(64, 0));
     const Copies::Level& l = g.depth().levels.front();
