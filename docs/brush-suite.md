@@ -186,7 +186,9 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
 The library is a folder, `brushfire/brushes/` in `$XDG_DATA_HOME` or `~/.local/share`. `library.json` has the sets, the order, the pinned and the last
 brushes and how the sliders stand. Each brush that the user made or changed is a `.firebrush` file of its own, named by its id. The brushes that
 come with the app are in the app, and are only written once they are changed. A file that `library.json` does not know, because somebody put it
-there, comes into a set named "Found". Files are replaced in one step, so a crash leaves the old one or the new one.
+there, comes into a set named "Found". Files are replaced in one step, so a crash leaves the old one or the new one. A file of
+another kind, or with several brushes, is moved into `taken/` once its brushes have files of their own. What the app could not
+read, or did not write itself, is never written over or deleted: it gets another name that ends in `.kept` or `-kept.firebrush`.
 
 ## The library and the studio
 
