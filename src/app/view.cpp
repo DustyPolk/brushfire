@@ -73,7 +73,7 @@ View::Session::Session() {
     }
 }
 
-View::View(look::Font font, int w, int h) : font_(std::move(font)), samples_(Samples::make(1)) {
+View::View(look::Font font, int w, int h) : font_(std::move(font)) {
     window_.reset(SDL_CreateWindow("Brushfire", w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
     if (!window_) throw NoWindow("open a window");
     renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
@@ -129,7 +129,6 @@ void View::draw(App& a) {
     now_++;
     draw_canvas(a);
     draw_lines(a);
-    if (samples_.scale != Samples::scale_for(a.scale)) samples_ = Samples::make(a.scale);
     draw_panels(a);
     set_cursor(a.cursor());
     set_title(a);
@@ -528,7 +527,7 @@ void View::show_pane(const Pane<Face>& p, double x, double y, double scale) {
 void View::draw_panels(const App& a) {
     const double s = a.scale;
     if (const auto f = a.frame(Panel::Area)) draw_pane(area_, a), show_pane(area_, f->x, f->y, s);
-    if (const auto f = a.frame(Panel::Brushes)) draw_pane(brushes_, a, samples_), show_pane(brushes_, f->x, f->y, s);
+    if (const auto f = a.frame(Panel::Brushes)) draw_pane(brushes_, a), show_pane(brushes_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Colors)) draw_pane(colors_, a), show_pane(colors_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Layers)) draw_pane(layers_, a), show_pane(layers_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Refs)) draw_pane(refs_panel_, a), show_pane(refs_panel_, f->x, f->y, s);

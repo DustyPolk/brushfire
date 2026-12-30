@@ -125,7 +125,6 @@ private:
     std::array<std::unique_ptr<SDL_Cursor, Drop<SDL_DestroyCursor>>, 3> cursors_;
     int most_ = 1 << 24;  // pixels on a side of a texture
     look::Font font_;
-    Samples samples_;
     std::unordered_map<Site, Slot, SiteHash> tiles_;
     std::vector<Texture> spare_;                  // tiles without a use, for the next ones
     std::unordered_map<uint64_t, Texture> refs_;  // reference images by their ids

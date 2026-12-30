@@ -72,8 +72,10 @@ constexpr double BAR_H = 48;
 constexpr double SLIDER_PAD = 10;  // from the sides of a slider's part to its ends
 constexpr double PANEL_W = 200, TITLE_H = 28, ROW_H = 30;
 // The list of tools is a bit tighter than the others, so that all panels fit under each other in a small window.
-constexpr double TOOL_H = 25, DRAWS_H = 28, BRUSHES_H = 240;
+constexpr double TOOL_H = 25, DRAWS_H = 28;
 constexpr double TIPS_H = 34;  // of the sliders between the tools and the draw modes
+constexpr double brushes_h(size_t rows) { return TITLE_H + double(rows) * TOOL_H + TIPS_H + DRAWS_H; }
+constexpr double SAMPLE_W = 92;  // of the stroke beside the name of a tool
 constexpr double COLORS_H = 302;
 constexpr double LIST_HEAD = 58, LIST_FOOT = 32;  // the panels of layers and references above and below their rows
 constexpr double LAYERS_FOOT = LIST_FOOT + 26;    // which is two rows of buttons there
@@ -90,7 +92,7 @@ constexpr size_t RECENTS = 8;
 // The parts of the panels. Where some overlap, the first one is meant, so small ones come before the row they are on.
 std::vector<Part> bar_parts(double w);  // what does not fit is left out, the last things first
 Frame bar_middle(double w);             // what is left between the two ends of the bar, for the name of the drawing
-std::vector<Part> brush_parts();
+std::vector<Part> brush_parts(size_t rows);
 std::vector<Part> color_parts();  // without the wheel, because it is round
 // With a row for each of these layers, from the top one down. A drawing's only layer cannot be deleted.
 std::vector<Part> layer_parts(const std::vector<uint64_t>& rows, bool only);

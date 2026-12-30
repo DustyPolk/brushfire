@@ -13,6 +13,7 @@
 #include "app/keys.hpp"
 #include "app/line.hpp"
 #include "app/panels.hpp"
+#include "app/previews.hpp"
 #include "paint/camera.hpp"
 #include "paint/drawing.hpp"
 #include "paint/library.hpp"
@@ -79,12 +80,14 @@ public:
     const paint::Brush& brush() const { return library.find(in_hand)->brush; }
     std::optional<Frame> frame(Panel p) const;  // where a panel is, in units; none while it is closed
     std::vector<Part> parts(Panel p) const;
+    std::vector<std::string> brush_rows() const;  // the brushes on the Brush panel: those that are pinned, and the one in the hand
     std::vector<uint64_t> rows() const;      // the layers that have a row in sight, from the top one down
     std::vector<uint64_t> ref_rows() const;  // the same for reference images
     size_t first_row() const;                // so many are above the first one in sight
     size_t first_ref_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
-    bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || holds<Ruling>(); }  // needs one picture after the other
+    bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || holds<Ruling>() || behind_; }  // needs one picture after the other
+    bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
     std::string name() const;        // of the drawing's file, or what a drawing without one is called
@@ -120,6 +123,7 @@ public:
     paint::Camera camera;
     paint::Library library{paint::shipped_brushes()};
     std::string in_hand = library.pins().front();  // the brush, which is always one of the library
+    Previews previews;
     Draws draws = Draws::Free;
     Outline outline = Outline::Freehand;            // around the next area that is selected
     paint::Joins joins = paint::Joins::New;         // and what becomes of the one that is
@@ -172,6 +176,9 @@ private:
 
     // Panels.
     void arrange();
+    void make_room();
+    double height_of(Panel p) const;
+    std::vector<Previews::Want> strokes_in_sight() const;
     Place kept_in(Place p) const;
     Place& place_of(Panel p) { return places_[size_t(p) - 1]; }
     const Place& place_of(Panel p) const { return places_[size_t(p) - 1]; }
@@ -272,6 +279,9 @@ private:
     std::vector<paint::Point> lasso_;         // what the line around something went through so far
     std::array<Place, 4> places_;             // Brush, Color, Layers and References
     bool tidy_ = true;                        // the app still sees to that itself
+    size_t pins_ = library.pins().size();     // what the panels below the Brush panel make room for: so many pinned brushes,
+    bool extra_ = false;                      // and one that is not
+    bool behind_ = false;
     bool refs_dismissed_ = false;             // the user closed the References panel by hand
     double scroll_ = 0, ref_scroll_ = 0;      // so many rows are above the ones in sight
     uint64_t scrolled_ns_ = 0;                // when that last changed by itself

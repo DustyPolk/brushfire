@@ -113,15 +113,16 @@ Frame bar_middle(double w) {
     return {TOOLS_W, 0, std::max(right - TOOLS_W, 0.0), BAR_H};
 }
 
-std::vector<Part> brush_parts() {
+std::vector<Part> brush_parts(size_t rows) {
     std::vector<Part> out;
     add_title(out, Panel::Brushes);
-    for (uint64_t i = 0; i < paint::TOOLS; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
-    constexpr double tips = BRUSHES_H - DRAWS_H - TIPS_H, half = PANEL_W / 2;
+    for (uint64_t i = 0; i < rows; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
+    const double tips = TITLE_H + double(rows) * TOOL_H;
+    constexpr double half = PANEL_W / 2;
     out.push_back({{What::Hard}, {0, tips, half, TIPS_H}});
     out.push_back({{What::Flow}, {half, tips, half, TIPS_H}});
     constexpr double wide = PANEL_W / DRAWS;
-    for (int i = 0; i < DRAWS; i++) out.push_back({Spot::draws(Draws(i)), {i * wide, BRUSHES_H - DRAWS_H, wide, DRAWS_H}});
+    for (int i = 0; i < DRAWS; i++) out.push_back({Spot::draws(Draws(i)), {i * wide, tips + TIPS_H, wide, DRAWS_H}});
     return out;
 }
 

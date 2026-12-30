@@ -57,14 +57,44 @@ void App::arrange() {
     const double top = BAR_H + GAP;
     double x = w - PANEL_W - GAP, y = top;
     for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
-        // The layers panel wants room for some layers.
-        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + LEAST_ROWS * ROW_H + LAYERS_FOOT;
+        // The layers panel wants room for some layers. A brush that is not pinned may take that of one of them.
+        const double high = p == Panel::Brushes  ? brushes_h(pins_ + extra_)
+                            : p == Panel::Colors ? COLORS_H
+                                                 : LIST_HEAD + (LEAST_ROWS - (extra_ ? 1 : 0)) * ROW_H + LAYERS_FOOT;
         const double left = x - PANEL_W - GAP;
         if (y + high > h && y > top && left >= 0) x = left, y = top;
         place_of(p) = kept_in({x, y, place_of(p).open});
         y += high + GAP;
     }
     place_of(Panel::Refs) = kept_in({GAP, top, place_of(Panel::Refs).open});
+}
+
+// The Brush panel may be higher than before. The row of a brush that is not pinned keeps its room once there was one, or the
+// panels below would jump about whenever another brush is taken.
+void App::make_room() {
+    const size_t pins = library.pins().size();
+    const bool extra = !library.is_pinned(in_hand);
+    if (pins == pins_ && (extra_ || !extra)) return;
+    const Place top = place_of(Panel::Brushes);
+    const double was = top.y + brushes_h(pins_ + extra_);
+    pins_ = pins;
+    extra_ = extra;
+    if (tidy_) arrange();
+    else {
+        // What the user has put below it goes down as far as it has to, and as there is room in the window.
+        std::vector<Panel> below;
+        for (Panel p : {Panel::Colors, Panel::Layers, Panel::Refs})
+            if (std::abs(place_of(p).x - top.x) < PANEL_W && place_of(p).y >= was) below.push_back(p);
+        std::sort(below.begin(), below.end(), [&](Panel a, Panel b) { return place_of(a).y < place_of(b).y; });
+        double low = top.y + brushes_h(pins_ + extra_) + GAP;
+        for (Panel p : below) {
+            double& y = place_of(p).y;
+            // A list can do with one row.
+            y = std::max(y, std::min(low, h - (p == Panel::Colors ? COLORS_H : LIST_HEAD + ROW_H + LAYERS_FOOT)));
+            low = y + height_of(p) + GAP;
+        }
+    }
+    point();
 }
 
 // The window has another size. Panels that were moved keep their distance to the side they are nearer to.
@@ -98,20 +128,22 @@ std::optional<Frame> App::frame(Panel p) const {
     }
     const Place& at = place_of(p);
     if (!at.open) return {};
-    double high = 0;
+    return Frame{at.x, at.y, PANEL_W, height_of(p)};
+}
+
+double App::height_of(Panel p) const {
     switch (p) {
-        case Panel::Brushes: high = BRUSHES_H; break;
-        case Panel::Colors: high = COLORS_H; break;
-        case Panel::Refs: high = LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT; break;
-        default: high = LIST_HEAD + double(row_count()) * ROW_H + LAYERS_FOOT; break;
+        case Panel::Brushes: return brushes_h(brush_rows().size());
+        case Panel::Colors: return COLORS_H;
+        case Panel::Refs: return LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT;
+        default: return LIST_HEAD + double(row_count()) * ROW_H + LAYERS_FOOT;
     }
-    return Frame{at.x, at.y, PANEL_W, high};
 }
 
 std::vector<Part> App::parts(Panel p) const {
     switch (p) {
         case Panel::Bar: return bar_parts(w);
-        case Panel::Brushes: return brush_parts();
+        case Panel::Brushes: return brush_parts(brush_rows().size());
         case Panel::Colors: return color_parts();
         case Panel::Layers: return layer_parts(rows(), drawing.layers().size() == 1);
         case Panel::Refs: return ref_parts(ref_rows());
@@ -124,7 +156,7 @@ std::vector<Part> App::parts(Panel p) const {
 // How many layers have a row in sight: as many as there is room for under the panel's title.
 size_t App::row_count() const {
     const double room = (h - place_of(Panel::Layers).y - LIST_HEAD - LAYERS_FOOT - 8) / ROW_H;
-    return std::min(drawing.layers().size(), size_t(std::clamp(room, LEAST_ROWS, 12.0)));
+    return std::min(drawing.layers().size(), size_t(std::clamp(room, 1.0, 12.0)));
 }
 
 size_t App::ref_row_count() const {
@@ -181,7 +213,7 @@ void App::press_on(Spot spot, const Hand& hand) {
             if (auto f = frame(spot.panel())) hold_ = Dragging{spot.panel(), hand.x / scale - f->x, hand.y / scale - f->y};
             break;
         // These answer at once, the rest when they are let go.
-        case What::Row: take(library.pins()[spot.n]); break;
+        case What::Row: take(brush_rows()[spot.n]); break;
         case What::Draws: draw_as(Draws(spot.n)); break;
         case What::Swatch: choose(SWATCHES[spot.n]); break;
         case What::Recent:
@@ -665,6 +697,8 @@ void App::tick(uint64_t now_ns) {
         scrolled_ns_ = now_ns;
         scroll_by(way);
     }
+    make_room();
+    if (!drawing.is_drawing()) behind_ = !previews.paint(strokes_in_sight());
     if (note_until == 0) note_until = now_ns + NOTE_NS + note.size() * LETTER_NS;
     if (now_ns >= note_until) note.clear();
 }
