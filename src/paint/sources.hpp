@@ -1,4 +1,6 @@
 // Tips and grains that come with the app. Formulas of our own make them, so they are nobody else's.
+//
+// A stroke goes to the right in the pictures of the tips. So flat ones stand upright, and a leaf points to the right.
 #pragma once
 
 #include <span>
