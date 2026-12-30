@@ -3,7 +3,7 @@
 #include <cmath>
 #include <numbers>
 
-#include "app/app.hpp"
+#include "app/studio.hpp"
 #include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
 
@@ -64,6 +64,7 @@ void App::take_color(const Hand& hand) {
 
 void App::press(Button button, const Hand& hand) {
     pointer = {hand.x, hand.y};
+    if (to_studio([&] { studio->press(button, hand); })) return;
     turned_ = hand.eraser;
     tilt_ = hand.tilt;
     end_naming(true);
@@ -223,6 +224,7 @@ void App::rule() {
 
 void App::follow(const Hand& hand) {
     pointer = {hand.x, hand.y};
+    if (to_studio([&] { studio->follow(hand); })) return;
     turned_ = hand.eraser;
     tilt_ = hand.tilt;
     point();
@@ -256,6 +258,7 @@ void App::follow(const Hand& hand) {
 }
 
 void App::release(Button button, const Hand& hand) {
+    if (to_studio([&] { pointer = {hand.x, hand.y}, studio->release(button, hand); })) return;
     // Another button has nothing to let go.
     if (button != holds_with_) return;
     follow(hand);
@@ -275,6 +278,7 @@ void App::release(Button button, const Hand& hand) {
 }
 
 void App::lose_hand() {
+    if (studio) studio->lose_hand();
     hold_ = Nothing{};
     lasso_.clear();
     drawing.lift();
@@ -485,6 +489,7 @@ bool App::over_piece() const {
 }
 
 Cursor App::cursor() const {
+    if (studio && !is_waiting()) return studio->cursor();
     const Carrying* c = std::get_if<Carrying>(&hold_);
     if (holds<Panning, Turning, Dragging, Posing>() || (c && c->goes)) return Cursor::Move;
     if (holds<Pressing>() || hover) return Cursor::Arrow;

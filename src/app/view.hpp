@@ -14,6 +14,7 @@
 #include "app/app.hpp"
 #include "app/faces.hpp"
 #include "app/mesh.hpp"
+#include "app/studio_face.hpp"
 
 namespace app {
 
@@ -77,6 +78,16 @@ private:
         int w = 0, h = 0;
         double edge = 0;
     };
+    // A canvas in the window: that of the app, or the pad of the studio.
+    struct Canvas {
+        paint::Drawing& drawing;
+        uint64_t no;  // of the drawing
+        const paint::Camera& camera;
+        Frame at;        // in pixels of the window
+        double scale;    // and so many of them make up a unit
+        uint32_t paper;  // its color, 0xRRGGBB
+        static Canvas of(App& a);
+    };
     // The part of a smaller copy of the canvas that is in sight.
     struct Sight {
         int level;
@@ -86,18 +97,23 @@ private:
         void each_tile(F f) const;
     };
 
-    void draw_canvas(App& a);
+    void draw_canvas(const Canvas& c);
     void draw_layers(paint::Drawing& d, const Sight& s, SDL_Texture* sheet);
     void draw_layer(paint::Drawing& d, size_t i, const Sight& s, float opacity, paint::Mix mix, bool atop);
     void put(SDL_Texture* t, const SDL_FRect* from, const SDL_FRect& to, float opacity, paint::Mix mix);
     void draw_flat(paint::Drawing& d, const Sight& s);
-    void draw_refs(const App& a, bool above);
-    void draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const SDL_FRect& to);
+    void draw_refs(const Canvas& c, bool above);
+    void draw_veil(const Canvas& c, const Sight& s, const SDL_FRect& from, const SDL_FRect& to);
     void draw_lines(const App& a);
     void draw_handles(const App& a, Mesh& mesh);
     void draw_panels(const App& a);
-    template <class Face, class... More>
-    void draw_pane(Pane<Face>& p, const App& a, const More&... more);
+    void draw_studio(const Studio& s);
+    void draw_front(const App& a);
+    void darken(double w, double h);
+    void draw_mesh(const Mesh& mesh);
+    // `of` is what the face is made from.
+    template <class Face, class From, class... More>
+    void draw_pane(Pane<Face>& p, const From& of, const More&... more);
     template <class Face>
     void show_pane(const Pane<Face>& p, double x, double y, double scale);
     void set_cursor(Cursor c);
@@ -147,6 +163,15 @@ private:
     Pane<QuestionFace> question_;
     Pane<AreaFace> area_;
     Pane<NoteFace> note_;
+    struct StudioPanes {
+        Pane<studio_face::Bar> bar;
+        Pane<studio_face::Sections> sections;
+        Pane<studio_face::Settings> settings;
+        Pane<studio_face::Words> words;
+        Pane<studio_face::Foot> foot;
+        Pane<studio_face::Question> question;
+    };
+    std::unique_ptr<StudioPanes> studio_;  // while it is open
     std::optional<Cursor> cursor_;
     std::string title_;
     bool waits_ = true;     // for the screen, with every picture

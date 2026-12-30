@@ -18,6 +18,7 @@ constexpr size_t MOST_TILES = 800;  // to keep on the graphics card, 200 MB of t
 constexpr size_t MOST_SPARE = 64;
 constexpr int LONG_ENOUGH = 300;  // pictures for which a ground was much too big, before a smaller one is made
 constexpr double SQUARES = 3;  // from this zoom on the pixels of the canvas are shown as squares
+constexpr uint32_t WHITE_PAPER = 0xffffff, DARK_PAPER = 0x262626;
 
 SDL_FRect rect(double x, double y, double w, double h) { return {float(x), float(y), float(w), float(h)}; }
 double in_degrees(double angle) { return angle * 180 / std::numbers::pi; }
@@ -41,13 +42,11 @@ void halve(std::vector<uint8_t>& pixels, size_t& w, size_t& h) {
     h = half_h;
 }
 
-// The box on the canvas that holds all of it that is in sight.
+// The box on the canvas that holds all of it that is in sight, if w by h pixels of the window show it.
 struct Box {
     double x, y, w, h;
 };
-Box in_sight(const App& a) {
-    const paint::Camera& c = a.camera;
-    const double w = a.w * a.scale, h = a.h * a.scale;
+Box in_sight(const paint::Camera& c, double w, double h) {
     if (c.is_upright()) return {c.x, c.y, w / c.zoom, h / c.zoom};
     Point low = c.to_canvas(0, 0), top = low;
     for (const Point p : {c.to_canvas(w, 0), c.to_canvas(w, h), c.to_canvas(0, h)}) {
@@ -125,15 +124,26 @@ uint64_t View::beat_ns() const {
     return uint64_t(1e9 / (hz >= 20 ? std::min(hz, 500.0) : 60));
 }
 
+// The app's own canvas fills the window, and the panels are in front of it.
+View::Canvas View::Canvas::of(App& a) {
+    if (a.studio) return {a.studio->pad.drawing, a.studio->pad.no, a.studio->pad.camera, a.studio->paper(), a.scale, a.studio->dark ? DARK_PAPER : WHITE_PAPER};
+    return {a.drawing, a.drawing_no, a.camera, {0, 0, a.w * a.scale, a.h * a.scale}, a.scale, WHITE_PAPER};
+}
+
 void View::draw(App& a) {
     now_++;
-    draw_canvas(a);
-    draw_lines(a);
+    draw_canvas(Canvas::of(a));
     if (samples_.scale != Samples::scale_for(a.scale)) samples_ = Samples::make(a.scale);
-    draw_panels(a);
+    if (a.studio) draw_studio(*a.studio);
+    else {
+        studio_.reset();
+        draw_lines(a);
+        draw_panels(a);
+    }
+    draw_front(a);
     set_cursor(a.cursor());
     set_title(a);
-    set_writing(a.naming.has_value());
+    set_writing(a.studio ? a.studio->typing.has_value() : a.naming.has_value());
 }
 
 void View::set_cursor(Cursor c) {
@@ -165,16 +175,16 @@ void View::Sight::each_tile(F f) const {
             f(paint::Key{int32_t(tx), int32_t(ty)}, rect(double(tx * 256 - left), double(ty * 256 - top), 256, 256));
 }
 
-void View::draw_canvas(App& a) {
-    if (drawing_ != a.drawing_no) {
+void View::draw_canvas(const Canvas& canvas) {
+    if (drawing_ != canvas.no) {
         forget_tiles();
-        drawing_ = a.drawing_no;
+        drawing_ = canvas.no;
     }
     SDL_Renderer* const r = renderer_.get();
-    const paint::Camera& c = a.camera;
+    const paint::Camera& c = canvas.camera;
     // The part of the copy that is in sight, with some room so that its edges are out of sight. If that is more than the
     // graphics card can take, a smaller copy has to do.
-    const Box box = in_sight(a);
+    const Box box = in_sight(c, canvas.at.w, canvas.at.h);
     auto seen_at = [&](int level) {
         const double coarse = double(1 << level);
         return Sight{level, paint::whole_number<int64_t>(std::floor(box.x / coarse)) - 1, paint::whole_number<int64_t>(std::floor(box.y / coarse)) - 1,
@@ -189,11 +199,14 @@ void View::draw_canvas(App& a) {
     SDL_SetRenderTarget(r, sheet);
     SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
     SDL_RenderClear(r);
-    draw_layers(a.drawing, s, sheet);
+    draw_layers(canvas.drawing, s, sheet);
     SDL_SetRenderTarget(r, nullptr);
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SDL_SetRenderDrawColor(r, uint8_t(canvas.paper >> 16), uint8_t(canvas.paper >> 8), uint8_t(canvas.paper), 255);
     SDL_RenderClear(r);
-    draw_refs(a, false);
+    // From here on places are counted from the corner of the canvas, and nothing gets beyond its sides.
+    const SDL_Rect inside{int(canvas.at.x), int(canvas.at.y), int(std::ceil(canvas.at.w)), int(std::ceil(canvas.at.h))};
+    SDL_SetRenderViewport(r, &inside);
+    draw_refs(canvas, false);
     SDL_SetTextureScaleMode(sheet, zoom >= SQUARES ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     const double w = double(s.w), h = double(s.h);
     SDL_FRect to;
@@ -215,9 +228,10 @@ void View::draw_canvas(App& a) {
     }
     const SDL_FRect from = rect(0, 0, w, h);
     SDL_RenderTextureRotated(r, sheet, &from, &to, in_degrees(c.turn), nullptr, flip_of(c));
-    draw_refs(a, true);
-    draw_veil(a, s, from, to);
-    std::erase_if(refs_, [&](const auto& t) { return !a.drawing.reference(t.first); });
+    draw_refs(canvas, true);
+    draw_veil(canvas, s, from, to);
+    SDL_SetRenderViewport(r, nullptr);
+    std::erase_if(refs_, [&](const auto& t) { return !canvas.drawing.reference(t.first); });
     if (tiles_.size() <= MOST_TILES) return;
     for (auto t = tiles_.begin(); t != tiles_.end();) {
         if (t->second.seen == now_) {
@@ -303,13 +317,13 @@ void View::draw_flat(paint::Drawing& d, const Sight& s) {
 }
 
 // Draws the reference images that belong behind the paint, or in front of it.
-void View::draw_refs(const App& a, bool above) {
-    const paint::Camera& c = a.camera;
-    for (const paint::Reference& ref : a.drawing.references()) {
+void View::draw_refs(const Canvas& canvas, bool above) {
+    const paint::Camera& c = canvas.camera;
+    for (const paint::Reference& ref : canvas.drawing.references()) {
         if (ref.above != above || !ref.shows() || ref.w == 0 || ref.h == 0) continue;
         const Point mid = c.to_window(ref.pose.mid.x, ref.pose.mid.y);
         const double w = ref.pose.w * 2 * c.zoom, h = ref.pose.h * 2 * c.zoom, reach = std::hypot(w, h) / 2;
-        if (mid.x + reach < 0 || mid.y + reach < 0 || mid.x - reach > a.w * a.scale || mid.y - reach > a.h * a.scale) continue;
+        if (mid.x + reach < 0 || mid.y + reach < 0 || mid.x - reach > canvas.at.w || mid.y - reach > canvas.at.h) continue;
         SDL_Texture* const t = upload_ref(ref);
         if (!t) continue;
         SDL_SetTextureScaleMode(t, std::max(w / ref.w, h / ref.h) >= SQUARES ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
@@ -323,12 +337,12 @@ void View::draw_refs(const App& a, bool above) {
 
 // Grays out what is beside the selected area, with stripes, so that it is not taken for paint. `from` and `to` are how the
 // canvas is shown.
-void View::draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const SDL_FRect& to) {
-    const paint::Stencil* const area = a.drawing.area();
+void View::draw_veil(const Canvas& canvas, const Sight& s, const SDL_FRect& from, const SDL_FRect& to) {
+    const paint::Stencil* const area = canvas.drawing.area();
     // What was in there is on its way to another place.
-    if (!area || a.drawing.has_moved_piece()) return;
+    if (!area || canvas.drawing.has_moved_piece()) return;
     SDL_Renderer* const r = renderer_.get();
-    const double w = a.w * a.scale, h = a.h * a.scale;
+    const double w = canvas.at.w, h = canvas.at.h;
     SDL_Texture *const beside = ground_for(group_, s.w, s.h), *const veil = ground_for(veil_, int64_t(std::ceil(w)), int64_t(std::ceil(h)));
     if (!beside || !veil) return;
     SDL_SetRenderTarget(r, beside);
@@ -340,7 +354,7 @@ void View::draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const 
         const paint::Stencil::Part& part = area->part(s.level, key);
         if (part.much == paint::Stencil::Much::All) SDL_RenderFillRect(r, &at);
         if (part.much != paint::Stencil::Much::Some) return;
-        SDL_Texture* const t = upload({std::numeric_limits<uint64_t>::max() - 1, s.level, key}, part.pixels, a.drawing.area_no());
+        SDL_Texture* const t = upload({std::numeric_limits<uint64_t>::max() - 1, s.level, key}, part.pixels, canvas.drawing.area_no());
         if (!t) return;
         set_opacity(t, 1);
         SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
@@ -350,8 +364,8 @@ void View::draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const 
     SDL_RenderClear(r);
     set_opacity(beside, 1);
     SDL_SetTextureBlendMode(beside, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
-    SDL_SetTextureScaleMode(beside, a.camera.zoom * double(1 << s.level) >= SQUARES ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-    SDL_RenderTextureRotated(r, beside, &from, &to, in_degrees(a.camera.turn), nullptr, flip_of(a.camera));
+    SDL_SetTextureScaleMode(beside, canvas.camera.zoom * double(1 << s.level) >= SQUARES ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    SDL_RenderTextureRotated(r, beside, &from, &to, in_degrees(canvas.camera.turn), nullptr, flip_of(canvas.camera));
     if (atop_) {
         // The stripes are as wide on the screen however close the canvas is.
         std::vector<SDL_Vertex> corners;
@@ -361,7 +375,7 @@ void View::draw_veil(const App& a, const Sight& s, const SDL_FRect& from, const 
             for (int i : {0, 1, 2, 0, 2, 3}) corners.push_back({p[i], c, {}});
         };
         band(0, w, 0, 0.45f);
-        const double step = 14 * a.scale;
+        const double step = 14 * canvas.scale;
         for (double x = -h; x < w; x += step) band(x, x + step / 2.8, h, 0.8f);
         SDL_SetRenderDrawBlendMode(r, *atop_);
         SDL_RenderGeometry(r, nullptr, corners.data(), int(corners.size()), nullptr, 0);
@@ -466,11 +480,11 @@ void View::draw_lines(const App& a) {
         // That is how it will be closed.
         mesh.double_line(rope.back(), rope.front(), 0.3f);
     }
-    if (const auto ring = a.ring()) {
-        // A dark one in a light one, so that it shows on every color.
-        mesh.ring(ring->at, ring->r + 1, 1, 0.65f);
-        mesh.ring(ring->at, ring->r, 0, 0.8f);
-    }
+    if (const auto ring = a.ring()) mesh.double_ring(ring->at, ring->r);
+    draw_mesh(mesh);
+}
+
+void View::draw_mesh(const Mesh& mesh) {
     if (!mesh.corners.empty()) SDL_RenderGeometry(renderer_.get(), nullptr, mesh.corners.data(), int(mesh.corners.size()), nullptr, 0);
 }
 
@@ -501,9 +515,9 @@ void View::draw_handles(const App& a, Mesh& mesh) {
 // The panels
 
 // Draws the picture of a panel again if it changed.
-template <class Face, class... More>
-void View::draw_pane(Pane<Face>& p, const App& a, const More&... more) {
-    Face face = Face::of(a);
+template <class Face, class From, class... More>
+void View::draw_pane(Pane<Face>& p, const From& of, const More&... more) {
+    Face face = Face::of(of);
     if (p.face == face) return;
     const look::Board b = face.draw(font_, more...);
     p.face = std::move(face);
@@ -525,6 +539,26 @@ void View::show_pane(const Pane<Face>& p, double x, double y, double scale) {
     SDL_RenderTexture(renderer_.get(), p.texture.get(), nullptr, &to);
 }
 
+void View::draw_studio(const Studio& s) {
+    if (!studio_) studio_ = std::make_unique<StudioPanes>();
+    Mesh mesh;
+    if (const auto ring = s.ring()) mesh.double_ring(ring->at, ring->r);
+    draw_mesh(mesh);
+    auto show = [&](auto& pane, Studio::Panel p) {
+        const Frame f = s.frame(p);
+        draw_pane(pane, s);
+        show_pane(pane, f.x, f.y, s.scale);
+    };
+    show(studio_->sections, Studio::Panel::Sections);
+    show(studio_->settings, Studio::Panel::Settings);
+    show(studio_->words, Studio::Panel::Words);
+    show(studio_->foot, Studio::Panel::Foot);
+    show(studio_->bar, Studio::Panel::Bar);
+    if (!s.asks) return;
+    darken(s.w * s.scale, s.h * s.scale);
+    show(studio_->question, Studio::Panel::Question);
+}
+
 void View::draw_panels(const App& a) {
     const double s = a.scale;
     if (const auto f = a.frame(Panel::Area)) draw_pane(area_, a), show_pane(area_, f->x, f->y, s);
@@ -534,11 +568,19 @@ void View::draw_panels(const App& a) {
     if (const auto f = a.frame(Panel::Refs)) draw_pane(refs_panel_, a), show_pane(refs_panel_, f->x, f->y, s);
     draw_pane(bar_, a);
     show_pane(bar_, 0, 0, s);
-    if (a.is_waiting()) {
-        SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, 110);
-        const SDL_FRect all = rect(0, 0, a.w * s, a.h * s);
-        SDL_RenderFillRect(renderer_.get(), &all);
-    }
+}
+
+// All that waits for an answer cannot be used, so it is darker.
+void View::darken(double w, double h) {
+    SDL_SetRenderDrawColor(renderer_.get(), 0, 0, 0, 110);
+    const SDL_FRect all = rect(0, 0, w, h);
+    SDL_RenderFillRect(renderer_.get(), &all);
+}
+
+// The question and the note, which are in front of everything.
+void View::draw_front(const App& a) {
+    const double s = a.scale;
+    if (a.is_waiting()) darken(a.w * s, a.h * s);
     if (const auto f = a.frame(Panel::Question)) draw_pane(question_, a), show_pane(question_, f->x, f->y, s);
     if (!a.note.empty()) {
         draw_pane(note_, a);

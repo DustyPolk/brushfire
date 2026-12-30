@@ -7,6 +7,8 @@
 #include <filesystem>
 
 #include "app/links.hpp"
+#include "app/studio.hpp"
+#include "files/brushes.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
 #include "files/picture.hpp"
@@ -130,6 +132,8 @@ void Desk::attend() {
             case Wish::Export: pick(Picking::Export); break;
             case Wish::AddRef: pick(Picking::Ref); break;
             case Wish::Paste: paste(); break;
+            case Wish::OpenPicture: pick(Picking::Picture); break;
+            case Wish::CutPicture: cut_picture(); break;
         }
     }
 }
@@ -148,7 +152,7 @@ void Desk::pick(Picking what) {
 
 // The path that the picker begins with.
 std::string Desk::suggestion(Picking what) const {
-    if (what == Picking::Ref) return pictures();
+    if (what == Picking::Ref || what == Picking::Picture) return pictures();
     if (what == Picking::Export) {
         return (app.path.empty() ? pictures() + "Untitled" : files::without_ending(app.path)) + ".png";
     }
@@ -196,6 +200,7 @@ void Desk::picked(Picking picking, const std::string& path) {
     if (path.empty()) return app.has_not_saved();
     if (picking == Picking::Open) return load(path);
     if (picking == Picking::Ref) return add_ref_file(path);
+    if (picking == Picking::Picture) return take_picture_file(path);
     const std::string full = files::with_ending(path, picking == Picking::Export ? ".png" : files::ENDING);
     std::error_code error;
     // The picker has asked about replacing a file, but only under the name that was typed.
@@ -219,6 +224,25 @@ void Desk::add_ref_file(const std::string& path) {
     managed("Could not open " + last_part(path), [&] {
         files::Decoded d = files::load_image(path);
         app.place_reference(last_part(path), d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
+    });
+}
+
+// Pictures for the brush in the studio, which may have been closed meanwhile.
+
+void Desk::take_picture(const files::Image& image, const std::string& name) {
+    if (app.studio) app.studio->take_picture(app.studio->wants_grain() ? files::grain_from(image, name) : files::tip_from(image, name));
+}
+
+void Desk::take_picture_file(const std::string& path) {
+    managed("Could not open " + last_part(path), [&] { take_picture(files::load_image(path).image, std::filesystem::path(path).stem().string()); });
+}
+
+void Desk::cut_picture() {
+    app.drawing.settle();
+    managed("Could not take a picture from the canvas", [&] {
+        // For a grain, what is empty around the paint belongs to it.
+        const files::Image image = files::cut_out(app.drawing, !app.studio->wants_grain(), paint::Gray::MOST);
+        take_picture(image, app.drawing.layer().name);
     });
 }
 

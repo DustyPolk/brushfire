@@ -9,6 +9,7 @@
 #include "app/input.hpp"
 #include "app/picker.hpp"
 #include "app/view.hpp"
+#include "files/images.hpp"
 #include "files/rescue.hpp"
 
 namespace app {
@@ -26,6 +27,7 @@ public:
     void picked(Picking picking, const std::string& path);
     void load(const std::string& path);  // or what was not saved of it when an app ended too early
     void add_ref_file(const std::string& path);
+    void take_picture_file(const std::string& path);  // for the brush in the studio
 
     // What is not saved.
 
@@ -52,6 +54,8 @@ private:
     std::string suggestion(Picking picking) const;
     void save(const std::string& path);
     void export_to(const std::string& path);
+    void take_picture(const files::Image& image, const std::string& name);
+    void cut_picture();
     void paste();
     bool paste_files();
 

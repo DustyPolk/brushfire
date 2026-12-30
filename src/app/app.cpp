@@ -1,4 +1,4 @@
-#include "app/app.hpp"
+#include "app/studio.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,7 +14,6 @@ namespace {
 
 // How long a message stays, and how much longer for each of its bytes, so that a long one can be read as well.
 constexpr uint64_t NOTE_NS = 2'000'000'000, LETTER_NS = 50'000'000;
-constexpr uint64_t TWICE_NS = 400'000'000;  // two presses that are no farther apart than this belong together
 constexpr uint64_t ROW_NS = 120'000'000;    // how long a row takes to go by while a layer is carried past the end
 constexpr double STOP = 0.05;               // a canvas that is turned by hand stops this close to upright, in radians
 constexpr double LEAST = 4;                 // units that the hand has to go for a part of the canvas
@@ -50,6 +49,12 @@ App::App(double w_, double h_, double scale_) : w(w_ / scale_), h(h_ / scale_), 
     arrange();
 }
 
+App::App(App&&) = default;
+App::~App() = default;
+
+bool App::is_busy() const { return studio ? studio->is_busy() : drawing.is_drawing() || rows_pass() != 0 || holds<Ruling>(); }
+bool App::is_holding() const { return studio ? studio->is_holding() : !std::holds_alternative<Nothing>(hold_); }
+
 // Panels
 
 // Puts them under each other on the right side of the window, and beside that if it is not high enough.
@@ -78,6 +83,7 @@ void App::resize(double w_, double h_, double scale_) {
         if (!tidy_ && p.x + PANEL_W / 2 > was / 2) p.x += w - was;
         p = kept_in(p);
     }
+    if (studio) studio->resize(w, h, scale);
     point();
 }
 
@@ -159,10 +165,15 @@ std::optional<Spot> App::spot_at(double x, double y) const {
     return {};
 }
 
-void App::point() { hover = pointer ? spot_at(pointer->x / scale, pointer->y / scale) : std::nullopt; }
+void App::point() {
+    hover = pointer ? spot_at(pointer->x / scale, pointer->y / scale) : std::nullopt;
+    // Of the studio, only the pad is something to paint on.
+    if (studio && !is_waiting()) hover = studio->hover ? std::optional(Spot::blank(Panel::Bar)) : std::nullopt;
+}
 
 void App::leave_window() {
     pointer.reset();
+    if (studio) studio->leave_window();
     point();
 }
 
@@ -267,6 +278,7 @@ void App::click(Spot spot) {
 
 void App::wheel(double dx, double dy, const Hand& hand) {
     pointer = {hand.x, hand.y};
+    if (to_studio([&] { studio->wheel(dx, dy, hand); })) return;
     point();
     if (!hover) {
         if (dx != 0) camera.pan(-dx * 60 * scale, 0);
@@ -297,13 +309,14 @@ void App::wheel(double dx, double dy, const Hand& hand) {
 
 // The view
 
-// Looks closer by a factor, and stops for a moment where the canvas is as big as life.
-void App::zoom_by(double factor, double x, double y) {
+void look_closer(Camera& camera, double factor, double x, double y) {
     const double now = camera.zoom;
     double next = now * factor;
     if ((now < 1 && next > 0.98) || (now > 1 && next < 1.02)) next = 1;
     camera.zoom_to(x, y, next);
 }
+
+void App::zoom_by(double factor, double x, double y) { look_closer(camera, factor, x, y); }
 
 // Shows the canvas upright. If it is that already, makes it as big as life, and after that shows all of the drawing.
 void App::zoom_home() {
@@ -412,6 +425,7 @@ void App::press_layer(uint64_t id, const Hand& hand) {
 }
 
 void App::write(std::string_view text) {
+    if (to_studio([&] { studio->write(text); })) return;
     if (naming) line.write(text);
 }
 
@@ -535,6 +549,12 @@ void App::has_turned() {
 std::string App::name() const { return path.empty() ? "Untitled" : last_part(path); }
 
 void App::leave_for(Next next) {
+    // First there is the brush in the studio, which may not be saved either.
+    if (studio) {
+        after_studio_ = next;
+        studio->close();
+        return heed_studio();
+    }
     // A stroke that is being made is a part of the drawing, and so is a name.
     end_naming(true);
     drawing.settle();
@@ -648,6 +668,9 @@ void App::bring_back(Drawing d, Camera c, const std::string& from) {
 }
 
 void App::let_go() {
+    // Nobody can be asked any more, so a changed brush becomes a new one, and the one from before stays as well.
+    if (studio && studio->is_changed()) keep_brush(true);
+    studio.reset();
     end_naming(true);
     drawing.settle();
     hold_ = Nothing{};
@@ -661,6 +684,7 @@ void App::say(std::string text) {
 void App::tick(uint64_t now_ns) {
     if (const Ruling* r = std::get_if<Ruling>(&hold_); r && now_ns >= r->until) rule();
     drawing.tick(now_ns);
+    if (studio) studio->tick(now_ns);
     if (const double way = rows_pass(); way != 0 && now_ns >= scrolled_ns_ + ROW_NS) {
         scrolled_ns_ = now_ns;
         scroll_by(way);
@@ -678,6 +702,7 @@ void App::key(uint32_t key, Mods mods, bool again) {
         if (key == KEY_ESCAPE) answer(2);
         return;
     }
+    if (to_studio([&] { studio->key(key, mods, again); })) return;
     if (away) {
         if (key == KEY_ESCAPE) wish = Wish::StopPicking;
         return;
@@ -824,10 +849,12 @@ void App::letter(uint32_t key) {
 
 void App::key_up(uint32_t key, Mods mods) {
     hold_down(mods);
+    if (studio) studio->key_up(key);
     if (key == KEY_SPACE) space_ = false;
 }
 
 void App::lose_keys() {
+    if (studio) studio->lose_keys();
     space_ = false;
     mods_ = {};
 }

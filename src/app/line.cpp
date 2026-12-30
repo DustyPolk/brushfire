@@ -12,6 +12,12 @@ bool starts_letter(char c) { return (uint8_t(c) & 0xc0) != 0x80; }
 
 }  // namespace
 
+std::string trimmed(const std::string& text) {
+    constexpr const char* BLANKS = " \t\n\r\v\f";
+    const size_t from = text.find_first_not_of(BLANKS);
+    return from == std::string::npos ? "" : text.substr(from, text.find_last_not_of(BLANKS) + 1 - from);
+}
+
 size_t left_of(std::string_view text, size_t at) {
     if (at == 0) return 0;
     do at--;

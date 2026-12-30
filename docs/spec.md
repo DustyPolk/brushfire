@@ -2281,6 +2281,7 @@ These came later, for the trailer (`tools/trailer.py`). They reach into the app 
 | `gone` | the pointer is outside of the window |
 | `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
 | `brush TOOL SIZE OPACITY SMOOTH HARD FLOW` | takes a tool, 1 to 6 like the keys, and sets it |
+| `studio ID`, `studio new` | opens the studio with a brush of the library, or with a new one |
 | `color RRGGBB` | paints with that color |
 | `layer NAME`, `name NAME`, `mark NAME` | adds a layer with that name, names the marked one, marks the one with that name. One word each |
 

@@ -77,7 +77,8 @@ uint32_t key_of(const std::string& name) {
 }
 
 const char* name_of(Wish w) {
-    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit"};
+    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit",
+                                        "OpenPicture", "CutPicture"};
     return NAMES[size_t(w)];
 }
 
@@ -114,6 +115,7 @@ private:
     void wheel(const Words& words);
     void look_at(const Words& words);
     void take_brush(const Words& words);
+    void open_studio(const std::string& id);
     void choose_layer(const std::string& name);
     void go_to_corner(const Words& words);
     void key(const Words& words);
@@ -166,6 +168,7 @@ void Driver::act(const Words& words) {
     else if (what == "gone") d_.app.pointer.reset();
     else if (what == "look") look_at(words);
     else if (what == "brush") take_brush(words);
+    else if (what == "studio") open_studio(name_in(words));
     else if (what == "color") d_.app.choose(color_in(words));
     else if (what == "layer") {
         d_.app.drawing.add_layer();
@@ -295,6 +298,14 @@ void Driver::take_brush(const Words& words) {
     b.smooth = float(number(words, 4));
     b.hard = float(number(words, 5));
     b.flow = float(number(words, 6));
+}
+
+void Driver::open_studio(const std::string& id) {
+    App& a = d_.app;
+    if (id == "new") a.make_brush(a.library.sets().front().id);
+    else if (a.library.find(id)) a.change_brush(id);
+    else throw BadScript("there is no brush " + id);
+    frame();
 }
 
 void Driver::choose_layer(const std::string& name) {

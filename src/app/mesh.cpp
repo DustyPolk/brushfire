@@ -63,6 +63,11 @@ void Mesh::ring(Point mid, double r, float light, float alpha) {
     }
 }
 
+void Mesh::double_ring(Point mid, double r) {
+    ring(mid, r + 1, 1, 0.65f);
+    ring(mid, r, 0, 0.8f);
+}
+
 void Mesh::arrows(Point mid, double r) {
     const double tip = r * 0.4;
     for (const Point d : {Point{1, 0}, Point{0, 1}, Point{-1, 0}, Point{0, -1}}) {
