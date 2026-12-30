@@ -32,7 +32,14 @@ void drop(Ids& from, std::string_view id) { std::erase(from, id); }
 bool has(const Ids& in, std::string_view id) { return std::find(in.begin(), in.end(), id) != in.end(); }
 void put(Ids& to, std::string id, size_t at) { to.insert(to.begin() + long(std::min(at, to.size())), std::move(id)); }
 
-// The sliders of a brush whose recipe is another one now. They stay, unless they begin elsewhere now or cannot stand there.
+Make named(const Make& make, const std::string& name) {
+    Recipe r = *make;
+    r.name = name;
+    return std::make_shared<const Recipe>(std::move(r));
+}
+
+}  // namespace
+
 Brush adapted(Brush b, const Make& make) {
     const Recipe &was = *b.make, &is = *make;
     if (is.size != was.size) b.size = is.size;
@@ -45,13 +52,6 @@ Brush adapted(Brush b, const Make& make) {
     b.make = make;
     return b;
 }
-Make named(const Make& make, const std::string& name) {
-    Recipe r = *make;
-    r.name = name;
-    return std::make_shared<const Recipe>(std::move(r));
-}
-
-}  // namespace
 
 Library::Library(std::vector<Shipped> shipped, size_t pins) : shipped_(std::move(shipped)) {
     for (const Shipped& s : shipped_) ship(s);

@@ -191,6 +191,9 @@ struct Setting {
 // Tip, grain, pressure curve and second brush are not among them, since these are no numbers.
 std::span<const Setting> settings();
 const Setting* setting(std::string_view key);  // nullptr if there is none
+// Whether a setting counts for the second brush of another one. That goes the same way, and only cuts into the paint of the
+// first one.
+bool counts_in_second(const Setting& s);
 
 // The value where a slider stands, 0 to 1 along its way, and back.
 float value_at(const Setting& s, double place);

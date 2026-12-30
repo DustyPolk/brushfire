@@ -261,6 +261,25 @@ const Setting* setting(std::string_view key) {
     return nullptr;
 }
 
+bool counts_in_second(const Setting& s) {
+    const std::string_view key = s.key;
+    switch (s.section) {
+        case Section::Stroke: return key != "sprays";
+        case Section::Taper:
+        case Section::Shape:
+        case Section::Dynamics:
+        case Section::Pen: return true;
+        case Section::Grain: return key != "paper";
+        case Section::Paint: return key == "glaze" || key == "flow";
+        case Section::Steady:
+        case Section::Wet:
+        case Section::Color:
+        case Section::Second:
+        case Section::Limits: break;
+    }
+    return false;
+}
+
 void Setting::set(Recipe& r, float value) const {
     if (!(value == value)) value = get(Recipe{});
     value = std::clamp(value, least, most);
