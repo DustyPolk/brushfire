@@ -579,12 +579,13 @@ void Studio::key(uint32_t key, Mods mods, bool again) {
         else typing->line.key(key, mods);
         if (!is_command) return;
     }
+    const Frame p = paper();
     if (mods.ctrl) {
         if (key == 'y' || (key == 'z' && mods.shift)) turn_back(undone_, done_);
         else if (key == 'z') turn_back(done_, undone_);
+        else if (key == '0') pad.camera.zoom_to(p.w / 2, p.h / 2, 1);
         return;
     }
-    const Frame p = paper();
     const Hand mid{.x = p.x + p.w / 2, .y = p.y + p.h / 2};
     switch (key) {
         case KEY_ESCAPE:
@@ -780,6 +781,7 @@ const char* Studio::idle() const {
 
 std::string Studio::words() const {
     const auto on = lit();
+    if (!on && pointer_) return "Paint here to try the brush. The wheel looks closer, and the middle button or the space bar moves the paper.";
     switch (on ? on->what : What::Blank) {
         case What::Undo: return "Takes back the last change of the brush. Ctrl+Z does that too.";
         case What::Redo: return "Makes that change again. Ctrl+Y does that too.";

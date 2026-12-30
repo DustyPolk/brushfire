@@ -584,8 +584,8 @@ void View::draw_front(const App& a) {
     if (const auto f = a.frame(Panel::Question)) draw_pane(question_, a), show_pane(question_, f->x, f->y, s);
     if (!a.note.empty()) {
         draw_pane(note_, a);
-        // Above the bar for areas, if that is there.
-        const double low = a.frame(Panel::Area) ? AREA_H + AREA_LIFT : 0;
+        // Above the bar for areas, or above the sliders of the studio, if they are there.
+        const double low = a.studio ? BAR_H : a.frame(Panel::Area) ? AREA_H + AREA_LIFT : 0;
         show_pane(note_, (a.w - (note_.w - 2 * note_.edge) / s) / 2, a.h - 58 - low, s);
     }
 }

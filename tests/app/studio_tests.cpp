@@ -369,7 +369,7 @@ TEST_CASE("the bottom line says what the thing under the pointer does, and why i
     b.a.follow(b.at(b.on({W::Slider, number_of("taper_size")})));
     CHECK(b.s().idle() == nullptr);
     b.a.follow(b.at(b.pad(0.5, 0.5)));
-    CHECK(b.s().words() == nothing);
+    CHECK(b.s().words().starts_with("Paint here"));
     // Whatever can be pointed at says something.
     std::set<std::string> said;
     for (size_t i = 0; i < size_t(paint::SECTIONS); i++) {
@@ -956,8 +956,8 @@ TEST_CASE("the pad is looked at more closely with the wheel, and moved with the 
     const paint::Point p = b.pad(0.5, 0.5);
     b.turn(p, 1);
     CHECK(b.s().pad.camera.zoom > 1);
-    b.turn(p, -1);
-    CHECK(b.s().pad.camera.zoom == doctest::Approx(1));
+    b.key('0', {.ctrl = true});
+    CHECK(b.s().pad.camera.zoom == 1);
     const paint::Camera before = b.s().pad.camera;
     b.drag(p, {p.x + 50, p.y + 20}, Button::Middle);
     CHECK(b.s().pad.camera.x == doctest::Approx(before.x - 50));

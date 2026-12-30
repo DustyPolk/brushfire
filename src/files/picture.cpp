@@ -77,10 +77,10 @@ Image cut_out(Drawing& d, bool trimmed, int64_t most) {
             for (int64_t y = std::max(ty * SIDE, a.y0); y < std::min(ty * SIDE + SIDE, a.y1); y++)
                 for (int64_t x = std::max(tx * SIDE, a.x0); x < std::min(tx * SIDE + SIDE, a.x1); x++) {
                     const size_t at = size_t((y & 255) * SIDE + (x & 255));
-                    uint32_t p = straight(tile->pixels[at]);
-                    if (!all_of_it) p = (p & 0xffffff) | ((p >> 24) * (255 - (part->pixels[at] >> 24)) + 127) / 255 << 24;
-                    some |= p >> 24 != 0;
-                    std::memcpy(&out.pixels[size_t((y - a.y0) * w + x - a.x0) * 4], &p, 4);
+                    const uint32_t p = straight(tile->pixels[at]), left = all_of_it ? 255 : 255 - (part->pixels[at] >> 24);
+                    const uint32_t alpha = ((p >> 24) * left + 127) / 255, seen = alpha > 0 ? (p & 0xffffff) | alpha << 24 : 0;
+                    some |= alpha > 0;
+                    std::memcpy(&out.pixels[size_t((y - a.y0) * w + x - a.x0) * 4], &seen, 4);
                 }
         }
     if (!some) throw BadFile(layer + " has nothing in the selected area");
