@@ -440,6 +440,9 @@ TEST_CASE("opacity and flow go by pressure, chance and fade") {
     CHECK(0.5 + 60 * (1 - fall) * (1 - fall) == Approx(25));
     CHECK(lost(transfer(by(FADE), by(FADE))).empty());
     CHECK(lost(transfer(by(FADE, 0, 50), by(TILT))) == Lines{"Opacity by a fade", "Flow by pen tilt"});
+    // 75 widths are more than our strokes can take to fade.
+    CHECK(only(transfer(by(FADE, 0, 0, 300), by(OFF))).fall_off == 0);
+    CHECK(lost(transfer(by(FADE, 0, 0, 300), by(OFF))) == Lines{"Opacity by a fade"});
 }
 
 TEST_CASE("colors vary with each stamp or with each stroke") {
@@ -481,6 +484,8 @@ TEST_CASE("a brush comes with the opacity, flow, mode and tool that it was saved
     CHECK(pressed.pressure_opacity == 1);
     CHECK(lost(saved("PbTl", Tree().mode("Md  ", "Dslv"))) == Lines{"Its blend mode: it paints in Normal instead"});
     CHECK(lost(saved("MixB", {})) == Lines{"The way it mixes with wet paint: it paints as a plain brush instead"});
+    CHECK(lost(saved("PcTl", {})) == Lines{"The jagged edge of the pencil tool: it is smooth instead"});
+    CHECK(lost(saved("PbTl", {})).empty());
 }
 
 TEST_CASE("wet edges are clear in the middle and darker at the rim") {
@@ -949,11 +954,13 @@ TEST_CASE("files of version 1 and 2 have round brushes and pictures") {
         CHECK(oval.angle == -45);
         CHECK(oval.hard == Approx(0.8));
         CHECK(oval.spacing == 0.25f);
+        CHECK(oval.speed_spacing == 0);
         CHECK(stamp.name == (version == 2 ? "Stamp" : "Old 2"));
         CHECK(stamp.size == 3);
         CHECK(stamp.spacing == Approx(0.4));
         CHECK(stamp.tip->pixels() == L.gray);
-        CHECK(box.brushes[2].recipe.spacing == 0.25f);  // these files have a 0 if there is none
+        CHECK(box.brushes[2].recipe.spacing == 0.25f);
+        CHECK(box.brushes[2].recipe.speed_spacing == 1);  // these files have a 0 if there is no spacing
         for (size_t n = 0; n < file.size(); n++) CHECK_THROWS_AS(from_photoshop({file.data(), n}, ""), BadFile);
     }
     CHECK(is_photoshop(old_file(1, {old_picture(1, 25, L)})));

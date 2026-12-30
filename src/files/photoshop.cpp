@@ -677,11 +677,13 @@ void put_transfer(Recipe& r, const Node& p, Lost& lost) {
     const float clearer = 1 - opacity.percent("Mnm "), less = 1 - flow.percent("Mnm ");
     // There is no chance in our flow. On a single stamp it does the same as one in the opacity.
     r.opacity_jitter = both(opacity.percent("jitter") * clearer, flow.percent("jitter") * less);
-    auto fades = [&](const Node& dynamics) { return control_of(dynamics) == Control::Fade && dynamics.value("Mnm ") <= 0; };
+    // Our fall off leaves nothing, and ends a stroke after 0.5 + 60 (1 - fall_off)² widths. So it cannot take the place of every fade.
+    auto fades = [&](const Node& dynamics) {
+        return control_of(dynamics) == Control::Fade && dynamics.value("Mnm ") <= 0 && fade_length(dynamics, r) < 60;
+    };
     if (fades(opacity) || fades(flow)) {
-        // Our fall off ends a stroke after 0.5 + 60 (1 - fall_off)² widths.
         const float length = fade_length(fades(opacity) ? opacity : flow, r);
-        r.fall_off = 1 - std::sqrt(std::clamp((length - 0.5f) / 60, 0.f, 1.f));
+        r.fall_off = 1 - std::sqrt(std::max((length - 0.5f) / 60, 0.f));
     }
     if (control_of(opacity) == Control::Pressure) r.pressure_opacity = clearer;
     else if (!fades(opacity)) lose(lost, "Opacity", opacity);
@@ -700,6 +702,7 @@ void put_tool(Recipe& r, const Node& tool, Lost& lost) {
     else if (const Tone* tone = find(TONES, mode)) r.tone = *tone;
     else if (!mode.empty()) lost.add("Its blend mode: it paints in Normal instead");
     if (tool.word == "MixB") lost.add("The way it mixes with wet paint: it paints as a plain brush instead");
+    if (tool.word == "PcTl") lost.add("The jagged edge of the pencil tool: it is smooth instead");
     // Measured: these two buttons go before what the brush itself says about the pen.
     if (tool.on("usePressureOverridesSize")) {
         r.pressure_size = 1;
@@ -797,6 +800,7 @@ Recipe old_brush(BigEndian in, bool round, bool named, Room& room, Lost& lost) {
         r = plain(picture_of(e.w, e.h, pixels_in(in, e, room), lost.brush));
     }
     r.spacing = spacing > 0 ? float(spacing) / 100 : 0.25f;
+    if (spacing == 0) r.speed_spacing = 1;  // as in `put_tip`
     return r;
 }
 
