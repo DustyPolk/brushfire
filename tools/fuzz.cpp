@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <random>
 
+#include "files/brushes.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
 
@@ -31,6 +32,8 @@ int main(int argc, char** argv) {
         try {
             const bool drawing = b.size() > 8 && b[0] == 'B' && b[1] == 'L';
             if (drawing) files::unpack(b);
+            else if (files::is_photoshop(b)) files::from_photoshop(b, "");
+            else if (files::is_gimp(b)) files::from_gimp(b, "");
             else files::decode_image(b);
             fine++;
         } catch (const files::BadFile&) {}
