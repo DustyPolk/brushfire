@@ -219,7 +219,7 @@ Bytes patterns_of(const File& f) {
         for (const Bytes& plane : p.planes) {
             Bytes one;
             put(one, 8, 4);
-            put(one, frame(p.w, p.h));
+            put(one, frame(p.w, int(plane.size()) / p.w));
             put(one, stored(p.w, plane, {}));
             put(list, 1, 4);
             put(list, part(one, false));
@@ -260,8 +260,8 @@ Bytes written(int version, int kind, const Blocks& blocks, bool filled = true) {
     }
     return out;
 }
-Bytes written(const File& f, bool filled = true) {
-    return written(f.version, f.kind, {{"samp", tips_of(f)}, {"patt", patterns_of(f)}, {"desc", settings_of(f)}, {"phry", {1, 2, 3}}}, filled);
+Bytes written(const File& f) {
+    return written(f.version, f.kind, {{"samp", tips_of(f)}, {"patt", patterns_of(f)}, {"desc", settings_of(f)}, {"phry", {1, 2, 3}}});
 }
 
 Tree round_tip() {
@@ -299,12 +299,14 @@ Lines lost(const Tree& t, File f = {}) {
 TEST_CASE("brush files of Photoshop are told by how they begin") {
     for (const int version : {6, 7, 9, 10}) for (const int kind : {1, 2}) CHECK(is_photoshop(written({version, kind})));
     CHECK(!is_photoshop(written({5, 2})));
+    CHECK(!is_photoshop(written({11, 2})));
     CHECK(!is_photoshop(written({6, 3})));
     CHECK(!is_photoshop({}));
     CHECK(!is_photoshop(samples::tiny_png(1, 2, 3, 4)));
     CHECK(!is_photoshop(Bytes{0, 6, 0, 2, 'S', 'o', 'm', 'e', 't', 'h', 'i', 'n', 'g'}));
     CHECK(!is_photoshop(Bytes{0, 1, 0, 1}));
     CHECK(!is_photoshop(Bytes{0, 1, 0, 1, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0}));
+    CHECK(!is_photoshop(Bytes{0, 1, 0, 1, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0}));
 }
 
 TEST_CASE("a tip comes in as it is, however it is stored") {
@@ -326,8 +328,8 @@ TEST_CASE("a tip comes in as it is, however it is stored") {
 
 TEST_CASE("the parts of a file may follow each other without being filled up") {
     const File f{6, 2, {L}, {}, {sampled(u"Mark")}};
-    REQUIRE(settings_of(f).size() % 4 != 0);
-    CHECK(from_photoshop(written(f, false), "").brushes[0].recipe.tip->pixels() == L.gray);
+    const Bytes file = written(6, 2, {{"phry", {1, 2, 3}}, {"samp", tips_of(f)}, {"desc", settings_of(f)}}, false);
+    CHECK(from_photoshop(file, "").brushes[0].recipe.tip->pixels() == L.gray);
 }
 
 TEST_CASE("wide rows come in right, where they are even and where they are not") {
@@ -630,6 +632,10 @@ TEST_CASE("a pattern that has to get smaller keeps its size on the canvas") {
 TEST_CASE("a brush without its texture still paints") {
     CHECK(!only(textured("Mltp", 100)).grain);
     CHECK(lost(textured("Mltp", 100)) == Lines{"Its texture: it is not in the file"});
+    // Here the green one is smaller than the others.
+    const File f{6, 2, {}, {{PAPER.number, 2, 2, 3, {{1, 2, 3, 4}, {1, 2}, {1, 2, 3, 4}}}}};
+    CHECK(!only(textured("Mltp", 100), f).grain);
+    CHECK(lost(textured("Mltp", 100), f) == Lines{"Its texture: it is damaged"});
 }
 
 TEST_CASE("a dual brush comes with both of its tips") {
@@ -680,6 +686,32 @@ TEST_CASE("a set says what is left out once, and of which brushes") {
     CHECK(read(f).left_out == Lines{"Angle by the stylus wheel (“A”, “C”)", "The projection of its tip when the pen is tilted (“C”)"});
     for (const char16_t* name : {u"D", u"E", u"F"}) f.presets.push_back(spun(name));
     CHECK(read(f).left_out[0] == "Angle by the stylus wheel (“A”, “C”, “D” and 2 more)");
+
+    // Both tips of a dual brush lose the same.
+    Tree wheel = Tree().on("useScatter").branch("countDynamics", "brVr", by(WHEEL)).branch("scatterDynamics", "brVr", by(OFF));
+    Tree twice = preset(u"Twice").on("useScatter").branch("countDynamics", "brVr", by(WHEEL));
+    twice.branch("dualBrush", "dualBrush", wheel.on("useDualBrush").mode("BlnM", "Mltp").branch("Brsh", "computedBrush", round_tip()));
+    f.presets = {twice, preset(u"B")};
+    CHECK(read(f).left_out == Lines{"Count by the stylus wheel (“Twice”)"});
+}
+
+TEST_CASE("whatever a recipe cannot say is told to people") {
+    auto shape = [](const char* part, int control) { return preset().on("useTipDynamics").branch(part, "brVr", by(control)); };
+    const Tree second = Tree().on("useDualBrush").mode("BlnM", "Dslv").branch("Brsh", "computedBrush", round_tip());
+    const std::pair<Tree, const char*> all[] = {
+        {preset(u"Dot", round_tip().percent("Spcn", 400)), "Gaps of more than 300%"},
+        {shape("szVr", FADE), "The fade of its size: strokes get thin at their end instead"},
+        {shape("angleDynamics", FIRST_WAY), "An angle that stays as the stroke began: the tip keeps turning with the stroke instead"},
+        {shape("angleDynamics", TILT), "A quarter turn of its tip while the pen is tilted"},
+        {preset().on("useScatter").branch("scatterDynamics", "brVr", by(TURN)), "Scattering by the turn of the pen"},
+        {preset().on("useColorDynamics").branch("clVr", "brVr", by(FADE)), "The second color by a fade"},
+        {preset().on("useBrushPose").on("overridePoseAngle"), "The tilt and turn that its pose gives to the pen"},
+        {preset().branch("dualBrush", "dualBrush", second), "The mode of its second brush: it is multiplied instead"},
+        {textured("Dslv", 50), "The mode of its texture: it is multiplied instead"},
+        {textured("Hght", 50).branch("textureDepthDynamics", "brVr", by(OFF, 20)), "Chance in the depth of its texture"},
+        {textured("Mltp", 50).on("Nose"), "Its noise, as it has a texture already"},
+    };
+    for (const auto& [tree, line] : all) CHECK(lost(tree, WITH_PAPER) == Lines{line});
 }
 
 TEST_CASE("bristles and tips that wear down become plain tips") {
@@ -694,6 +726,14 @@ TEST_CASE("a brush that is too wide gets as wide as brushes can be") {
     const Tree huge = preset(u"Huge", round_tip().pixels("Dmtr", 2500));
     CHECK(only(huge).size == 500);
     CHECK(lost(huge) == Lines{"Sizes above 500 px"});
+}
+
+TEST_CASE("numbers without sense are taken to the limits") {
+    const double most = paint::setting("count")->most, least = paint::setting("spacing")->least;
+    CHECK(only(preset().on("useScatter").real("Cnt ", 1e300)).count == most);
+    CHECK(only(preset().on("useScatter").real("Cnt ", -1e300)).count == 1);
+    CHECK(only(preset(u"Dot", round_tip().percent("Spcn", std::nan("")))).spacing == Approx(least));
+    CHECK(only(preset(u"Dot", round_tip().pixels("Dmtr", INFINITY))).size >= 1);
 }
 
 TEST_CASE("of a very big set come the first 512 brushes") {
@@ -715,6 +755,21 @@ TEST_CASE("if settings cannot be read, the tips still come") {
     CHECK(box.brushes[2].recipe.size == 2);
     CHECK(box.left_out == Lines{"Its settings: they cannot be read, so only its tip is as it was (“My set 1”, “My set 2”)"});
     CHECK(from_photoshop(written(6, 2, {{"samp", tips_of(f)}}), "Bare").brushes.size() == 3);
+}
+
+TEST_CASE("settings are not read any further when there are too many to be true") {
+    Bytes many;
+    put(many, 600'000, 4);
+    for (int i = 0; i < 600'000; i++) {
+        put(many, "long");
+        put(many, 1, 4);
+    }
+    File f{6, 2, {L}};
+    f.presets = {preset(u"Good"), preset(u"Bad").item("many", "VlLs", many)};
+    const Box box = read(f);
+    REQUIRE(box.brushes.size() == 2);
+    CHECK(box.brushes[0].recipe.name == "Good");
+    CHECK(box.brushes[1].recipe.tip->pixels() == L.gray);
 }
 
 TEST_CASE("settings inside of settings without end are not followed") {
@@ -767,7 +822,8 @@ TEST_CASE("a row with more pixels than its picture is wide is refused") {
 TEST_CASE("a file without a brush is refused, and it says why") {
     CHECK(samples::fault([] { read({}); }) == "there is no brush in it");
     CHECK(samples::fault([] { from_photoshop(written(6, 2, {}), ""); }) == "there is no brush in it");
-    CHECK(samples::fault([] { from_photoshop(written(4, 1, {}), ""); }) == "it is of a version of Photoshop that is not known here");
+    for (const int version : {0, 4, 5, 11})
+        CHECK(samples::fault([&] { from_photoshop(written(version, 1, {}), ""); }) == "it is of a version of Photoshop that is not known here");
     CHECK(samples::fault([] { from_photoshop({}, ""); }) == "it is damaged");
 }
 
@@ -892,6 +948,7 @@ TEST_CASE("files of version 1 and 2 have round brushes and pictures") {
         CHECK(stamp.size == 3);
         CHECK(stamp.spacing == Approx(0.4));
         CHECK(stamp.tip->pixels() == L.gray);
+        CHECK(box.brushes[2].recipe.spacing == 0.25f);  // these files have a 0 if there is none
         for (size_t n = 0; n < file.size(); n++) CHECK_THROWS_AS(from_photoshop({file.data(), n}, ""), BadFile);
     }
     CHECK(is_photoshop(old_file(1, {old_picture(1, 25, L)})));
