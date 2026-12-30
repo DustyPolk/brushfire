@@ -3,6 +3,7 @@
 
 Each case is a script at 2560x1440. What `clock` tells at its end is counted: how long the pictures took to make, on average
 and at most. The two apps take turns, so that whatever else the computer does hits both. Of all rounds the median counts.
+Without the old app, which is not in the repository, only the present one is measured.
 """
 import os
 import re
@@ -13,7 +14,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-APPS = {"old app": ROOT / "reference" / "drive-blood", "C++": ROOT / "build" / "release" / "drive"}
+OLD = ROOT / "reference" / "drive-blood"
+APPS = ({"old app": OLD} if OLD.exists() else {}) | {"C++": ROOT / "build" / "release" / "drive"}
 WAY = "900 300 1300 1000 1700 400 2100 1100"
 PAINT = "key 4\nto 300 300\ndown\npath 200 900 900 1500 300 2100 1000\nup\nkey 3\nto 400 1100\ndown\npath 200 1200 200 2000 900\nup\n"
 WIDE = PAINT + "key 6\nto 262 17\ndown\nto 330 17\nup\n"  # the slider for the size, all the way
@@ -56,7 +58,8 @@ def main():
             for app in APPS:
                 measure(app, before, what, ROOT / "out" / f"speed-{i}-{app.replace(' ', '-')}.png")
         return
-    print(f"| {'What':32} | Pictures | Goal | Present app | C++ | Goal, longest | Present app | C++ |\n| --- | --- | --- | --- | --- | --- | --- | --- |")
+    names = " | ".join({"old app": "Present app"}.get(a, a) for a in APPS)
+    print(f"| {'What':32} | Pictures | Goal | {names} | Goal, longest | {names} |\n|" + " --- |" * (4 + 2 * len(APPS)))
     for name, (mean, longest, before, what) in CASES.items():
         got = {app: [] for app in APPS}
         for _ in range(rounds):
@@ -64,7 +67,7 @@ def main():
                 got[app].append(measure(app, before, what))
         middle = {app: [statistics.median(v[k] for v in runs) for k in range(3)] for app, runs in got.items()}
         n = [int(middle[a][0]) for a in APPS]
-        assert n[0] == n[1], n
+        assert len(set(n)) == 1, n
         means = [f"{middle[a][1]:.2f}" if mean else "" for a in APPS]
         print(f"| {name:32} | {n[0]} | {mean or ''} | {' | '.join(means)} | {longest} | {' | '.join(f'{middle[a][2]:.1f}' for a in APPS)} |", flush=True)
 
