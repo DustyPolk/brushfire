@@ -43,11 +43,12 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
 pkg_check_modules(PNG REQUIRED IMPORTED_TARGET libpng)
 pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
+pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 
 file(GLOB FILES_SOURCES CONFIGURE_DEPENDS src/files/*.cpp)
 add_library(files STATIC ${FILES_SOURCES})
 target_include_directories(files SYSTEM PRIVATE third_party/stb third_party/qoi)
-target_link_libraries(files PUBLIC paint PRIVATE PkgConfig::ZSTD PkgConfig::PNG PkgConfig::WEBP)
+target_link_libraries(files PUBLIC paint PRIVATE PkgConfig::ZSTD PkgConfig::PNG PkgConfig::WEBP PkgConfig::ZLIB)
 set_source_files_properties(src/files/stb.cpp PROPERTIES COMPILE_OPTIONS "-w")
 
 # Pictures of the panels.

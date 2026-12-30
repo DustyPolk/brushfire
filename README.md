@@ -17,10 +17,10 @@ Brushfire is young (version 0.1). It runs on Wayland and X11.
 
 ## Build and start
 
-It needs a processor with AVX2 (most since 2013), GCC or Clang with C++20, CMake 3.25, Ninja, SDL 3.4, libpng, libwebp and zstd. While it runs,
+It needs a processor with AVX2 (most since 2013), GCC or Clang with C++20, CMake 3.25, Ninja, SDL 3.4, libpng, libwebp, zlib and zstd. While it runs,
 `zenity` picks the files, and the letters come from Noto Sans or another usual font. On Arch Linux:
 
-    sudo pacman -S --needed base-devel cmake ninja sdl3 libpng libwebp zstd zenity noto-fonts
+    sudo pacman -S --needed base-devel cmake ninja sdl3 libpng libwebp zlib zstd zenity noto-fonts
 
 Then:
 
