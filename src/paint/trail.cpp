@@ -46,6 +46,8 @@ bool Trail::behind() const {
     return tip_.x != hand_.x || tip_.y != hand_.y || tip_.pressure != hand_.pressure || tip_.tilt != hand_.tilt;
 }
 
+double Trail::ahead() const { return clamp((0.5 - double(smooth_)) / 0.25, 0.0, 1.0); }
+
 void Trail::pull(double part) {
     tip_ = mix(tip_, hand_, part);
     // It would never quite get there.

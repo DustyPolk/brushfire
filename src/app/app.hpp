@@ -110,6 +110,8 @@ public:
     paint::Joins joins_now() const;  // with the keys that are held
 
     void take(const std::string& id);  // a brush of the library into the hand
+    void change_brush(const std::string& id);  // opens the studio with a brush of the library
+    void make_brush(const std::string& set);   // or with a new one, which goes into that set once it is done
     void choose(uint32_t rgb);
     void show_all();
 

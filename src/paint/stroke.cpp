@@ -153,13 +153,9 @@ void Cover::put_back() {
     dirty = std::exchange(ahead, NOTHING);
 }
 
-// How much of the way from the smoothed tip to the hand is shown before the tip has gone it. With much smoothing that
-// would be a long straight line which swings about, so there the line trails the hand.
-double Stroke::ahead() const { return blends() ? 0 : clamp((0.5 - double(brush_.smooth)) / 0.25, 0.0, 1.0); }
-
 Point Stroke::reached() const {
     const Point tip = this->tip();
-    return plus(tip, times(minus({trail_.hand().x, trail_.hand().y}, tip), ahead()));
+    return blends() ? tip : plus(tip, times(minus({trail_.hand().x, trail_.hand().y}, tip), trail_.ahead()));
 }
 
 // Covers the rest of the way to the hand, as if it let go now. All of this is taken back after the picture, as the hand
@@ -168,7 +164,7 @@ void Stroke::run_ahead() {
     if (blends()) return;  // what the finger carries cannot be taken back
     const Foot was = foot_;
     is_ahead_ = true;
-    Trail(trail_).run_ahead(ahead(), way_);
+    Trail(trail_).run_ahead(trail_.ahead(), way_);
     for (const Link& to : way_) step(to);
     way_.clear();
     end();

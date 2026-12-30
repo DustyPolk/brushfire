@@ -91,7 +91,6 @@ private:
     void run(uint64_t until);
     void walk(uint64_t now);
     bool step(const Link& to);
-    double ahead() const;
     void run_ahead();
     void fall_back();
     double far(const Link& a, const Link& b) const;

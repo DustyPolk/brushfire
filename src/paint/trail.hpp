@@ -43,6 +43,9 @@ public:
     Link tip() const { return tip_; }    // where the smoothed tip is
     Link hand() const { return hand_; }  // and the hand
     void grip();                         // the tip is held like the hand at once, though it may not be there yet
+    // How much of the way from the tip to the hand is shown before the tip has gone it. With much smoothing that would be a
+    // long straight line which swings about, so there the line trails the hand.
+    double ahead() const;
 
     // These add to `way` the places that come after the ones they have given before. A stretch of the curve is given
     // once the place after it is known, so the way ends a place behind the tip.

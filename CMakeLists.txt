@@ -57,7 +57,7 @@ add_library(look STATIC ${LOOK_SOURCES})
 target_link_libraries(look PUBLIC ours PRIVATE plutovg)
 
 # What the app is doing, and its panels.
-add_library(app STATIC src/app/app.cpp src/app/hand.cpp src/app/faces.cpp src/app/line.cpp src/app/links.cpp src/app/panels.cpp)
+add_library(app STATIC src/app/app.cpp src/app/hand.cpp src/app/faces.cpp src/app/line.cpp src/app/links.cpp src/app/panels.cpp src/app/studio.cpp)
 target_link_libraries(app PUBLIC paint look)
 
 # What is around it: the window, the hand and the keys. Only this knows SDL.
