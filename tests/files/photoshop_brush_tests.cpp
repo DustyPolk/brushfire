@@ -109,7 +109,7 @@ private:
 };
 
 // What something goes by, how much of it is chance, what is left at the least, and after how many stamps it is through.
-enum { OFF, FADE, PRESSURE, TILT, WHEEL, FIRST_WAY, WAY, FIRST_TURN, TURN };
+enum { OFF, FADE, PRESSURE, TILT, WHEEL, TURN, FIRST_DIRECTION, DIRECTION, UNKNOWN };
 Tree by(int control, double jitter = 0, double least = 0, int steps = 25) {
     return Tree().number("bVTy", control).number("fStp", steps).percent("jitter", jitter).percent("Mnm ", least);
 }
@@ -389,7 +389,7 @@ TEST_CASE("pen and chance change the shape, but not beyond the least diameter an
     CHECK(chance.pressure_size == 0);
     CHECK(chance.rotation == 0);
 
-    const Tree pressed = shape(by(PRESSURE), by(WAY), by(PRESSURE));
+    const Tree pressed = shape(by(PRESSURE), by(DIRECTION), by(PRESSURE));
     CHECK(only(pressed).pressure_size == Approx(0.8));
     CHECK(only(pressed).pressure_roundness == Approx(0.75));
     CHECK(only(pressed).rotation == 1);
@@ -407,7 +407,7 @@ TEST_CASE("pen and chance change the shape, but not beyond the least diameter an
 
     CHECK(lost(shape(by(WHEEL), by(PRESSURE), by(FADE))) == Lines{"Size by the stylus wheel", "Angle by pen pressure", "Roundness by a fade"});
     // None of it counts while its switch is off.
-    CHECK(only(shape(by(PRESSURE, 50), by(WAY), by(TILT)).on("useTipDynamics", false)) == only(preset()));
+    CHECK(only(shape(by(PRESSURE, 50), by(DIRECTION), by(TILT)).on("useTipDynamics", false)) == only(preset()));
 }
 
 TEST_CASE("stamps are scattered as far as in Photoshop, up to twice the width") {
@@ -704,8 +704,9 @@ TEST_CASE("whatever a recipe cannot say is told to people") {
     const std::pair<Tree, const char*> all[] = {
         {preset(u"Dot", round_tip().percent("Spcn", 400)), "Gaps of more than 300%"},
         {shape("szVr", FADE), "The fade of its size: strokes get thin at their end instead"},
-        {shape("angleDynamics", FIRST_WAY), "An angle that stays as the stroke began: the tip keeps turning with the stroke instead"},
+        {shape("angleDynamics", FIRST_DIRECTION), "An angle that stays as the stroke began: the tip keeps turning with the stroke instead"},
         {shape("angleDynamics", TILT), "A quarter turn of its tip while the pen is tilted"},
+        {shape("roundnessDynamics", UNKNOWN), "Roundness by a control that is not known here"},
         {preset().on("useScatter").branch("scatterDynamics", "brVr", by(TURN)), "Scattering by the turn of the pen"},
         {preset().on("useColorDynamics").branch("clVr", "brVr", by(FADE)), "The second color by a fade"},
         {preset().on("useBrushPose").on("overridePoseAngle"), "The tilt and turn that its pose gives to the pen"},

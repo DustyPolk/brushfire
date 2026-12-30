@@ -433,17 +433,17 @@ struct Lost {
 
 // From settings to recipes
 
-// What a setting goes by, as files number it. The menu of Photoshop has the last four in another order than these numbers,
-// which others found by trying them out.
-enum class Control { Off, Fade, Pressure, Tilt, Wheel, FirstWay, Way, FirstTurn, Turn };
+// What a setting goes by, as files number it: in the order of the menu in the handbook of Photoshop. Some other readers of such
+// files take 5 for the first direction and 6 for the direction. If they are right, a 6 still turns the tip with the stroke.
+enum class Control { Off, Fade, Pressure, Tilt, Wheel, Turn, FirstDirection, Direction, Other };
 Control control_of(const Node& dynamics) {
     const float n = dynamics.value("bVTy");
-    return n >= 0 && n <= float(Control::Turn) ? Control(int(n)) : Control::Off;
+    return n > 0 ? Control(int(std::min(n, float(Control::Other)))) : Control::Off;
 }
 // For whatever nothing here can go by.
 void lose(Lost& lost, const std::string& what, const Node& dynamics) {
-    static const char* const NAMES[] = {"", "a fade", "pen pressure", "pen tilt", "the stylus wheel", "the first direction of the stroke",
-                                        "the direction of the stroke", "the turn of the pen", "the turn of the pen"};
+    static const char* const NAMES[] = {"", "a fade", "pen pressure", "pen tilt", "the stylus wheel", "the turn of the pen",
+                                        "the first direction of the stroke", "the direction of the stroke", "a control that is not known here"};
     const Control c = control_of(dynamics);
     if (c != Control::Off) lost.add(what + " by " + NAMES[int(c)]);
 }
@@ -526,12 +526,11 @@ void put_shape(Recipe& r, const Node& p, Lost& lost) {
     const Node& angle = p["angleDynamics"];
     r.angle_jitter = angle.percent("jitter");  // 100 % is up to half a turn either way, here and there
     switch (control_of(angle)) {
-        case Control::Way: r.rotation = 1; break;
-        case Control::FirstWay:
+        case Control::Direction: r.rotation = 1; break;
+        case Control::FirstDirection:
             r.rotation = 1;
             lost.add("An angle that stays as the stroke began: the tip keeps turning with the stroke instead");
             break;
-        case Control::FirstTurn:
         case Control::Turn: r.turned_by = Turner::Twist; break;
         // Measured: the tip lies across the way that the pen leans. Here it lies along it. An angle of 90° more would set that
         // right, but it would also turn the tip under a mouse, which never leans.
