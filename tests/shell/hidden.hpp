@@ -1,6 +1,8 @@
 // The app in a window that nobody sees.
 #pragma once
 
+#include <memory>
+
 #include "app/desk.hpp"
 #include "doctest.h"
 
