@@ -5,8 +5,10 @@
 #include <cstdlib>
 #include <random>
 
+#include "files/brushes.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
+#include "files/zip.hpp"
 
 int main(int argc, char** argv) {
     if (argc < 4) return 1;
@@ -30,7 +32,11 @@ int main(int argc, char** argv) {
         }
         try {
             const bool drawing = b.size() > 8 && b[0] == 'B' && b[1] == 'L';
+            // A property list with the settings of a brush. If it was changed within a ZIP file, that would not let it out.
+            const bool list = !b.empty() && (b[0] == 'b' || b[0] == '<');
             if (drawing) files::unpack(b);
+            else if (list) files::from_procreate(files::zip({{"Brush.archive", b}}));
+            else if (files::is_procreate(b)) files::from_procreate(b);
             else files::decode_image(b);
             fine++;
         } catch (const files::BadFile&) {}
