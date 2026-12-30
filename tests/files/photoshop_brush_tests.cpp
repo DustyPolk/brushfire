@@ -528,15 +528,15 @@ Tree textured(std::string_view mode, double depth) {
         .branch("Txtr", "Ptrn", Tree().text("Nm  ", u"$$$/Patterns/Paper=Rough paper").text("Idnt", std::u16string(which.begin(), which.end())));
 }
 
-// What is left of a solid stroke at a pixel of the grain, by the formulas in docs/brush-suite.md.
-double left_of(const Recipe& r, size_t pixel) {
+// What is left of a coverage `a` at a pixel of the grain, by the formulas in docs/brush-suite.md.
+double left_of(const Recipe& r, double a, size_t pixel) {
     const double c = r.grain_contrast, d = r.grain_depth;
     const double g = std::clamp((r.grain->pixels()[pixel] / 255.0 - 0.5) * (1 + c) / (1.02 - c) + 0.5 + r.grain_brightness, 0.0, 1.0);
     const double m = r.grain_inverted ? 1 - g : g;
-    if (r.grain_cut == Cut::Multiply) return 1 + (m - 1) * d;
-    if (r.grain_cut == Cut::Subtract) return 1 - m * d;
+    if (r.grain_cut == Cut::Multiply) return a + (a * m - a) * d;
+    if (r.grain_cut == Cut::Subtract) return std::max(a - m * d, 0.0);
     REQUIRE(r.grain_cut == Cut::Height);
-    return std::clamp((1 - d * (1 - m)) / (1 - 0.9 * d), 0.0, 1.0);
+    return std::clamp((a - d * (1 - m)) / (1 - 0.9 * d), 0.0, 1.0);
 }
 
 }  // namespace
@@ -564,12 +564,12 @@ TEST_CASE("a texture without depth is not seen") {
     CHECK(!only(textured("linearHeight", 0), WITH_PAPER).grain);
 }
 
-TEST_CASE("a solid stroke gets as far into a texture as in Photoshop") {
+TEST_CASE("paint gets as far into a texture as in Photoshop") {
     // As it was measured there, `m` being the pattern with its brightness, contrast and inversion.
-    auto photoshop = [](std::string_view mode, double depth, double m) {
-        if (mode == "Mltp") return 1 - depth + depth * m;
-        if (mode == "Sbtr") return 1 - depth * m;
-        const double reach = 12 * depth;
+    auto photoshop = [](std::string_view mode, double depth, double a, double m) {
+        if (mode == "Mltp") return a * (1 - depth + depth * m);
+        if (mode == "Sbtr") return std::max(a - depth * m, 0.0);
+        const double reach = 12 * depth * a;
         return std::clamp(mode == "linearHeight" && reach < 1 ? reach * (1 - m) : reach - m, 0.0, 1.0);
     };
     Pattern slope{PAPER.number, 256, 1, 1, {{}}};
@@ -587,7 +587,12 @@ TEST_CASE("a solid stroke gets as far into a texture as in Photoshop") {
             for (size_t i = 0; i < 256; i++) {
                 const double p = double(i) / 255 - 0.5, b = bright / 255.0, c = contrast / 100.0;
                 const double m = std::clamp(c > 0 ? (p + b) / (1 - c) + 0.5 : p * (1 + c) + 0.5 + b, 0.0, 1.0);
-                worst = std::max(worst, std::abs(left_of(r, i) - photoshop(mode, depth / 100, inverted ? 1 - m : m)));
+                for (const double a : {0.2, 0.6, 1.0}) {
+                    // In the height modes faint paint is not the same if the relief is flat, or if it does not fill a linear one.
+                    if (a < 1 && depth < 16 && (mode == "Hght" || mode == "linearHeight")) continue;
+                    if (mode == "linearHeight" && a < 1 && 0.12 * depth * a < 1) continue;
+                    worst = std::max(worst, std::abs(left_of(r, a, i) - photoshop(mode, depth / 100, a, inverted ? 1 - m : m)));
+                }
             }
             CHECK(worst < 0.05);
         }
@@ -748,6 +753,15 @@ TEST_CASE("a damaged tip costs its brush, and the others come") {
     CHECK(box.left_out == Lines{"The whole brush: it is damaged", "The whole brush: its tip is missing"});
     f.presets = {sampled(u"Gone", picture_tip(9))};
     CHECK(samples::fault([&] { read(f); }) == "its tip is missing");
+}
+
+TEST_CASE("a row with more pixels than its picture is wide is refused") {
+    Bytes file = written({6, 2, {{1, 3, 1, {9, 9, 9}}}});
+    const Bytes three_nines = {254, 9};
+    const auto at = std::search(file.begin(), file.end(), three_nines.begin(), three_nines.end());
+    REQUIRE(at != file.end());
+    *at = 200;  // now there are 57
+    CHECK(samples::fault([&] { from_photoshop(file, ""); }) == "it is damaged");
 }
 
 TEST_CASE("a file without a brush is refused, and it says why") {

@@ -573,10 +573,10 @@ Levels levels_of(const Node& p) {
     return {slope, contrast > 0 ? bright * slope : bright};
 }
 
-// The two height modes. Measured: there the pattern `m` is a relief that paint fills from below, up to 12 times the depth. Of a
-// coverage `a` there is left 12 depth a - m, so bright places stay free, and a deeper texture shows less. If the paint reaches
-// 1.9 or higher, our Height with an inverted grain does just that. Below 1.6 it is closer to multiply with what is left where
-// a = 1, and the solid parts of a stroke are exact then.
+// The two height modes. Measured: there the pattern `m` is a relief, and paint of the coverage `a` fills it up to q = 12 depth a.
+// What is left is q - m, so bright places stay free, and a deeper texture shows less. Linear height leaves q (1 - m) of faint
+// paint, where q < 1. If solid paint reaches 1.9 or higher, our Height with an inverted grain does the same, but for that
+// faint paint. Below 1.6 it is closer to multiply with what is left where a = 1, and solid paint is exact then.
 void put_relief(Recipe& r, Levels& levels) {
     const float reach = 12 * r.grain_depth;
     const bool high = reach >= 1.6f;
