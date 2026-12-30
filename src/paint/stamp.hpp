@@ -23,10 +23,11 @@ struct Stamp {
     int halvings = 0;      // it is a half, a quarter ... of a stamp. Below 0 it stands for two, four ...
     float gain = 1;        // makes the faint parts stronger: the tip and its grain times this, and at most 1
     float ink[3] = {};     // red, green and blue from 0 to 255, for a brush whose stamps have colors of their own
-    Turned grain;          // from the canvas to pixels of the grain
+    Turned grain;          // from the canvas to pixels of the grain, those of the first of its copies
     float grain_x = 0, grain_y = 0;  // the pixel of the grain that is in the middle of the stamp
     float depth = 1;       // of the grain
-    struct Core { double x = 0, y = 0, radius = 0; } done;  // a circle on the canvas that needs no more, see `Disc`
+    // A circle on the canvas that needs no more, see `Disc`. It does not count with colors or a rim, which still change in there.
+    struct Core { double x = 0, y = 0, radius = 0; } done;
 };
 
 // What the stamps of a stroke have in common.
@@ -49,7 +50,8 @@ struct Planes {
 // Lays a stamp on a tile whose corner is at `ox`, `oy` on the canvas. Says whether it is on it at all.
 bool lay_stamp(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, double ox, double oy);
 
-// A round tip as a picture, for stamps that are flattened. Each hardness is made once and kept.
+// A round tip as a picture, for stamps that are flattened. Each hardness is made once and kept. A soft tip goes on beyond its
+// radius, and all of that is in the picture. So how large it has to be goes by where a quarter is left, see `Gray::reach`.
 Picture round_picture(float hard);
 
 }  // namespace paint

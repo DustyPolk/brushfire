@@ -1,0 +1,59 @@
+#include "paint/stamp.hpp"
+
+#include <array>
+
+#include "paint/numbers.hpp"
+#include "paint/sample.hpp"
+
+namespace paint {
+
+bool lay_stamp(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, double ox, double oy) {
+    if (!(stamp.flow > 0 && stamp.opacity > 0)) return false;
+    const bool light = kit.glaze == Glaze::Light, uniform = kit.glaze == Glaze::Uniform || kit.glaze == Glaze::UniformBlending;
+    // Uniform goes toward the opacity. The others go toward the whole, and are weaker by the opacity.
+    const F8 goal = all(uniform ? stamp.opacity : 1.0f);
+    const float flow = uniform ? stamp.flow : stamp.flow * stamp.opacity, tint = uniform ? stamp.opacity : 1.0f;
+    const int halvings = clamp(stamp.halvings - (kit.glaze == Glaze::Heavy ? 1 : 0), -24, 24);
+    const float ink[4] = {stamp.ink[0], stamp.ink[1], stamp.ink[2], 1.0f};
+    Stamp here = stamp;
+    // Where there is as much paint as a stamp allows, it still changes the color and the rim.
+    if (to.color || to.rim) here.done = {};
+    return Strength(on, kit, here, ox, oy, to.rim != nullptr).each([&](int at, F8 much, F8 deep) {
+        const F8 was = load(to.amount + at);
+        F8 v = much * flow;
+        if (light) store(to.amount + at, most(was, v));  // however many there are, only the strongest one counts
+        else {
+            v = part(v, halvings);
+            store(to.amount + at, most(was, v < 1.0f ? was + v * (goal - was) : goal));
+        }
+        if (to.color) {
+            const F8 k = v * tint;
+            for (int i = 0; i < 4; i++) {
+                const F8 old = load(to.color + at + i * AREA);
+                store(to.color + at + i * AREA, old + (ink[i] - old) * k);
+            }
+        }
+        if (to.rim) store(to.rim + at, most(load(to.rim + at), deep));
+    });
+}
+
+Picture round_picture(float hard) {
+    static std::array<Picture, 101> kept;
+    const int percent = int(clamp(hard, 0.0f, 1.0f) * 100 + 0.5f);
+    Picture& out = kept[size_t(percent)];
+    if (out) return out;
+    constexpr int SIDES = 512;
+    constexpr float HALF = SIDES / 2;
+    hard = float(percent) / 100;
+    const Tip tip = tip_of(HALF * HALF / tip_of(HALF, hard).extent, hard);  // so large that it ends at the sides
+    std::vector<uint8_t> pixels;
+    for (int y = 0; y < SIDES; y++) for (int x = 0; x < SIDES; x += 8) {
+        const F8 ux = float(x) - HALF + MIDDLES, uy = all(float(y) - HALF + 0.5f);
+        // Rounded by a pattern of noise, or many soft stamps would show rings.
+        const U8 much = cut(falloff(tip, root(ux * ux + uy * uy)) * 255.0f + rough_half(uint32_t(x), uint32_t(y), 0));
+        for (int i = 0; i < 8; i++) pixels.push_back(uint8_t(much[i]));
+    }
+    return out = std::make_shared<const Gray>(SIDES, SIDES, std::move(pixels), "Round");
+}
+
+}  // namespace paint
