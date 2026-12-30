@@ -70,6 +70,8 @@ int patience(const Desk& d, const Copier& copier, uint64_t next) {
     if (d.picker) wait = LOOK_NS;
     if (copier.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
     else if (const auto due = d.copy_due()) until(*due);
+    if (d.keeper.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
+    else if (const auto due = d.keeper.due()) until(*due);
     if (!d.app.note.empty()) until(d.app.note_until);
     if (wait == 0) return 0;
     return wait == FOREVER ? -1 : int(std::min<uint64_t>(wait / 1'000'000 + 1, std::numeric_limits<int>::max()));
@@ -90,8 +92,10 @@ void show(Desk& d) {
 void run(const char* path) {
     Desk d(find_font(), 1280, 800);
     d.rescue = files::Rescue(state_folder(), ::getpid());
+    d.open_library(files::Shelf::usual_folder());
     if (path) d.load(path);
     else d.bring_back("");
+    d.app.tick(SDL_GetTicksNS());
     show(d);
     Copier copier(d);
     uint64_t shown = SDL_GetTicksNS();
@@ -117,6 +121,7 @@ void run(const char* path) {
             shown = SDL_GetTicksNS();
         }
         copier.keep();
+        d.keeper.keep(d.app, now);
     }
     d.picker.reset();
     copier.take();

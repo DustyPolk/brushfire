@@ -6,6 +6,7 @@
 #include <cstring>
 #include <filesystem>
 
+#include "app/faults.hpp"
 #include "app/links.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
@@ -94,17 +95,9 @@ void Desk::take(const SDL_Event& e) {
 
 // Does something with a file. If it cannot be done, says `what` and why.
 template <class F> bool Desk::managed(const std::string& what, F f) {
-    std::string why = "there is not enough memory";
-    try {
-        f();
-        return true;
-    } catch (const files::BadFile& e) {
-        why = e.what();
-    } catch (const std::bad_alloc&) {
-    } catch (const std::length_error&) {
-    }
-    app.say(what + ": " + why);
-    return false;
+    const std::string why = fault_of(f);
+    if (!why.empty()) app.say(what + ": " + why);
+    return why.empty();
 }
 
 void Desk::attend() {
@@ -240,6 +233,13 @@ void Desk::export_to(const std::string& path) {
     });
 }
 
+// Brushes
+
+void Desk::open_library(const std::string& folder) {
+    const std::vector<std::string> faults = keeper.open(app, folder);
+    if (!faults.empty()) app.tell(Report::of("Some of your brushes could not be read", faults, view.font()));
+}
+
 // What is not saved
 
 bool Desk::bring_back(const std::string& path) {
@@ -270,8 +270,9 @@ void Desk::take_copy(files::Job job) {
 }
 
 void Desk::finish(uint64_t now_ns) {
-    if (!cut_off_) return rescue.forget();
     app.let_go();
+    if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: could not save the brushes: %s\n", why.c_str());
+    if (!cut_off_) return rescue.forget();
     rescue.hurry();
     while (auto job = next_copy(now_ns)) {
         job->run();

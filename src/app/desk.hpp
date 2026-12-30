@@ -7,6 +7,7 @@
 
 #include "app/app.hpp"
 #include "app/input.hpp"
+#include "app/keeper.hpp"
 #include "app/picker.hpp"
 #include "app/view.hpp"
 #include "files/rescue.hpp"
@@ -26,6 +27,8 @@ public:
     void picked(Picking picking, const std::string& path);
     void load(const std::string& path);  // or what was not saved of it when an app ended too early
     void add_ref_file(const std::string& path);
+    // The brushes come from this folder, and are kept there from now on. Without it they are gone when the app ends.
+    void open_library(const std::string& folder);
 
     // What is not saved.
 
@@ -43,6 +46,7 @@ public:
     App app;
     Input input;
     files::Rescue rescue;
+    Keeper keeper;
     std::unique_ptr<Picker> picker;
     bool over = false;  // the app is done
 
