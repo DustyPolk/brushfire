@@ -271,11 +271,11 @@ bool counts_in_second(const Setting& s) {
         case Section::Pen: return true;
         case Section::Grain: return key != "paper";
         case Section::Paint: return key == "glaze" || key == "flow";
+        case Section::Limits: return key == "upright";
         case Section::Steady:
         case Section::Wet:
         case Section::Color:
-        case Section::Second:
-        case Section::Limits: break;
+        case Section::Second: break;
     }
     return false;
 }

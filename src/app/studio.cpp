@@ -407,6 +407,7 @@ void Studio::click(Spot spot) {
         case What::Other: {
             Recipe other = spot.n == 0 ? plain() : *subject_.others[spot.n - 1];
             other.second = nullptr;
+            other.does = Does::Paint;  // only how much it covers counts, so it cannot erase or blend
             if (other.tip) keep_found(other.tip, false);
             if (other.grain) keep_found(other.grain, true);
             open.reset();

@@ -580,7 +580,30 @@ TEST_CASE("the second brush only has the settings that count for it") {
             if (p.spot.what == W::Slider || p.spot.what == W::Switch) CHECK(paint::counts_in_second(paint::settings()[p.spot.n]));
     }
     CHECK_FALSE(b.s().counts(Section::Second));
-    CHECK_FALSE(b.s().counts(Section::Limits));
+    // Its tip can stay upright on the screen, but the sliders of the brush are for both.
+    b.open(Section::Limits);
+    CHECK(b.s().where({W::Switch, number_of("upright")}));
+    CHECK_FALSE(b.s().where({W::Slider, number_of("size")}));
+}
+
+TEST_CASE("a second brush can be made of one that erases or blends, and then all that is shown for it works") {
+    for (const char* name : {"Eraser", "Blend"}) {
+        Bench b("ink");
+        b.open(Section::Second);
+        b.click(On{W::AddSecond});
+        for (size_t i = 0; i < b.s().others().size(); i++)
+            if (b.s().others()[i]->name == name) {
+                b.click(On{W::Other, i + 1});
+                break;
+            }
+        REQUIRE(b.recipe().second);
+        b.click(On{W::Which, 1});
+        const size_t flow = b.find("flow");
+        b.a.follow(b.at(b.on(On{W::Name, flow}, 0.2)));
+        CHECK(b.s().idle() == nullptr);
+        b.a.follow(b.at(b.on(On{W::Choice, number_of("glaze"), 0})));
+        CHECK(b.s().idle() == nullptr);
+    }
 }
 
 TEST_CASE("a second brush of a brush that is chosen as one is left behind") {
