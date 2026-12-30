@@ -108,11 +108,13 @@ make `g = clamp((m - 0.5) (1 + c) / (1.02 - c) + 0.5 + b)` of a pixel `m`, and `
 | height | `(a - d (1 - m)) / (1 - 0.9 d)`, with the depth `d` in it | normal | `m` |
 | linear height | `q = a (1 + 11 d)`, `n = 1 - d (1 - m)`: `q < 1 ? q n : q - 1 + n` | | |
 
-The right column can add paint, but never where the stroke has none: `r` counts `min(1, 8a)`.
+The right column can add paint, but never where the stroke has none: `r` counts `min(1, 8a)`. Whatever divides stays within 0 and 1 by itself, before
+the depth counts, or a little depth would do as much as all of it.
 
-**Edges.** `e` is how deep a pixel is inside of the stroke, 0 at the rim of a stamp and 1 in its middle, and the deepest of all stamps counts. For a
-picture that comes from a map of how far each place is from its outline. `S` is smoothstep. Wet edges leave `c · S(0, 0.6 wet, e)`. Burnt edges lay
-the paint over itself in the burnt mode, by `burnt · (1 - S(0, 0.1 + 0.4 burnt, e))`.
+**Edges.** `e` is how deep a pixel is inside of the stroke, 0 where a stamp has no paint and 1 where that is farthest, and the deepest of all stamps
+counts. Many tips fade out and have no outline. So a place with the paint `t` counts as `λ t` away from the end, with `λ` for the way from the middle
+to where a quarter is left, and `e` is the shortest way to the end over any place `q`: `√(|p - q|² + (λ t(q))²)`. `S` is smoothstep. Wet edges leave
+`c · S(0, 0.6 wet, e)`. Burnt edges lay the paint over itself in the burnt mode, by `burnt · (1 - S(0, 0.1 + 0.4 burnt, e))`.
 
 **Threshold.** `clamp((c - level) · sharp + ½)`, where `sharp` is half as many as the soft edge of the tip has pixels, so that the cut has one smooth
 pixel.
@@ -155,7 +157,8 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   change a pixel.
 - Only `+ - · ÷ √` go into pixels, never `sin`, `exp` or `pow` of the system, which differ in the last bit between computers.
 - A picture is read from smaller copies of itself, each half as big as the one before, from the smallest one that is not smaller than the stamp.
-  Between four pixels it goes evenly. If a stamp is flat, several places are read across it.
+  Between four pixels it goes evenly, and from one copy to the next as well. If a stamp is flat, several places are read across it, and if it is
+  only a few pixels large, places all over each pixel.
 
 ## Files
 
