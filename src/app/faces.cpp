@@ -35,15 +35,6 @@ const char* icon_of(Draws d) {
     return icons::LASSO;
 }
 
-// A slider in a part of a panel, at some height.
-void draw_slider(Board& b, const Frame& at, double y, double t, bool lit, bool works = true) {
-    const double x = at.x + SLIDER_PAD, w = at.w - 2 * SLIDER_PAD, alpha = works ? 1 : 0.35;
-    b.rect(x, y - 1, w, 2, 1, {0x202020, 0.8});
-    b.rect(x, y - 1, w * t, 2, 1, {TEXT, alpha});
-    if (works && lit) b.disc(x + w * t, y, 9, {WHITE, 0.15});
-    b.disc(x + w * t, y, 5.5, {TEXT, alpha});
-}
-
 // Which part of a list is in sight, if not all of it is.
 void draw_bar_beside(Board& b, size_t all, size_t above, size_t rows) {
     if (all <= rows) return;

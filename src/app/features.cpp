@@ -30,6 +30,14 @@ Board titled(double h, double scale, const char* title, const std::optional<Spot
     return b;
 }
 
+void draw_slider(Board& b, const Frame& at, double y, double t, bool lit, bool works) {
+    const double x = at.x + SLIDER_PAD, w = at.w - 2 * SLIDER_PAD, alpha = works ? 1 : 0.35;
+    b.rect(x, y - 1, w, 2, 1, {0x202020, 0.8});
+    b.rect(x, y - 1, w * t, 2, 1, {TEXT, alpha});
+    if (works && lit) b.disc(x + w * t, y, 9, {WHITE, 0.15});
+    b.disc(x + w * t, y, 5.5, {TEXT, alpha});
+}
+
 void draw_button(Board& b, const Frame& at, bool on, bool lit, bool works) {
     box(b, at, 3, on ? Ink{CHOSEN} : Ink{WHITE, !works ? 0.04 : lit ? 0.22 : 0.12});
 }

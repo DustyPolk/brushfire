@@ -24,6 +24,8 @@ look::Board body(double w, double h, double r, double scale);
 // The same with a title, and a cross to close it with. Without a title there is room for something else.
 look::Board titled(double h, double scale, const char* title, const std::optional<Spot>& hover, const look::Font& font, double w = PANEL_W);
 
+// A slider in a part of a panel, at some height.
+void draw_slider(look::Board& b, const Frame& at, double y, double t, bool lit, bool works = true);
 // A button at the foot of a panel. One that stays down while something is on has the chosen color then.
 void draw_button(look::Board& b, const Frame& at, bool on, bool lit, bool works = true);
 void draw_label(look::Board& b, const look::Font& font, const Frame& at, const char* text, bool works = true);
