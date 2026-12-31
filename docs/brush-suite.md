@@ -44,7 +44,7 @@ Each place on the way of the hand gives these numbers:
 | `lean` | the tilt from 0 to 1: `smoothstep(tilt_from, tilt_from + 30°, tilt)` |
 | `v` | the speed from 0 to 1: `s / (s + 1.2)`, with `s` in pixels of the screen per millisecond |
 | `way`, `left` | how far it is from the start of the stroke and from its end |
-| `dir` | the direction of the stroke in turns, smoothed over 6 px of the screen or a tenth of the width, whichever is more |
+| `dir` | the direction of the stroke in turns: over the last 6 px of the screen or a tenth of the width, whichever is more, and at the start over the first ones. It is counted on when the stroke goes all the way round. A dot has 0 |
 | `luck(X)` | chance, from 0 to 1, for this stamp and for thing X (`paint/chance.hpp`). `sway(X)` is the same from -1 to 1 |
 
 Most influences go by one function. `k(a, x) = 1 - a (1 - x)` for `a` from 0 to 1: it takes all of `x` to keep the whole. For `a` below 0 it is
@@ -60,20 +60,28 @@ Most influences go by one function. `k(a, x) = 1 - a (1 - x)` for `a` from 0 to 
 - angle in turns `angle / 360 + rotation · dir + (toward or twist, if turned_by says so) + angle_jitter · sway / 2`, and `luck` of the stroke if
   it is randomized. With `upright`, the turn of the canvas is taken out, and its mirror too.
 - height of the tip `H = roundness · k(pressure_roundness, p) · k(tilt_roundness, 1 - lean) · (1 - roundness_jitter · luck)` and width
-  `1 - width_jitter · luck`, both as parts of `W` and at least 0.03
+  `1 - width_jitter · luck`, both as parts of `W` and at least 0.03. What is thinner than a pixel is drawn as wide as one, and so much fainter
 - a flip across and along for half of the stamps, if wanted
 
-**Gaps.** The next stamp is `spacing · W' · (1 + 2 spacing_jitter · luck) · (1 + 3 speed_spacing · v)` further on. `W'` is how wide the flattened
-tip is in the direction of the stroke. A gap below half a pixel is doubled until it is not, and then each stamp counts for so many more, so that
-the paint stays as dense. A round, hard tip whose spacing is 25 % or less gets its gap halved as in `docs/brushes.md`. With a wider spacing the
-user wants to see stamps, so it does not.
+**Gaps.** The next stamp is `spacing · W' · (1 + 2 spacing_jitter · luck) · (1 + 3 speed_spacing · v)` further on. `W'` is how wide the brush is
+there, measured along the stroke, so the gaps get narrower with a stroke that gets thinner. For a flat tip that is how wide its ellipse is along a
+line through its middle. The chance of single stamps does not count, but for their angle.
 
-**Place.** A stamp lies `lateral_jitter · sway · W` beside the way and `linear_jitter · sway · W` along it. `count` stamps lie on each place, of which
-`count_jitter` leaves out some: `max(1, round(count · (1 - count_jitter · luck)))` are left.
+- A gap below half a pixel is doubled until it is not, and then each stamp counts for so many more, so that the paint stays as dense. Where one
+  stamp is enough, the gap is just half a pixel: with light glaze, and with a solid round tip at full flow. So it is with plain brushes whose
+  spacing is 10 % or more, as the first ones always had it.
+- With a spacing of 25 % or less there is also a stamp at the very end, and a round, hard tip gets its gap halved as in `docs/brushes.md`, if its
+  stamps are all alike. Where it falls off or tapers in opacity, that goes on until a stamp is about a hundredth clearer than the one before, or
+  there would be rings. With a wider spacing the user wants to see stamps, so nothing of this happens.
+
+**Place.** A stamp lies `lateral_jitter · sway · W` beside the way and `linear_jitter · sway · W` along it, also by the width without the chance of
+the stamp. `count` stamps lie on each place, of which `count_jitter` leaves out some: `max(1, round(count · (1 - count_jitter · luck)))` are left.
 
 **Taper.** The ends are `taper_start` and `taper_end` widths long, by the slider for the size, and at most 1500 px each. If the stroke is shorter
 than both together, both shrink so that they fit. So a short stroke is a leaf, and a dot is a whole stamp. With `x` from 0 at the very end to 1
-where the taper stops, `e = (1 - tip) x + tip √(x (2 - x))`. The width gets `1 - taper_size (1 - e)`, and the opacity the same with `taper_opacity`.
+where the taper stops, `q = x (2 - x)` and `e = (1 - tip) q + tip √q`, so the outline has no corner there. The width gets `1 - taper_size (1 - e)`,
+and the opacity the same with `taper_opacity`. A stroke that is all taper has a whole stamp where it is widest, or a dot for which the hand slipped a
+little would be two thin ends.
 
 **Fall off.** The opacity gets `max(0, 1 - way / (size · (0.5 + 60 (1 - fall_off)²)))`.
 
@@ -93,7 +101,8 @@ make `g = clamp((m - 0.5) (1 + c) / (1.02 - c) + 0.5 + b)` of a pixel `m`, and `
 - One that lies still is cut out of the stroke as a whole, once per picture. So it keeps its contrast however close the stamps are.
 - One that moves is cut out of each stamp. With `movement` at 100 % it rolls along as if it lay still, at 0 one patch is dragged along into streaks.
   `grain_rotation` turns it with the direction. Depth goes by `grain_depth · k(…pressure, p) · k(…tilt, lean) · (1 - …jitter · luck)`, but not below
-  `grain_depth_least` of it. Each stroke begins on another place of the grain, unless that is turned off.
+  `grain_depth_least` of it. Each stroke begins on another place of the grain. If that is turned off, a grain that rolls along is in the same places
+  under all strokes, as if it lay still.
 
 **Cuts.** How a grain `m` or a second brush `m` acts on `a`. The result is `a + (r - a) · depth`, within 0 and 1, except for the two that say so:
 
@@ -115,16 +124,18 @@ picture that comes from a map of how far each place is from its outline. `S` is 
 the paint over itself in the burnt mode, by `burnt · (1 - S(0, 0.1 + 0.4 burnt, e))`.
 
 **Threshold.** `clamp((c - level) · sharp + ½)`, where `sharp` is half as many as the soft edge of the tip has pixels, so that the cut has one smooth
-pixel.
+pixel. A grain with softer edges makes it up to twice that.
 
 **Order.** Wet edges, second brush, still grain, paper, threshold, opacity, the selected area, and last the blend mode over what was on the layer.
 
 **Color.** For each stamp, or once for the stroke: hue `+ amount · sway / 2` turns, saturation `amount · luck` of the way to a chance one, `amount · luck`
 of the way to white, black and the second color. By pressure and by tilt `x`: hue `+ amount · x`, saturation `· k(amount, x)`, brightness `|amount| · x`
 of the way to white (above 0) or black, second color `amount · x` of the way (above 0) or `|amount| (1 - x)`. Hue and saturation are those of HSV.
+The second color comes first, then hue, saturation, white, and black. A gray has no hue, so it stays gray.
 
 **Second brush.** It has stamps, gaps, chance and grain of its own along the same way, and is `second_size` times as big. How much it covers is cut
-out of the first one with `second_mode`. Its colors, sliders and edges do not count.
+out of the first one with `second_mode`. It has the hardness and the flow of its own recipe. Its colors, its edges, its paper and threshold do not
+count. If its grain lies still, it does so under each of its stamps.
 
 **Wet mix.** A wet stamp changes the pixels themselves, as Blend does. The brush carries 16 colors `H` in a row across the direction of the stroke.
 For each stamp, `K` is the mean of the canvas under each sixteenth, and with `m = (1 - dilution) · e^(-way / (8 size · charge / (1 - charge)))`:
@@ -148,8 +159,9 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
 - A brush has only the planes that it needs: coverage; four for colors of its own; one for the rim; one for the second brush. A plain round brush
   uses the loops that were there before, so its pixels stay the same.
 - Each picture is painted ahead to the hand, and that is taken back afterwards. All planes, the walker and the row of wet colors take part in this.
-- What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that follows a direction.
-  Until then these stamps are laid anew with each picture.
+- What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that tapers or follows a
+  direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
+  brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
 - Numbers of chance come from the stroke, the number of the stamp and what they are for. So a stamp keeps its jitter from one picture to the next.
 - Stamps are gathered and laid tile by tile. No tile needs another one, so tiles can be shared out to the cores of the processor, and that cannot
   change a pixel.
@@ -224,6 +236,7 @@ formulas of our own when they are first asked for, so there is no picture whose 
 
 ## What is left out for now
 
+- Blend rubs with a round finger. A picture for its tip, flatness, grain, tapers, bleed and a second brush do nothing with it yet.
 - Settings that only a pen can use and that need one to be judged: gradation by tilt, size by twist, hover.
 - Materials for painting on 3D models, and blending by luminance.
 - The older taper of Procreate, and how its app-wide smoothing adds up with that of a brush.

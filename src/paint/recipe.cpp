@@ -22,7 +22,10 @@ constexpr const char* DEEDS[] = {"paint", "erase", "blend"};
 using Idle = const char* (*)(const Recipe&);
 const char* always(const Recipe&) { return nullptr; }
 const char* round_tip(const Recipe& r) { return r.tip ? "Only a round tip can be harder or softer" : nullptr; }
-const char* turns(const Recipe& r) { return r.tip || r.roundness < 1 || r.roundness_jitter > 0 || r.width_jitter > 0 ? nullptr : "A round tip looks the same however it is turned"; }
+const char* turns(const Recipe& r) {
+    const bool flat = r.roundness < 1 || r.pressure_roundness != 0 || r.tilt_roundness != 0 || r.roundness_jitter > 0 || r.width_jitter > 0;
+    return r.tip || flat ? nullptr : "A round tip looks the same however it is turned";
+}
 const char* many(const Recipe& r) { return r.count > 1 ? nullptr : "There is only one stamp on each place"; }
 const char* tapers(const Recipe& r) { return r.taper_start > 0 || r.taper_end > 0 ? nullptr : "Both ends are 0 long"; }
 const char* grain(const Recipe& r) { return r.grain ? nullptr : "The brush has no grain"; }
