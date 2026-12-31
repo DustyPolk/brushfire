@@ -81,6 +81,13 @@ TEST_CASE("a photo of a blot on paper becomes the blot without the paper") {
     CHECK(int(p->pixels()[size_t(11 * 32 + 16)]) > 210);
 }
 
+TEST_CASE("a tip from a big picture gets smaller, as no brush is as wide, and a grain keeps its size") {
+    const Image big = boxed(1602, 8, NOTHING, BLACK, 1, 1, 1601, 7);
+    CHECK(tip_from(big, "Bar")->w() == 1024);
+    CHECK(tip_from(big, "Bar")->h() == 5);
+    CHECK(grain_from(big, "Bar")->w() == 1602);
+}
+
 TEST_CASE("a picture with nothing to paint with is refused") {
     CHECK_THROWS_AS(tip_from(boxed(10, 10, WHITE, WHITE, 0, 0, 0, 0), ""), BadFile);
     CHECK_THROWS_AS(tip_from(boxed(10, 10, NOTHING, BLACK, 0, 0, 0, 0), ""), BadFile);

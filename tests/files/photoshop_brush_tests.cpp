@@ -851,10 +851,24 @@ TEST_CASE("a file without a brush is refused, and it says why") {
 TEST_CASE("pictures of a wrong size are refused before they take memory") {
     auto fault = [](int w, int h, Way way) { return samples::fault([&] { read({6, 2, {{1, w, h, Bytes(100), way}}}); }); };
     for (const Packing p : {RAW, ROWS, ZIPPED}) {
-        CHECK(fault(30'000, 30'000, {1, p}) == "its pictures need too much memory");
-        for (const auto& [w, h] : {std::pair{30'000, 17'000}, {2'000'000'000, 2'000'000'000}, {0, 5}, {5, -5}})
+        CHECK(fault(30'000, 30'000, {1, p}) == "a picture in it is too big");
+        for (const auto& [w, h] : {std::pair{8'000, 8'000}, {2'000'000'000, 2'000'000'000}, {0, 5}, {5, -5}})
             CHECK(fault(w, h, {1, p}) == "it is damaged");
     }
+}
+
+TEST_CASE("many big tips fit into the memory, as they get smaller, and too many of them cost the last brushes") {
+    File f{6, 2, {{1, 3000, 2000, Bytes(6'000'000, 9)}}};
+    // Each has a tip of its own, as it turns it over.
+    for (int i = 0; i < 400; i++) f.presets.push_back(sampled(u"Big", picture_tip().pixels("Dmtr", 100 + i).on("flipX")));
+    const Box box = read(f);
+    CHECK(box.brushes.size() > 300);
+    CHECK(box.left_out == Lines{"The whole brush: its pictures need too much memory (“Big”)"});
+    CHECK(box.brushes[7].recipe.size == 107);
+    const paint::Picture& tip = box.brushes[7].recipe.tip;
+    CHECK(tip->w() == 1024);
+    CHECK(tip->h() == 682);
+    CHECK(tip->pixels()[5000] == 9);
 }
 
 TEST_CASE("lengths and counts that lie are found out") {

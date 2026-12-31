@@ -26,6 +26,7 @@ namespace {
 constexpr size_t MOST_BRUSHES = 512, MOST_PICTURES = 20'000, MOST_VALUES = 500'000;
 constexpr size_t LONGEST_TEXT = 200;      // bytes. It only has to do for names
 constexpr int64_t LONGEST_SIDE = 30'000;  // of a picture, as everywhere in Photoshop
+constexpr size_t BIGGEST = 64u << 20;     // bytes of a picture, or of each color of one, before it is made smaller
 constexpr int DEEPEST = 32;               // how far lists and branches go into each other. Brushes need six
 
 [[noreturn]] void damaged() { throw BadFile("it is damaged"); }
@@ -73,16 +74,25 @@ std::string plain_name(const std::string& name) { return name.starts_with("$$$")
 
 // Pictures
 
-// They take far less room in a file than in memory.
+// They take far less room in a file than in memory. Each is made smaller before the next one comes. So what counts for the memory is what
+// stays, and what is unpacked only counts for the time that it takes.
 class Room {
 public:
-    void take(uint64_t bytes) {
-        if (bytes > left_) throw BadFile("its pictures need too much memory");
-        left_ -= bytes;
+    void unpack(uint64_t bytes) {
+        if (bytes > BIGGEST) throw BadFile("a picture in it is too big");
+        take(to_unpack_, bytes);
+    }
+    Picture keep(Picture p) {
+        take(to_keep_, p->pixels().size());
+        return p;
     }
 
 private:
-    uint64_t left_ = 512 << 20;
+    static void take(uint64_t& left, uint64_t bytes) {
+        if (bytes > left) throw BadFile("its pictures need too much memory");
+        left -= bytes;
+    }
+    uint64_t to_unpack_ = 4ull << 30, to_keep_ = 256ull << 20;
 };
 
 struct Extent {
@@ -141,13 +151,14 @@ std::vector<uint8_t> pixels_in(BigEndian& in, Extent e, Room& room) {
     const int bits = in.u16(), packing = in.u8();
     if ((bits != 8 && bits != 16) || packing > ZIPPED_STEPS) throw BadFile("it has a picture of a kind that is not known here");
     const size_t each = size_t(bits / 8), row = e.w * each;
-    room.take(row * e.h);
+    room.unpack(row * e.h);
     std::vector<uint8_t> out;
     if (packing == RAW) {
         const auto raw = in.take(row * e.h);
         out.assign(raw.begin(), raw.end());
     } else if (packing == ROWS) {
         BigEndian lengths(in.take(e.h * 2));
+        out.reserve(row * e.h);
         for (size_t y = 0; y < e.h; y++) unpack_row(BigEndian(in.take(lengths.u16())), row, out);
     } else {
         out = unzipped(in.take(in.left()), row * e.h);
@@ -166,7 +177,7 @@ std::vector<uint8_t> pixels_in(BigEndian& in, Extent e, Room& room) {
 }
 
 // Of a pattern only counts how bright it is, as a texture has no colors.
-std::vector<uint8_t> brightness_in(BigEndian& in, uint32_t mode, Extent& e, Room& room) {
+Picture brightness_in(BigEndian& in, uint32_t mode, Extent& e, Room& room, const std::string& name) {
     constexpr uint32_t INDEXED = 2, RGB = 3, CMYK = 4;
     std::span<const uint8_t> palette;
     if (mode == INDEXED) {
@@ -177,25 +188,25 @@ std::vector<uint8_t> brightness_in(BigEndian& in, uint32_t mode, Extent& e, Room
     in.take(8);  // the version of the list, and how long it is
     e = extent_in(in);
     in.take(4);  // how many planes there could be
-    std::array<std::vector<uint8_t>, 4> planes;
+    auto light = [](int r, int g, int b) { return uint8_t((77 * r + 151 * g + 28 * b) >> 8); };  // the weights of BT.601
+    std::array<Picture, 4> planes;
     const size_t colors = mode == RGB ? 3 : mode == CMYK ? 4 : 1;
     for (size_t i = 0; i < colors; i++) {
         if (in.u32() == 0) damaged();  // there is nothing in this one
         BigEndian plane(in.take(in.u32()));
         plane.take(4);  // how many bits, which comes again
         if (extent_in(plane) != e) damaged();
-        planes[i] = pixels_in(plane, e, room);
+        std::vector<uint8_t> pixels = pixels_in(plane, e, room);
+        if (mode == INDEXED) for (uint8_t& p : pixels) p = light(palette[p * 3u], palette[p * 3u + 1], palette[p * 3u + 2]);
+        planes[i] = picture_of(e.w, e.h, std::move(pixels), name);
     }
-    auto light = [](int r, int g, int b) { return uint8_t((77 * r + 151 * g + 28 * b) >> 8); };  // the weights of BT.601
-    if (mode == INDEXED) {
-        for (uint8_t& p : planes[0]) p = light(palette[p * 3u], palette[p * 3u + 1], palette[p * 3u + 2]);
-    } else if (mode == RGB || mode == CMYK) {
-        for (size_t i = 0; i < planes[0].size(); i++) {
-            const uint8_t l = light(planes[0][i], planes[1][i], planes[2][i]);
-            planes[0][i] = mode == RGB ? l : uint8_t(l * planes[3][i] / 255);  // ink is stored the other way round: 0 is most
-        }
+    if (colors == 1) return planes[0];  // which is how bright it is already
+    std::vector<uint8_t> out = planes[0]->pixels();
+    for (size_t i = 0; i < out.size(); i++) {
+        out[i] = light(out[i], planes[1]->pixels()[i], planes[2]->pixels()[i]);
+        if (mode == CMYK) out[i] = uint8_t(out[i] * planes[3]->pixels()[i] / 255);  // ink is stored the other way round: 0 is most
     }
-    return std::move(planes[0]);  // otherwise the first plane is how bright it is already
+    return std::make_shared<const Gray>(planes[0]->w(), planes[0]->h(), std::move(out), name);
 }
 
 Picture mirrored(const Picture& p, bool across, bool along) {
@@ -248,7 +259,7 @@ public:
         if (!p.picture) {
             BigEndian in = p.data;
             const Extent e = extent_in(in);
-            p.picture = picture_of(e.w, e.h, pixels_in(in, e, room_), name);
+            p.picture = room_.keep(picture_of(e.w, e.h, pixels_in(in, e, room_), name, BIGGEST_TIP));
         }
         return p.picture;
     }
@@ -262,17 +273,13 @@ public:
             text_in(in);
             in.take(in.u8());
             Extent e;
-            auto gray = brightness_in(in, mode, e, room_);
-            p.picture = picture_of(e.w, e.h, std::move(gray), name);
+            p.picture = room_.keep(brightness_in(in, mode, e, room_, name));
             p.shrunk = float(std::max(e.w, e.h)) / float(std::max(p.picture->w(), p.picture->h()));
         }
         return {p.picture, p.shrunk};
     }
     // One that was made from another one, which takes as much memory again.
-    Picture changed(Picture p) {
-        room_.take(p->pixels().size());
-        return p;
-    }
+    Picture changed(Picture p) { return room_.keep(std::move(p)); }
 
     std::vector<std::string> unused_tips() const {
         std::vector<std::string> out;
@@ -797,7 +804,7 @@ Recipe old_brush(BigEndian in, bool round, bool named, Room& room, Lost& lost) {
             if (std::string name = plain_name(text_in(in)); !name.empty()) lost.brush = std::move(name);
         in.take(1 + 4 * 2);  // whether its edge is smooth, and its frame in small numbers, which comes again in big ones
         const Extent e = extent_in(in);
-        r = plain(picture_of(e.w, e.h, pixels_in(in, e, room), lost.brush));
+        r = plain(room.keep(picture_of(e.w, e.h, pixels_in(in, e, room), lost.brush, BIGGEST_TIP)));
     }
     r.spacing = spacing > 0 ? float(spacing) / 100 : 0.25f;
     if (spacing == 0) r.speed_spacing = 1;  // as in `put_tip`

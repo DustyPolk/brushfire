@@ -183,6 +183,13 @@ TEST_CASE("a tip that was turned in Procreate comes turned") {
     CHECK(turned(4)->pixels() == Gray{40, 10, 50, 20, 60, 30});
 }
 
+TEST_CASE("a big tip gets smaller, as no brush is as wide, and a big grain keeps its size") {
+    const Bytes picture = png(1500, 2, std::vector<uint8_t>(3000, 200));
+    const Recipe r = read({}, {{"Shape.png", picture}, {"Grain.png", picture}});
+    CHECK(r.tip->w() == 1024);
+    CHECK(r.grain->w() == 1500);
+}
+
 TEST_CASE("a tip whose pixels are to stay sharp is made of big squares") {
     const Values pixel{{"name", {"Pixel"}}, {"shapeFilter", {false}}};
     const paint::Picture tip = read(pixel, {TIP}).tip;

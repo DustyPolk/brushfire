@@ -202,6 +202,8 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
   this version does not know is passed over, and a number beyond its limits is taken to them.
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
 - Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.
+  The tip of a brush of another program, or one from a picture, has at most 1024 px a side, as no stamp is wider than 500 px. In files of Photoshop
+  only what stays of the pictures counts, up to 256 MB, as each of them is made smaller before the next one is read.
 
 Brushes of other programs come in as near as the engine gets to how they painted there, and what is lost is told. Procreate says nowhere what its
 numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same stroke: the brush is as wide as the file

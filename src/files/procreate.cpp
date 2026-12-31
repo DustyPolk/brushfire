@@ -4,10 +4,10 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <compare>
 #include <initializer_list>
 #include <map>
 #include <set>
-#include <tuple>
 
 #include "files/brushes.hpp"
 #include "files/format.hpp"
@@ -298,9 +298,11 @@ int mode(const Settings& s, std::initializer_list<const char*> keys, int missing
 // Pictures
 
 struct Look {
-    int turn = 1;              // by quarters. 2 is upside down, 3 a quarter to the left, 4 one to the right, and all else is as it was
-    bool is_inverted = false;  // dark parts paint, and not the bright ones
-    bool is_sharp = false;     // its pixels stay squares, however big the brush is
+    int turn = 1;                  // by quarters. 2 is upside down, 3 a quarter to the left, 4 one to the right, and all else is as it was
+    bool is_inverted = false;      // dark parts paint, and not the bright ones
+    bool is_sharp = false;         // its pixels stay squares, however big the brush is
+    int most = paint::Gray::MOST;  // pixels on its longer side
+    auto operator<=>(const Look&) const = default;
 };
 
 // Where white paints and black does not, and nothing that can be seen through.
@@ -330,7 +332,7 @@ paint::Picture seen(const Image& image, const Look& look, const std::string& nam
     size_t at = 0;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) out[at++] = gray[size_t(first + y / times * down + x / times * right)];
-    return picture_of(size_t(w), size_t(h), std::move(out), name);
+    return picture_of(size_t(w), size_t(h), std::move(out), name, look.most);
 }
 
 // Names of parts
@@ -557,7 +559,7 @@ private:
                                                                   {"Brush-Preset-Soft.png", 0.0f}};
         const auto circle = std::find_if(std::begin(CIRCLES), std::end(CIRCLES), [&](const auto& c) { return c.first == named; });
         if (!part.empty()) {
-            r.tip = picture(zip, part, {int(s.number("shapeOrientation", 1)), s.on("shapeInverted"), is_sharp});
+            r.tip = picture(zip, part, {int(s.number("shapeOrientation", 1)), s.on("shapeInverted"), is_sharp, BIGGEST_TIP});
         } else if (circle != std::end(CIRCLES)) {
             put(r, "hardness", circle->second);
         } else {
@@ -686,7 +688,8 @@ private:
     // Theirs has one angle for all that the tilt does, and one more for each of these things. That one counts if somebody touched it.
     static float tilt_angle(const Settings& s) {
         constexpr float UNTOUCHED = 0.1f;
-        constexpr Same OWN[] = {{"dynamicsTiltSize", "sizeTiltAngle"}, {"dynamicsTiltOpacity", "opacityTiltAngle"}, {"dynamicsTiltBleed", "bleedTiltAngle"}};
+        constexpr Same OWN[] = {{"dynamicsTiltSize", "sizeTiltAngle"}, {"dynamicsTiltOpacity", "opacityTiltAngle"},
+                                {"dynamicsTiltBleed", "bleedTiltAngle"}};
         for (const auto& [amount, angle] : OWN)
             if (const float own = s.number(angle, UNTOUCHED); s.on(amount) && std::abs(own - UNTOUCHED) > 0.001f) return own;
         return s.number("dynamicsTiltAngle", UNTOUCHED);
@@ -746,7 +749,7 @@ private:
     paint::Picture picture(const Zip& zip, const std::string& part, const Look& look) {
         const Bytes file = unpack(zip, part, MOST_UNPACKED);
         const size_t print = std::hash<std::string_view>{}({reinterpret_cast<const char*>(file.data()), file.size()});
-        paint::Picture& made = made_[{print, look.turn, look.is_inverted, look.is_sharp}];
+        paint::Picture& made = made_[{print, look}];
         if (!made) {
             // Each counts as the biggest until its size is known, and a damaged one does so for good.
             if (pixels_ < BIGGEST) throw BadFile("its pictures are too big");
@@ -779,7 +782,7 @@ private:
     size_t pixels_ = MOST_PIXELS;       // and pixels that may still come
     std::string name_;                  // of the brush that is being read
     std::vector<std::string> missed_;   // what could not be taken over of it
-    std::map<std::tuple<size_t, int, bool, bool>, paint::Picture> made_;
+    std::map<std::pair<size_t, Look>, paint::Picture> made_;
 };
 
 }  // namespace

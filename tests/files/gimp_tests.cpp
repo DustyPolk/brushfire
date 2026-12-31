@@ -112,9 +112,9 @@ TEST_CASE("of several pictures comes the first, and it says so") {
 }
 
 TEST_CASE("a brush of GIMP that is too wide gets as wide as brushes can be") {
-    const Bytes file = written({.w = 700, .h = 1, .pixels = Bytes(700, 1)});
+    const Bytes file = written({.w = 2000, .h = 1, .pixels = Bytes(2000, 1)});
     CHECK(only(file).size == 500);
-    CHECK(only(file).tip->w() == 700);
+    CHECK(only(file).tip->w() == 1024);
     CHECK(from_gimp(file, "").left_out == std::vector<std::string>{"Sizes above 500 px"});
 }
 
