@@ -360,6 +360,16 @@ TEST_CASE("the curve of a setting works on what the curve of the brush makes of 
     for (float x : {0.0f, 0.3f, 0.5f, 1.0f}) CHECK(falls.at(x) == doctest::Approx(1 - x).epsilon(0.02));
 }
 
+TEST_CASE("a brush of Procreate that goes by the pressure feels a mouse as well") {
+    auto felt = [](const Bytes& file) { return open_brushes(file, "Ink").brushes.at(0).recipe.mouse_pressure; };
+    CHECK(felt(brush({{"dynamicsPressureSize", {0.5}}})) == 1);
+    CHECK(felt(brush({{"dynamicsPressureOpacity", {0.5}}})) == 1);
+    CHECK(felt(brush({{"dynamicsTiltSize", {0.5}}, {"dynamicsSpeedSize", {0.5}}})) == 0);
+    std::vector<Part> two = parts("", {});
+    two.push_back(parts("Sub01/", {{"dynamicsPressureSize", {0.5}}})[0]);
+    CHECK(felt(zip(two)) == 1);
+}
+
 TEST_CASE("flat tips stand as in Procreate, and pressure and tilt flatten them alike") {
     const Recipe nib = read({{"shapeRoundness", {0.3}}, {"shapeAngle", {-1.5707963}}});
     CHECK(nib.roundness == 0.3f);

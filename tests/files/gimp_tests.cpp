@@ -88,6 +88,10 @@ TEST_CASE("the first version has no gaps in its files, so they are as in GIMP") 
     CHECK(r.spacing == Approx(0.25));
 }
 
+TEST_CASE("a brush of GIMP says nothing about pressure, so a mouse makes none up either") {
+    CHECK(open_brushes(written(Cell{}), "My file").brushes.at(0).recipe.mouse_pressure == 0);
+}
+
 TEST_CASE("a brush without a name is called like its file") {
     CHECK(only(written({.name = ""})).name == "My file");
     CHECK(only(written({.name = "Weiß 線"})).name == "Weiß 線");

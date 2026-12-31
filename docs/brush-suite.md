@@ -250,7 +250,7 @@ back to how the brush came. Cancel and Escape ask first if something was changed
 is kept as a new one.
 
 A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
-by pressure do that, but for the six first ones, so that a mouse paints with them as it did.
+by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it too.
 
 ## What comes with the app
 

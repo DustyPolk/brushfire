@@ -192,6 +192,15 @@ TEST_CASE("a picture opens as a brush that stamps it, named after the file") {
     CHECK(r.tip->h() == 6);
 }
 
+TEST_CASE("a brush of our own makes up pressure for a mouse only if it says so") {
+    Recipe r = named("Ink");
+    r.pressure_size = 0.5f;
+    for (float much : {0.0f, 0.5f}) {
+        r.mouse_pressure = much;
+        CHECK(open_brushes(pack_brushes({"", {{r, {}}}, {}}), "Ink").brushes.at(0).recipe.mouse_pressure == much);
+    }
+}
+
 TEST_CASE("a brush file is loaded by its path, and other things are told what they are not") {
     samples::Folder folder;
     write_private(folder / "a.firebrush", small_file());

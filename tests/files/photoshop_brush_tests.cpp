@@ -410,6 +410,17 @@ TEST_CASE("pen and chance change the shape, but not beyond the least diameter an
     CHECK(only(shape(by(PRESSURE, 50), by(DIRECTION), by(TILT)).on("useTipDynamics", false)) == only(preset()));
 }
 
+TEST_CASE("a brush of Photoshop that goes by the pressure feels a mouse as well") {
+    auto felt = [](int control) {
+        File f;
+        f.presets = {preset().on("useTipDynamics").branch("szVr", "brVr", by(control))};
+        return open_brushes(written(f), "My set").brushes.at(0).recipe.mouse_pressure;
+    };
+    CHECK(felt(PRESSURE) == 1);
+    CHECK(felt(TILT) == 0);
+    CHECK(felt(OFF) == 0);
+}
+
 TEST_CASE("stamps are scattered as far as in Photoshop, up to twice the width") {
     auto scattered = [](double far, bool both) {
         return preset().on("useScatter").real("Cnt ", 4).on("bothAxes", both).branch("countDynamics", "brVr", by(OFF, 50))
