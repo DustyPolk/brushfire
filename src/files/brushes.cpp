@@ -8,6 +8,7 @@
 #include <set>
 
 #include "files/json.hpp"
+#include "files/letters.hpp"
 #include "files/zip.hpp"
 
 namespace files {
@@ -17,7 +18,9 @@ namespace {
 constexpr int VERSION = 1;
 constexpr const char* LIST = "brushes.json";
 constexpr size_t MOST_BRUSHES = 512;
-constexpr size_t MOST_TEXT = 16u << 20;     // of brushes.json
+// Bytes of brushes.json. With the longest texts that are read, in 512 brushes that all have a second one and another one to go back to, it
+// gets 48 MB long. So whatever was read can be written, and read again.
+constexpr size_t MOST_TEXT = 64u << 20;
 constexpr size_t MOST_UNPACKED = 512u << 20;  // all pictures of a file together
 constexpr size_t MOST_PICTURE = 64u << 20;    // bytes or pixels of one that comes in, before it is made smaller
 
@@ -132,23 +135,29 @@ public:
     Unpacker(const Zip& zip, std::vector<std::string>& left_out) : zip_(zip), left_out_(left_out) {}
 
     paint::Recipe brush(const Json& from) {
-        if (!from.as<Json::Object>()) damaged();
-        paint::Recipe r;
-        r.name = text_at(from, "name", r.name);
-        r.maker = text_at(from, "maker");
-        r.note = text_at(from, "note");
-        if (const Json* v = from.at("settings")) read_settings(r, *v);
-        if (const Json* v = from.at("pressure")) r.pressure = read_bend(*v);
-        if (const Json* v = from.at("tip")) r.tip = picture(*v, "tip", r.name);
-        if (const Json* v = from.at("grain")) r.grain = picture(*v, "grain", r.name);
-        if (const Json* v = from.at("second")) r.second = std::make_shared<const paint::Recipe>(brush(*v));
+        paint::Recipe r = part(from);
+        if (const Json* v = from.at("second")) r.second = std::make_shared<const paint::Recipe>(part(*v));
         return r;
     }
 
 private:
+    // All but a second brush, which has none of its own.
+    paint::Recipe part(const Json& from) {
+        if (!from.as<Json::Object>()) damaged();
+        paint::Recipe r;
+        r.name = as_name(text_at(from, "name", r.name));
+        r.maker = as_name(text_at(from, "maker"));
+        r.note = as_note(text_at(from, "note"));
+        if (const Json* v = from.at("settings")) read_settings(r, *v);
+        if (const Json* v = from.at("pressure")) r.pressure = read_bend(*v);
+        if (const Json* v = from.at("tip")) r.tip = picture(*v, "tip", r.name);
+        if (const Json* v = from.at("grain")) r.grain = picture(*v, "grain", r.name);
+        return r;
+    }
+
     // None if it cannot be had, which is said.
     paint::Picture picture(const Json& from, const char* what, const std::string& brush_name) {
-        const std::string file = text_at(from, "file"), name = text_at(from, "name");
+        const std::string file = text_at(from, "file"), name = as_name(text_at(from, "name"));
         if (const auto found = made_.find({file, name}); found != made_.end()) return found->second;
         const std::string lost = std::string("The ") + what + " of “" + brush_name + "” ";
         auto leave = [&](const std::string& why) {
@@ -201,7 +210,6 @@ Bytes pack_brushes(const Box& box) {
     if (!box.name.empty()) all.push_back({"set", {box.name}});
     all.push_back({"brushes", {std::move(brushes)}});
     const std::string text = write_json({std::move(all)});
-    if (text.size() > MOST_TEXT) throw BadFile("there is too much text in the brushes");
     std::vector<Part> parts{{LIST, {text.begin(), text.end()}}};
     parts.insert(parts.end(), std::make_move_iterator(writer.pictures.begin()), std::make_move_iterator(writer.pictures.end()));
     return zip(parts);
@@ -223,7 +231,7 @@ Box unpack_brushes(std::span<const uint8_t> data) {
     if (brushes->empty()) throw BadFile("there is no brush in it");
     if (brushes->size() > MOST_BRUSHES) throw BadFile("it has more than 512 brushes");
     Box box;
-    box.name = text_at(all, "set");
+    box.name = as_name(text_at(all, "set"));
     Unpacker unpacker(zip, box.left_out);
     for (const Json& from : *brushes) {
         Kept kept{unpacker.brush(from), {}};
@@ -233,7 +241,8 @@ Box unpack_brushes(std::span<const uint8_t> data) {
     return box;
 }
 
-Box open_brushes(std::span<const uint8_t> data, const std::string& name) {
+Box open_brushes(std::span<const uint8_t> data, const std::string& called) {
+    const std::string name = as_name(called);
     if (is_ours(data)) return unpack_brushes(data);
     if (is_procreate(data)) return for_a_mouse(from_procreate(data, name));
     if (is_photoshop(data)) return for_a_mouse(from_photoshop(data, name));

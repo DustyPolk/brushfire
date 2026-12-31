@@ -19,7 +19,8 @@ struct Json {
     template <class T> const T* as() const { return std::get_if<T>(&is); }
 };
 
-Json parse_json(std::string_view text);  // throws BadFile. Keeps to RFC 8259, and goes at most 64 levels deep
+// Throws BadFile. Keeps to RFC 8259, but goes at most 64 levels deep and takes at most a million values.
+Json parse_json(std::string_view text);
 std::string write_json(const Json& value);  // with line breaks, for people who look at it. Numbers come back as they were
 
 }  // namespace files

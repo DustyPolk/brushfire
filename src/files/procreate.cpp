@@ -41,19 +41,6 @@ constexpr int MOST_DEEP = 3;                  // files that lie in other files
 // Keeps to the limits of the setting.
 void put(Recipe& r, const char* key, float value) { paint::setting(key)->set(r, value); }
 
-// A name in one line that is not longer than anybody wants to read.
-std::string tidy(std::string_view text) {
-    std::string name = as_utf8({reinterpret_cast<const uint8_t*>(text.data()), text.size()});
-    for (char& c : name)
-        if (uint8_t(c) < 0x20 || c == 0x7f) c = ' ';
-    name.erase(0, std::min(name.find_first_not_of(' '), name.size()));
-    size_t most = std::min<size_t>(name.size(), 120);
-    while (most < name.size() && (uint8_t(name[most]) & 0xc0) == 0x80) most--;  // not in the middle of a letter
-    name.resize(most);
-    name.erase(name.find_last_not_of(' ') + 1);
-    return name;
-}
-
 // The settings of one brush, by the names that Procreate gives them.
 class Settings {
 public:
@@ -372,10 +359,10 @@ private:
         for (const std::string& part : zip.names()) {
             if (is_note(part) || !is_brush_file(part)) continue;
             if (!one_more()) return;
-            const std::string file = tidy(file_of(part));
+            const std::string file = as_name(file_of(part));
             try {
                 if (deep == MOST_DEEP) throw BadFile("it is nested too deeply");
-                take(unpack(zip, part, MOST_UNPACKED), file.substr(0, file.rfind('.')), deep + 1);
+                take(unpack(zip, part, MOST_UNPACKED), as_name(file.substr(0, file.rfind('.'))), deep + 1);
             } catch (const BadFile& bad) {
                 count_++;
                 lose(file, bad.what());
@@ -414,7 +401,7 @@ private:
         try {
             const Plist list = parse_plist(unpack(zip, part, MOST_SETTINGS));
             const Plist *name = list.at("name"), *brushes = list.at("brushes");
-            if (const std::string* s = name ? name->as<std::string>() : nullptr) sets_.push_back(tidy(*s));
+            if (const std::string* s = name ? name->as<std::string>() : nullptr) sets_.push_back(as_name(*s));
             if (const Plist::List* all = brushes ? brushes->as<Plist::List>() : nullptr)
                 for (const Plist& one : *all)
                     if (const std::string* s = one.as<std::string>()) out.push_back(*s);
@@ -453,10 +440,10 @@ private:
 
     Recipe brush(const Zip& zip, const std::string& folder) {
         const Settings s(unpack(zip, folder + SETTINGS, MOST_SETTINGS));
-        if (const std::string name = tidy(s.text("name")); !name.empty()) lost_.brush = name;
+        if (const std::string name = as_name(s.text("name")); !name.empty()) lost_.brush = name;
         Recipe r = recipe(s, zip, folder);
         r.name = lost_.brush;
-        r.maker = tidy(s.text("authorName"));
+        r.maker = as_name(s.text("authorName"));
         blend(s, r);
         if (zip.has(folder + SECOND + SETTINGS)) add_second(s, zip, folder + SECOND, r);
         const bool is_metal = s.number("metallicAmount", 0) > 0 || !s.text("bundledMetallicPath").empty() || !s.text("bundledRoughnessPath").empty();

@@ -60,6 +60,12 @@ TEST_CASE("values are read 64 levels deep and no deeper") {
     CHECK_THROWS_AS(parse_json(std::string(1'000'000, '[')), BadFile);
 }
 
+TEST_CASE("a text with so many values that they would fill the memory is refused") {
+    std::string many = "[0";
+    for (int i = 0; i < 3'000'000; i++) many += ",0";
+    CHECK_THROWS_AS(parse_json(many + "]"), BadFile);
+}
+
 TEST_CASE("numbers are written as short as they can be, and come back the same") {
     CHECK(write_json({double(0.1f)}) == "0.1\n");
     CHECK(write_json({0.1}) == "0.1\n");

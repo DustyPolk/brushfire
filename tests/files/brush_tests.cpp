@@ -56,6 +56,58 @@ TEST_CASE("whatever brushes are put into a file come out again") {
     }
 }
 
+TEST_CASE("whatever texts are in a file, they come out short enough to read, and can be written and read again") {
+    const std::vector<std::string> odd{"\b", "\"", "\\", "\n", "\x7f", "\xc2\x85", "ä", "😀", "\xff", " x", "x ", "\xed\xa0\x80"};
+    for (const std::string& piece : odd) {
+        CAPTURE(piece);
+        std::string text = "Ink";
+        while (text.size() < 100'000) text += piece;
+        Recipe r = named(text);
+        r.maker = r.note = text;
+        r.tip = dots(3, 3, text);
+        r.grain = dots(4, 4, text);
+        Recipe first = r;
+        first.second = std::make_shared<const Recipe>(r);
+        const Box box = unpack_brushes(pack_brushes({text, {{r, first}}, {}}));
+        const Recipe& back = box.brushes[0].recipe;
+        const std::vector<std::string> names{box.name, back.name, back.maker, back.tip->name(), back.grain->name()};
+        for (const std::string& name : names) {
+            CHECK(name.starts_with("Ink"));
+            CHECK(name.size() <= 800);
+            CHECK(std::none_of(name.begin(), name.end(), [](char c) { return (c >= 0 && c < ' ') || c == '\x7f'; }));
+        }
+        CHECK(back.note.size() <= 16'000);
+        CHECK(back.note.find('\b') == std::string::npos);
+        check_same(box, unpack_brushes(pack_brushes(box)));
+    }
+}
+
+TEST_CASE("a file full of the longest texts that are read can be written and read again") {
+    const auto text = [](int letters) {
+        std::string out;
+        for (int i = 0; i < letters; i++) out += "😀";
+        return out;
+    };
+    std::mt19937 random(5);
+    Recipe r = any_recipe(random, false);
+    r.name = r.maker = text(200);
+    r.note = text(4000);
+    r.tip = r.grain = dots(1, 1, text(200));
+    r.second = std::make_shared<const Recipe>(r);
+    const Box box{text(200), std::vector<Kept>(512, {r, r}), {}};
+    check_same(box, unpack_brushes(pack_brushes(box)));
+}
+
+TEST_CASE("a second brush has none of its own, whatever a file says") {
+    std::string brush = "{}";
+    for (int i = 0; i < 60; i++) brush = R"({"second": )" + brush + "}";
+    const Box box = one(brush);
+    REQUIRE(box.brushes[0].recipe.second);
+    CHECK(!box.brushes[0].recipe.second->second);
+    // Once it is changed, it is what "Reset" leads back to, and lies one level deeper.
+    CHECK_NOTHROW(unpack_brushes(pack_brushes({"", {{named("Changed"), box.brushes[0].recipe}}, {}})));
+}
+
 TEST_CASE("only what is not as in a new brush is written down") {
     Recipe r;
     r.spacing = 0.07f;
@@ -190,7 +242,7 @@ TEST_CASE("a picture opens as a brush that stamps it, named after the file") {
             const uint8_t v = x >= 5 && x < 15 && y >= 8 && y < 12 ? 0 : 255;
             px.insert(px.end(), {v, v, v, 255});
         }
-    const Box box = open_brushes(encode_png(20, 20, px), "Leaf");
+    const Box box = open_brushes(encode_png(20, 20, px), "Leaf\n");
     REQUIRE(box.brushes.size() == 1);
     const Recipe& r = box.brushes[0].recipe;
     CHECK(box.name == "");

@@ -554,7 +554,7 @@ TEST_CASE("names of folders and brushes may be odd") {
     std::string umlauts;
     for (int i = 0; i < 5000; i++) umlauts += "ä";
     const std::string shorter = read({{"name", {umlauts}}}).name;
-    CHECK(shorter.size() < 200);
+    CHECK(shorter.size() < 1000);
     CHECK(umlauts.starts_with(shorter));
     CHECK(shorter.size() % 2 == 0);
 }
