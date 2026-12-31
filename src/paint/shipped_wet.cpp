@@ -61,7 +61,7 @@ Ships wet_brushes() {
             r.tip = source_of("tip-bristles");
             r.rotation = 1;
             hairs(r, 5, Cut::Height, 0.6f);
-            wet(r, 0.4f, 0.9f);
+            wet(r, 0.4f, 0.75f);
             r.pressure_bleed = 0.7f;
             r.mouse_pressure = 1;
         }),
@@ -73,7 +73,7 @@ Ships wet_brushes() {
             r.tip = source_of("tip-gouache");
             r.rotation = 1;
             hairs(r, 7, Cut::LinearHeight, 0.8f);
-            wet(r, 0.9f, 0.95f);
+            wet(r, 0.9f, 0.8f);
             r.burnt_edges = 0.3f;
             r.pressure_size = 0.3f;
             r.mouse_pressure = 1;
