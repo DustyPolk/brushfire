@@ -2,6 +2,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,8 +27,21 @@ public:
     void save(const paint::Library& library);
 
 private:
+    // A file of a brush that this shelf has read or written.
+    struct Seen {
+        paint::Make make, origin;
+        size_t print;  // of its bytes: only a file that still has them is overwritten or taken away
+        bool whole;    // or some of what is in it could not be read, and it is moved aside instead
+    };
+    std::string path_of(const std::string& name) const { return folder_ + "/" + name; }
+    void make_way(const std::string& path, std::optional<size_t> print) const;
+
     std::string folder_;
-    std::map<std::string, paint::Make> written_;  // what each file holds, by the id of its brush
+    std::map<std::string, paint::Make> shipped_;  // the brushes of the app, by their ids
+    std::map<std::string, Seen> written_;         // by the id of the brush
+    std::vector<std::string> taken_;              // files that somebody put there, whose brushes are in the library now
+    std::string listed_;                          // what library.json holds, as far as this shelf knows
+    bool keeps_list_ = false;                     // library.json holds more than was understood, so it is not to be lost
 };
 
 }  // namespace files

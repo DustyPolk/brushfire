@@ -1,0 +1,245 @@
+// Our own brush files, and the way into those of other programs.
+#include "files/brushes.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <map>
+#include <set>
+
+#include "files/json.hpp"
+#include "files/zip.hpp"
+
+namespace files {
+
+namespace {
+
+constexpr int VERSION = 1;
+constexpr const char* LIST = "brushes.json";
+constexpr size_t MOST_BRUSHES = 512;
+constexpr size_t MOST_TEXT = 16u << 20;     // of brushes.json
+constexpr size_t MOST_UNPACKED = 512u << 20;  // all pictures of a file together
+constexpr size_t MOST_PICTURE = 64u << 20;    // bytes or pixels of one that comes in, before it is made smaller
+
+[[noreturn]] void damaged() { throw BadFile("it is damaged"); }
+
+// Counts down the room that the pictures of one file may take.
+void take_room(size_t& left, size_t n) {
+    if (n > left) throw BadFile("its pictures are too big");
+    left -= n;
+}
+
+// Writing
+
+class Writer {
+public:
+    Json brush(const paint::Recipe& r) {
+        Json::Object out{{"name", {r.name}}};
+        if (!r.maker.empty()) out.push_back({"maker", {r.maker}});
+        if (!r.note.empty()) out.push_back({"note", {r.note}});
+        out.push_back({"settings", settings(r)});
+        if (!(r.pressure == paint::Bend{})) {
+            Json::List knots;
+            for (const paint::Bend::Knot& k : r.pressure.knots()) knots.push_back({Json::List{{double(k.x)}, {double(k.y)}}});
+            out.push_back({"pressure", {std::move(knots)}});
+        }
+        if (r.tip) out.push_back({"tip", picture(*r.tip)});
+        if (r.grain) out.push_back({"grain", picture(*r.grain)});
+        if (r.second) out.push_back({"second", brush(*r.second)});
+        return {std::move(out)};
+    }
+
+    std::vector<Part> pictures;
+
+private:
+    static Json settings(const paint::Recipe& r) {
+        static const paint::Recipe usual;
+        Json::Object out;
+        for (const paint::Setting& s : paint::settings()) {
+            const float v = s.get(r);
+            if (v == s.get(usual)) continue;
+            Json value{double(v)};
+            if (s.unit == paint::Unit::Switch) value = {v != 0};
+            if (s.unit == paint::Unit::Choice) value = {std::string(s.choices[size_t(v)])};
+            out.push_back({s.key, std::move(value)});
+        }
+        return {std::move(out)};
+    }
+
+    // A picture that is there already is not written again.
+    Json picture(const paint::Gray& g) {
+        auto [file, is_new] = files_.try_emplace(g.print());
+        if (is_new) {
+            file->second = "pictures/" + std::to_string(pictures.size()) + ".png";
+            pictures.push_back({file->second, encode_gray_png(uint32_t(g.w()), uint32_t(g.h()), g.pixels())});
+        }
+        // Whoever reads it makes one picture for each name that a file of pixels goes by.
+        if (named_.insert({g.print(), g.name()}).second) take_room(room_, size_t(g.w()) * size_t(g.h()));
+        return {Json::Object{{"file", {file->second}}, {"name", {g.name()}}}};
+    }
+
+    std::map<uint64_t, std::string> files_;
+    std::set<std::pair<uint64_t, std::string>> named_;
+    size_t room_ = MOST_UNPACKED;
+};
+
+// Reading
+
+std::string text_at(const Json& from, std::string_view name, std::string otherwise = {}) {
+    const Json* v = from.at(name);
+    const std::string* s = v ? v->as<std::string>() : nullptr;
+    return s ? *s : otherwise;
+}
+
+// A number that a float can hold. What is wrong with it is mended by whoever it is for.
+float narrow(double d) { return float(std::clamp(d, -1e30, 1e30)); }
+
+void read_settings(paint::Recipe& r, const Json& from) {
+    const auto* all = from.as<Json::Object>();
+    if (!all) return;
+    for (const auto& [key, value] : *all) {
+        const paint::Setting* s = paint::setting(key);
+        if (!s) continue;
+        if (s->unit == paint::Unit::Switch) {
+            if (const bool* b = value.as<bool>()) s->set(r, *b ? 1.0f : 0.0f);
+        } else if (s->unit == paint::Unit::Choice) {
+            const std::string* word = value.as<std::string>();
+            for (size_t i = 0; word && i < s->choices.size(); i++)
+                if (*word == s->choices[i]) s->set(r, float(i));
+        } else if (const double* d = value.as<double>()) {
+            s->set(r, narrow(*d));
+        }
+    }
+}
+
+paint::Bend read_bend(const Json& from) {
+    std::vector<paint::Bend::Knot> knots;
+    if (const auto* list = from.as<Json::List>())
+        for (const Json& item : *list) {
+            const auto* pair = item.as<Json::List>();
+            if (!pair || pair->size() != 2) continue;
+            const double *x = (*pair)[0].as<double>(), *y = (*pair)[1].as<double>();
+            if (x && y) knots.push_back({narrow(*x), narrow(*y)});
+        }
+    return paint::Bend(std::move(knots));
+}
+
+class Unpacker {
+public:
+    Unpacker(const Zip& zip, std::vector<std::string>& left_out) : zip_(zip), left_out_(left_out) {}
+
+    paint::Recipe brush(const Json& from) {
+        if (!from.as<Json::Object>()) damaged();
+        paint::Recipe r;
+        r.name = text_at(from, "name", r.name);
+        r.maker = text_at(from, "maker");
+        r.note = text_at(from, "note");
+        if (const Json* v = from.at("settings")) read_settings(r, *v);
+        if (const Json* v = from.at("pressure")) r.pressure = read_bend(*v);
+        if (const Json* v = from.at("tip")) r.tip = picture(*v, "tip", r.name);
+        if (const Json* v = from.at("grain")) r.grain = picture(*v, "grain", r.name);
+        if (const Json* v = from.at("second")) r.second = std::make_shared<const paint::Recipe>(brush(*v));
+        return r;
+    }
+
+private:
+    // None if it cannot be had, which is said.
+    paint::Picture picture(const Json& from, const char* what, const std::string& brush_name) {
+        const std::string file = text_at(from, "file"), name = text_at(from, "name");
+        if (const auto found = made_.find({file, name}); found != made_.end()) return found->second;
+        const std::string lost = std::string("The ") + what + " of “" + brush_name + "” ";
+        auto leave = [&](const std::string& why) {
+            if (std::find(left_out_.begin(), left_out_.end(), lost + why) == left_out_.end()) left_out_.push_back(lost + why);
+            return paint::Picture{};
+        };
+        if (!zip_.has(file)) return leave("is missing");
+        GrayImage image;
+        try {
+            if (broken_.contains(file)) return leave("could not be read");
+            image = decode_gray_png(zip_.read(file, MOST_PICTURE), MOST_PICTURE);
+        } catch (const BadFile&) {
+            broken_.insert(file);  // so that a file full of names for it does not try it again and again
+            return leave("could not be read");
+        }
+        take_room(room_, image.pixels.size());
+        return made_[{file, name}] = picture_of(image.w, image.h, std::move(image.pixels), name);
+    }
+
+    const Zip& zip_;
+    std::vector<std::string>& left_out_;
+    std::map<std::pair<std::string, std::string>, paint::Picture> made_;
+    std::set<std::string> broken_;
+    size_t room_ = MOST_UNPACKED;
+};
+
+bool is_ours(std::span<const uint8_t> data) { return is_zip(data) && Zip(data).has(LIST); }
+
+}  // namespace
+
+Bytes pack_brushes(const Box& box) {
+    if (box.brushes.size() > MOST_BRUSHES) throw BadFile("there are more than 512 brushes");
+    Writer writer;
+    Json::List brushes;
+    for (const Kept& k : box.brushes) {
+        Json brush = writer.brush(k.recipe);
+        if (k.origin) std::get<Json::Object>(brush.is).push_back({"origin", writer.brush(*k.origin)});
+        brushes.push_back(std::move(brush));
+    }
+    Json::Object all{{"brushfire", {double(VERSION)}}};
+    if (!box.name.empty()) all.push_back({"set", {box.name}});
+    all.push_back({"brushes", {std::move(brushes)}});
+    const std::string text = write_json({std::move(all)});
+    if (text.size() > MOST_TEXT) throw BadFile("there is too much text in the brushes");
+    std::vector<Part> parts{{LIST, {text.begin(), text.end()}}};
+    parts.insert(parts.end(), std::make_move_iterator(writer.pictures.begin()), std::make_move_iterator(writer.pictures.end()));
+    return zip(parts);
+}
+
+Box unpack_brushes(std::span<const uint8_t> data) {
+    if (!is_zip(data)) throw BadFile("it is not a Brushfire brush file");
+    const Zip zip(data);
+    if (!zip.has(LIST)) throw BadFile("it is not a Brushfire brush file");
+    const Bytes text = zip.read(LIST, MOST_TEXT);
+    const Json all = parse_json({reinterpret_cast<const char*>(text.data()), text.size()});
+    const Json* version = all.at("brushfire");
+    const double* number = version ? version->as<double>() : nullptr;
+    if (!number || !(*number >= 1)) throw BadFile("it is not a Brushfire brush file");
+    if (*number > VERSION) throw BadFile("it was made by a newer version of Brushfire");
+    const Json* list = all.at("brushes");
+    const auto* brushes = list ? list->as<Json::List>() : nullptr;
+    if (!brushes) damaged();
+    if (brushes->empty()) throw BadFile("there is no brush in it");
+    if (brushes->size() > MOST_BRUSHES) throw BadFile("it has more than 512 brushes");
+    Box box;
+    box.name = text_at(all, "set");
+    Unpacker unpacker(zip, box.left_out);
+    for (const Json& from : *brushes) {
+        Kept kept{unpacker.brush(from), {}};
+        if (const Json* origin = from.at("origin")) kept.origin = unpacker.brush(*origin);
+        box.brushes.push_back(std::move(kept));
+    }
+    return box;
+}
+
+Box open_brushes(std::span<const uint8_t> data, const std::string& name) {
+    if (is_ours(data)) return unpack_brushes(data);
+    if (is_procreate(data)) return from_procreate(data);
+    if (is_photoshop(data)) return from_photoshop(data, name);
+    if (is_gimp(data)) return from_gimp(data, name);
+    Decoded picture;
+    try {
+        picture = decode_image(data);
+    } catch (const BadFile& bad) {
+        if (std::string_view(bad.what()) != "the image format is not supported") throw;
+        throw BadFile("it is not a brush file or a picture");
+    }
+    paint::Recipe r;
+    if (!name.empty()) r.name = name;
+    r.spacing = 0.1f;
+    r.tip = tip_from(picture.image, r.name);
+    return {{}, {{std::move(r), {}}}, {}};
+}
+
+Box load_brushes(const std::string& path) { return open_brushes(read_file(path), std::filesystem::path(path).stem().string()); }
+
+}  // namespace files

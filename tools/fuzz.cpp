@@ -5,8 +5,9 @@
 #include <cstdlib>
 #include <random>
 
+#include "files/brushes.hpp"
 #include "files/format.hpp"
-#include "files/images.hpp"
+#include "files/json.hpp"
 
 int main(int argc, char** argv) {
     if (argc < 4) return 1;
@@ -30,8 +31,10 @@ int main(int argc, char** argv) {
         }
         try {
             const bool drawing = b.size() > 8 && b[0] == 'B' && b[1] == 'L';
+            const bool text = !b.empty() && (b[0] == '{' || b[0] == '[');
             if (drawing) files::unpack(b);
-            else files::decode_image(b);
+            else if (text) files::parse_json({reinterpret_cast<const char*>(b.data()), b.size()});
+            else files::open_brushes(b, "fuzz");  // brush files, and pictures
             fine++;
         } catch (const files::BadFile&) {}
     }
