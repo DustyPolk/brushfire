@@ -60,7 +60,8 @@ public:
     Kit kit() const;
     Finish finish() const;
     bool is_plain() const;                   // `lay_dab` and `blend` can do all of it
-    bool has_inks() const { return inks_; }  // its stamps have colors of their own
+    bool is_wet() const { return wet_; }     // its paint mixes with what is on the canvas, see wet.hpp
+    bool has_inks() const { return inks_ || wet_; }  // its stamps have colors of their own
     bool has_rim() const { return is_.wet_edges > 0 || is_.burnt_edges > 0; }
 
     // Goes over the first `n` of the next steps and adds their stamps. The steps after them are only looked at. Says
@@ -88,6 +89,8 @@ private:
         uint32_t places = 0;      // that got stamps
         double gap = 1;           // from the last place to the next
         double gone = 0;          // and how much of that is walked
+        double last = 0;          // how far from the start the last place was
+        double sharp = 0.5;       // for wet paint: so much of a pass of the tip has gone by without a blur
         bool square = false;      // the last stamp was one of one pixel
         int halvings = 0;         // of the next stamp, by how its gap was changed
         Stamp::Core filled = {};  // by the last stamp at full flow
@@ -105,7 +108,7 @@ private:
     void take_colors(Colors colors);
     double far(const Link& a, const Link& b) const;
     bool along(const Link& to, std::vector<Stamp>& out);
-    void place(const Link& l, double way, int halvings, std::vector<Stamp>& out);
+    void place(const Link& l, double way, int halvings, std::vector<Stamp>& out, bool rests = false);
     Here here(const Link& l, double way);
     void measure(const Here& h, uint32_t number);
     float taper(double way) const;
@@ -117,6 +120,7 @@ private:
     void turn_tip(Stamp& s, const Here& h, float radius, uint32_t number) const;
     void put_grain(Stamp& s, const Here& h, uint32_t number) const;
     void put_ink(Stamp& s, const Here& h, uint32_t number) const;
+    void put_water(Stamp& s, const Here& h, uint32_t number) const;
 
     // The brush, which stays the same for the whole stroke.
     Recipe is_;
@@ -142,7 +146,7 @@ private:
     Weave weave_;
     Point offset_{};                    // the texel at which the grain begins
     float ink_[3] = {}, other_[3] = {};  // the color of the stroke and the second one, from 0 to 255
-    bool inks_ = false;
+    bool inks_ = false, wet_ = false;
     Foot foot_;
 };
 

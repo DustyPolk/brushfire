@@ -36,10 +36,8 @@ const char* shallow(const Recipe& r) {
 }
 const char* lays(const Recipe& r) { return r.does == Does::Blend ? "The brush only blends what is there" : nullptr; }
 const char* colors(const Recipe& r) { return r.does == Does::Erase ? "The brush erases, so it has no color" : lays(r); }
-const char* dry(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? "Wet paint has no rim" : nullptr; }
-const char* cuts(const Recipe& r) { return lays(r) ? lays(r) : r.does == Does::Paint && is_wet(r.glaze) ? "Wet paint cannot be cut" : nullptr; }
 const char* tones(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? "Wet paint mixes with what is there" : nullptr; }
-const char* rimmed(const Recipe& r) { return dry(r) ? dry(r) : r.burnt_edges > 0 ? nullptr : "The edges are not burnt"; }
+const char* rimmed(const Recipe& r) { return colors(r) ? colors(r) : r.burnt_edges > 0 ? nullptr : "The edges are not burnt"; }
 const char* wet(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? nullptr : "Only for the two glazes that blend"; }
 const char* blurs(const Recipe& r) { return wet(r) ? wet(r) : r.blur > 0 ? nullptr : "There is no blur"; }
 const char* presses(const Recipe& r) {
@@ -136,7 +134,7 @@ std::vector<Setting> all_settings() {
         part<&R::width_jitter>("width_jitter", "Width jitter", "Makes each stamp narrower by chance."),
     });
     add(Section::Grain, "", {
-        part<&R::paper>("paper", "Paper", "How well the paper of the canvas shows through the stroke.", cuts),
+        part<&R::paper>("paper", "Paper", "How well the paper of the canvas shows through the stroke.", lays),
         on<&R::grain_moves>("grain_moves", "Moves with the stroke", "The grain goes along with the brush. Otherwise it lies still on the canvas, and strokes uncover it.", grain),
         row<&R::grain_scale>("grain_scale", "Scale", "How big the grain is.", Unit::Times, 0.05f, 8, 1, grain),
         part<&R::grain_depth>("grain_depth", "Depth", "How strongly the grain shows.", grain),
@@ -163,22 +161,22 @@ std::vector<Setting> all_settings() {
                         "The two that blend also take up paint from the canvas: see Wet mix.", GLAZES, colors),
         row<&R::flow>("flow", "Flow", "How much paint each stamp leaves.", Unit::Part, 0.01f, 1, 1, lays),
         pick<&R::tone>("blend_mode", "Blend mode", "How the stroke goes together with the paint on the layer.", TONES, tones),
-        part<&R::threshold>("threshold", "Threshold", "Cuts away what is covered less than this and makes the rest solid. 0 turns it off.", cuts),
+        part<&R::threshold>("threshold", "Threshold", "Cuts away what is covered less than this and makes the rest solid. 0 turns it off.", lays),
     });
     add(Section::Paint, "Edges", {
-        part<&R::wet_edges>("wet_edges", "Wet edges", "The rim of the stroke gets clearer.", dry),
-        part<&R::burnt_edges>("burnt_edges", "Burnt edges", "The rim of the stroke gets darker, like watercolor that has dried.", dry),
+        part<&R::wet_edges>("wet_edges", "Wet edges", "The rim of the stroke gets clearer.", colors),
+        part<&R::burnt_edges>("burnt_edges", "Burnt edges", "The rim of the stroke gets darker, like watercolor that has dried.", colors),
         pick<&R::burnt_tone>("burnt_mode", "Burnt mode", "How the rim is laid over the paint.", TONES, rimmed),
     });
     add(Section::Wet, "", {
         part<&R::dilution>("dilution", "Dilution", "Water in the paint. At 100% the brush lays no paint of its own and only moves what is there.", wet),
-        part<&R::charge>("charge", "Charge", "How much paint the brush holds. It runs out along the stroke, and is filled again when the hand is lifted.", wet),
+        part<&R::charge>("charge", "Charge", "How much paint the brush holds. It runs out along the stroke, but at 100% it never does. At 0 the brush only mixes what is there.", wet),
         part<&R::attack>("attack", "Attack", "How much of the paint sticks to the canvas.", wet),
         part<&R::pull>("pull", "Pull", "How far the brush drags along what it takes up.", wet),
         sway<&R::grade>("grade", "Grade", "Above 0 the marks of the tip and the grain stand out, below 0 they get smooth.", wet),
-        part<&R::blur>("blur", "Blur", "Blurs the paint that is there already.", wet),
-        part<&R::blur_jitter>("blur_jitter", "Blur jitter", "Another blur for each stamp, by chance.", blurs),
-        part<&R::wetness_jitter>("wetness_jitter", "Wetness jitter", "More or less water in each stamp, by chance.", wet),
+        part<&R::blur>("blur", "Blur", "Lets the paint run into what is around it, so that edges get soft.", wet),
+        part<&R::blur_jitter>("blur_jitter", "Blur jitter", "Less blur here and there, by chance.", blurs),
+        part<&R::wetness_jitter>("wetness_jitter", "Wetness jitter", "Patches with more and with less water, by chance.", wet),
     });
     add(Section::Color, "Each stamp", {
         part<&R::stamp_hue>("stamp_hue", "Hue", "Another hue for each stamp, by chance. At 100% from the whole wheel.", colors),

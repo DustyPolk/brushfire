@@ -20,6 +20,7 @@
 #include "paint/stencil.hpp"
 #include "paint/trail.hpp"
 #include "paint/walker.hpp"
+#include "paint/wet.hpp"
 
 namespace paint {
 
@@ -97,8 +98,12 @@ private:
     template <class F> void each_tile(const Stamp& s, F f);
     Cover* cover(Key k);
 
+    struct Job;
     void work_off(bool paints);
-    void work(Key k, Cover& c, uint32_t* to, std::vector<float>& aside) const;
+    void lay_waiting(Job& job) const;
+    void paint_tile(Job& job) const;
+    void soak(size_t from, size_t to);
+    Canvas canvas() const;
     bool lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const;
     Planes planes_of(Cover& c, size_t side) const;
     void color(Key k, Cover& c, uint32_t* to) const;
@@ -127,6 +132,7 @@ private:
     size_t planes_;   // how many there are of each tile
     Finish how_;      // for all tiles, but for where the grain and the noise are there
     std::vector<std::vector<float>> spare_;  // room to set tiles aside, to use again
+    Load load_;       // what a brush with wet paint carries
     std::optional<Finger> finger_;
     std::vector<Rub> rubs_;  // what it still has to do before anything is shown
     bool loaded_ = false;    // the finger has come by paint

@@ -9,6 +9,7 @@
 #include "paint/chance.hpp"
 #include "paint/numbers.hpp"
 #include "paint/turns.hpp"
+#include "paint/wet.hpp"
 
 namespace paint {
 
@@ -138,6 +139,10 @@ struct Walker::Here {
     float high = 1;                // of the tip, as a part of its width
     bool fades = false;            // the opacity changes along the way here
     double angle = 0;              // of the tip, in turns
+    double way = 0, gap = 0;       // how far it is from the start and from the place before
+    double wide = 1;               // for wet paint: how far the tip goes while it is over a pixel
+    double pass = 0;               // how much of that time each stamp stands for
+    double blurs = 0;              // and the same for its blur
     Point heading{1, 0};           // of the stroke
     float gain = 1;                // see `Stamp`
     double xx = 0, xy = 0, yx = 0, yy = 0;  // from the canvas to texels of the grain
@@ -149,7 +154,8 @@ Walker::Walker(const Brush& b, Colors colors, const Seen& seen, uint32_t seed)
     take_tip(seen);
     take_grain();
     take_colors(colors);
-    follows_ = flat_ || is_.rotation != 0 || is_.lateral_jitter > 0 || is_.linear_jitter > 0 || is_.grain_rotation != 0;
+    wet_ = is_.does == Does::Paint && paint::is_wet(is_.glaze);
+    follows_ = wet_ || flat_ || is_.rotation != 0 || is_.lateral_jitter > 0 || is_.linear_jitter > 0 || is_.grain_rotation != 0;
     look_ = std::max(6 / zoom_, size / 10);
     if (is_.taper_size > 0 || is_.taper_opacity > 0)
         start_ = std::min(double(is_.taper_start) * size, LONGEST), end_ = std::min(double(is_.taper_end) * size, LONGEST);
@@ -165,7 +171,7 @@ Walker::Walker(const Brush& b, Colors colors, const Seen& seen, uint32_t seed)
                                 is_.stamp_saturation, is_.stamp_lightness, is_.stamp_darkness, is_.stamp_second});
     evens_ = !blends && !picture_ && !rolls && !by_chance && is_.count == 1 && is_.speed_spacing <= 0 && is_.spacing <= DENSE;
     adds_up_ = !blends && is_.glaze != Glaze::Light && !(is_plain() && is_.spacing >= 0.1f);
-    fills_ = !picture_ && !rolls && !inks_ && !has_rim() && (is_.glaze <= Glaze::Uniform || is_.glaze == Glaze::UniformBlending);
+    fills_ = !picture_ && !rolls && !has_inks() && !has_rim() && (is_.glaze <= Glaze::Uniform || is_.glaze == Glaze::UniformBlending);
 }
 
 void Walker::take_tip(const Seen& seen) {
@@ -230,7 +236,7 @@ bool Walker::gets_more(const Link& dot, float pressure) const {
 }
 
 bool Walker::is_plain() const {
-    if (picture_ || weave_.grain || is_.second || inks_ || has_rim() || any({is_.threshold, is_.pressure_bleed, is_.tilt_bleed})) return false;
+    if (picture_ || weave_.grain || is_.second || has_inks() || has_rim() || any({is_.threshold, is_.pressure_bleed, is_.tilt_bleed})) return false;
     return (is_.glaze == Glaze::Uniform || is_.glaze == Glaze::UniformBlending) && is_.tone == Tone::Normal;
 }
 
@@ -248,6 +254,7 @@ Finish Walker::finish() const {
     if (is_.does == Does::Paint) f.paint = 0xff000000u;
     for (int i = 0; i < 3 && is_.does == Does::Paint; i++) f.paint |= uint32_t(ink_[i] + 0.5f) << (8 * i);
     f.tone = is_.tone;
+    f.mixes = wet_;
     f.wet = is_.wet_edges, f.burnt = is_.burnt_edges, f.burnt_tone = is_.burnt_tone;
     f.second = is_.second_cut;
     if (!is_.grain_moves) {
@@ -301,6 +308,7 @@ bool Walker::go(std::span<const Move> next, size_t n, std::vector<Stamp>& out) {
                 foot_.at = to;
                 break;
             case Move::Spray:
+                foot_.last = foot_.way - foot_.gap;  // as if it had come from the last one
                 place(to, foot_.way, 0, out);
                 foot_.gone = -far(foot_.at, to);  // the next one along the way is a gap from here
                 break;
@@ -317,10 +325,14 @@ void Walker::end(std::span<const Move> next, std::vector<Stamp>& out) {
     if (whole < start_ + end_) foot_.widest = start_ * (whole / (start_ + end_));
     go(next, next.size(), out);
     // A last one at the very end, if the one before is not there already.
-    if (is_.does == Does::Blend || is_.spacing > DENSE || foot_.gone <= 0.25) return;
-    int halvings = foot_.halvings;
-    for (double part = foot_.gap; part > 1.4 * foot_.gone; part /= 2) halvings++;
-    place(foot_.at, foot_.way, halvings, out);
+    if (is_.does != Does::Blend && is_.spacing <= DENSE && foot_.gone > 0.25) {
+        int halvings = foot_.halvings;
+        for (double part = foot_.gap; part > 1.4 * foot_.gone; part /= 2) halvings++;
+        place(foot_.at, foot_.way, halvings, out);
+    }
+    // What wet paint does while the tip goes over a pixel is shared out among the stamps there. Where the stroke ends, one more does the
+    // rest of it. So a dot is like a piece of a line, and the end gets as soft as the sides.
+    if (wet_ && (is_.attack < 1 || is_.blur > 0)) place(foot_.at, foot_.way, 0, out, true);
 }
 
 // How far it is from one place to another, for the gap between stamps. Those of one pixel go by columns or rows, whichever
@@ -363,8 +375,14 @@ bool Walker::along(const Link& to, std::vector<Stamp>& out) {
     return any;
 }
 
-void Walker::place(const Link& l, double way, int halvings, std::vector<Stamp>& out) {
-    const Here h = here(l, way);
+void Walker::place(const Link& l, double way, int halvings, std::vector<Stamp>& out, bool rests) {
+    Here h = here(l, way);
+    h.way = way, h.gap = rests ? 0 : way - std::exchange(foot_.last, way);
+    h.wide = std::max(2 * double(h.nib.radius), 1.0);
+    h.pass = (rests ? std::max(1 - way / h.wide, 0.0) : h.gap / h.wide) / is_.count;
+    // A blur has no edges that anybody could see. So where stamps lie close, only some of them do it, and for the others as well.
+    foot_.sharp += rests ? std::max(1 - way / h.wide, 0.5) : h.gap / h.wide;
+    if (foot_.sharp >= 0.2) h.blurs = std::exchange(foot_.sharp, 0) / is_.count;
     const uint32_t first = 16 * foot_.places++;
     int count = is_.count;
     if (is_.count_jitter > 0) count = std::max(int(float(count) * (1 - is_.count_jitter * chance(seed_, first, Luck::Count)) + 0.5f), 1);
@@ -473,7 +491,8 @@ void Walker::add(const Here& h, uint32_t number, int halvings, std::vector<Stamp
         s.extent = s.round.extent;
     }
     if (weave_.grain && is_.grain_moves) put_grain(s, h, number);
-    if (inks_) put_ink(s, h, number);
+    if (has_inks()) put_ink(s, h, number);
+    if (wet_) put_water(s, h, number);
     if (!fills_) return;
     // What the last full stamp covered needs no more from one that is no stronger. Half a pixel inside of it, so that
     // rounding cannot matter.
@@ -536,6 +555,38 @@ void Walker::put_ink(Stamp& s, const Here& h, uint32_t number) const {
     c.by(h.lean, is_.tilt_hue, is_.tilt_saturation, is_.tilt_brightness, is_.tilt_second);
     for (int i = 0; i < 3; i++) s.ink[i] = ink_[i];
     dye(s.ink, other_, c);
+}
+
+// What the settings of wet paint come to for this stamp. docs/brush-suite.md has the formulas.
+void Walker::put_water(Stamp& s, const Here& h, uint32_t number) const {
+    Wet& w = s.wet;
+    const double size = double(size_), pull = double(is_.pull), step = h.gap / h.wide / is_.count;
+    w.along = h.heading;
+    w.gap = float(h.gap), w.moved = h.way > 0, w.builds = is_.attack < 1;
+    // Stamps that lie side by side, or with gaps between them, do not go over into each other.
+    if (is_.count == 1 && is_.spacing <= DENSE && is_.lateral_jitter <= 0 && is_.linear_jitter <= 0) w.seam = w.gap;
+    w.swaps = 1 - float(fade(step * (1 - 0.95 * pull)));
+    w.fills = 1 - float(fade(2 * step));
+    w.stains = 0.7f * is_.pull;
+    w.grade = is_.grade;
+
+    const double run = is_.charge > 0 ? h.way * double((1 - is_.charge) / is_.charge) / (8 * size) : 0;
+    const float left = is_.charge > 0 ? float(fade(run * run)) : 0;
+    // More and less water lies in patches on the brush: from one knot to the next, and longer along the way.
+    const double along = 1.5 * h.way / size, first = std::floor(along);
+    const float part = float(along - first), soft = part * part * (3 - 2 * part);
+    for (int i = 0; i < Wet::KNOTS; i++) {
+        const uint32_t patch = uint32_t(int64_t(first)) * Wet::KNOTS + uint32_t(i);
+        const float more = lerp(sway(seed_, patch, Luck::Water), sway(seed_, patch + Wet::KNOTS, Luck::Water), soft);
+        w.fresh[i] = left * (1 - clamp(is_.dilution + is_.wetness_jitter * more, 0.0f, 1.0f));
+    }
+
+    if (is_.attack < 1) s.flow *= 1 - float(fade(0.7 * double(is_.attack / (1 - is_.attack)) * std::ldexp(h.pass, std::max(s.halvings, 0))));
+    if (is_.blur <= 0 || h.blurs <= 0) return;
+    const float runs = is_.blur * (1 - is_.blur_jitter * chance(seed_, number, Luck::Blur));
+    w.blur = std::max(std::max(runs / 4, 1.0f / 16) * float(h.wide), 1.0f);
+    w.blurs = std::min(4 * runs, 1.0f) * (1 - float(fade(4 * h.blurs)));
+    s.extent += w.blur;
 }
 
 // How far it is to the next place, and for how much its stamps count. This goes by the brush at this place, not by what

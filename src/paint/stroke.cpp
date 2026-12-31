@@ -6,6 +6,7 @@
 
 #include "paint/crew.hpp"
 #include "paint/numbers.hpp"
+#include "paint/pixels.hpp"
 #include "paint/turns.hpp"
 
 namespace paint {
@@ -19,6 +20,7 @@ constexpr size_t STILL = 1000;    // places after which a pen that only trembles
 constexpr size_t MANY = 20'000;   // stamps that wait for the next picture. More would take too much room
 constexpr int PILE = 300;         // stamps of a resting airbrush that wait for the end of the stroke
 constexpr double MUCH = 1'000'000;  // pixels to go over. With less it takes longer to wake the other threads
+constexpr double MUCH_WET = 100'000;  // the same for one stamp of wet paint, which has more to do for each of them
 
 uint32_t seed_of(const Touch& t) {
     uint64_t h = t.at_ns;
@@ -242,6 +244,7 @@ void Stroke::wipe() {
     for (Side& s : sides_) s.walker.restart(), s.stamps.clear();
     if (scout_) scout_->restart();
     rest_.clear();
+    load_ = {};
 }
 
 void Stroke::redraw(const std::vector<Point>& way, Held h) {
@@ -338,15 +341,19 @@ void Stroke::show(bool up_to_the_hand) {
     work_off(true);
 }
 
+struct Stroke::Job {  // a tile that something happens to for one picture
+    Key key;
+    Cover* cover;
+    uint32_t* to = nullptr;         // its pixels, if they are painted
+    std::vector<float> aside = {};  // how it was before it was painted ahead
+    Patch ahead = NOTHING;          // and where
+};
+
 // Lays all stamps that wait, and paints the tiles that change with that.
 void Stroke::work_off(bool paints) {
-    struct Job {
-        Key key;
-        Cover* cover;
-        uint32_t* to = nullptr;
-        std::vector<float> aside = {};
-    };
     if (!paints) for (Side& s : sides_) s.settled = s.stamps.size();
+    const bool soaks = walker().is_wet();
+    if (soaks) soak(0, sides_[0].settled);
     std::vector<Job> jobs;
     double pixels = 0;
     for (const Side& s : sides_)
@@ -359,45 +366,113 @@ void Stroke::work_off(bool paints) {
         if (other_waits && c.second.empty()) c.second.assign(AREA, 0);
         Job job{k, &c};
         if (paints && !(c.planes.empty() && c.fine.empty())) {  // the second brush alone paints nothing
-            sheet_.edit(k, [&](uint32_t* pixels) { job.to = pixels; });
+            sheet_.edit(k, [&](uint32_t* to) { job.to = to; });
             if (!spare_.empty()) job.aside = std::move(spare_.back()), spare_.pop_back();
         }
         jobs.push_back(std::move(job));
     }
-    auto one = [&](size_t i) { work(jobs[i].key, *jobs[i].cover, jobs[i].to, jobs[i].aside); };
-    if (pixels > MUCH) share_out(jobs.size(), one);
-    else for (size_t i = 0; i < jobs.size(); i++) one(i);
+    auto each_job = [&](auto f) {
+        auto one = [&](size_t i) { f(jobs[i]); };
+        if (pixels > MUCH) share_out(jobs.size(), one);
+        else for (size_t i = 0; i < jobs.size(); i++) one(i);
+    };
+    if (soaks) {
+        each_job([&](Job& job) { lay_waiting(job); });
+        const Load kept = load_;
+        soak(sides_[0].settled, sides_[0].stamps.size());
+        load_ = kept;
+        each_job([&](Job& job) { paint_tile(job); });
+    } else each_job([&](Job& job) { lay_waiting(job), paint_tile(job); });
     for (Job& job : jobs) if (job.to) spare_.push_back(std::move(job.aside));
     for (Side& s : sides_) s.stamps.clear(), s.settled = 0;
 }
 
-// All that happens to a tile for one picture. It only touches what belongs to this tile, as other threads are at others.
-// Without pixels to paint it only lays the stamps that are settled.
-void Stroke::work(Key k, Cover& c, uint32_t* to, std::vector<float>& aside) const {
-    Patch ahead = NOTHING;
+// Lays the stamps on a tile, and sets aside what is only painted ahead. This and `paint_tile` only touch what belongs to the tile, as
+// other threads are at others. Without pixels to paint there is nothing ahead. Wet paint has its own order, see `soak`.
+void Stroke::lay_waiting(Job& job) const {
+    Cover& c = *job.cover;
     auto each = [&](bool settled, auto f) {
         for (size_t side = 0; side < sides_.size(); side++)
             for (uint32_t i : c.waiting[side])
-                if ((i < sides_[side].settled) == settled) f(side, sides_[side].stamps[i], box_of(sides_[side].stamps[i], k));
+                if ((i < sides_[side].settled) == settled) f(side, sides_[side].stamps[i], box_of(sides_[side].stamps[i], job.key));
     };
     each(true, [&](size_t side, const Stamp& s, Patch on) {
-        if (!lay(side, s, k, c, on)) return;
+        if (!lay(side, s, job.key, c, on)) return;
         c.dirty = joined(c.dirty, on), c.touched = joined(c.touched, on);
         c.hit = true;
     });
-    if (to) {
-        each(false, [&](size_t, const Stamp&, Patch on) { ahead = joined(ahead, on); });
-        if (ahead != NOTHING) c.set_aside(ahead, aside);
+    if (job.to) {
+        each(false, [&](size_t, const Stamp&, Patch on) { job.ahead = joined(job.ahead, on); });
+        if (job.ahead != NOTHING) c.set_aside(job.ahead, job.aside);
         each(false, [&](size_t side, const Stamp& s, Patch on) {
-            if (lay(side, s, k, c, on)) c.dirty = joined(c.dirty, on);
+            if (lay(side, s, job.key, c, on)) c.dirty = joined(c.dirty, on);
         });
     }
     for (std::vector<uint32_t>& stamps : c.waiting) stamps.clear();
-    if (to && c.dirty != NOTHING) color(k, c, to), c.dirty = ahead;
-    if (ahead != NOTHING) c.put_back(ahead, aside);
+}
+
+void Stroke::paint_tile(Job& job) const {
+    Cover& c = *job.cover;
+    if (job.to && c.dirty != NOTHING) color(job.key, c, job.to), c.dirty = job.ahead;
+    if (job.ahead != NOTHING) c.put_back(job.ahead, job.aside);
+}
+
+// Lays stamps of wet paint one after the other, as each of them takes up what the ones before have left.
+void Stroke::soak(size_t from, size_t to) {
+    const Side& side = sides_[0];
+    std::vector<std::pair<Key, Cover*>> on;
+    for (size_t i = from; i < to; i++) {
+        const Stamp& s = side.stamps[i];
+        on.clear();
+        each_tile(s, [&](Cover& c, Key k) { on.push_back({k, &c}); });
+        auto change = [&](auto f) {
+            auto one = [&](size_t n) {
+                const auto& [k, c] = on[n];
+                const Patch patch = box_of(s, k);
+                if (c->planes.empty()) c->planes.assign(planes_ * AREA, 0);
+                if (!f(planes_of(*c, 0), patch, double(k.x) * SIDE, double(k.y) * SIDE)) return;
+                c->dirty = joined(c->dirty, patch);
+                if (i < side.settled) c->touched = joined(c->touched, patch), c->hit = true;
+            };
+            if (4 * double(s.extent) * double(s.extent) > MUCH_WET) share_out(on.size(), one);
+            else for (size_t n = 0; n < on.size(); n++) one(n);
+        };
+        const Ink ink = take_up(load_, side.kit, s, canvas());
+        change([&](const Planes& planes, Patch patch, double ox, double oy) { return lay_ink(planes, patch, side.kit, s, ink, ox, oy); });
+        if (s.wet.blurs <= 0) continue;
+        const Afar afar = from_afar(s, canvas());
+        change([&](const Planes& planes, Patch patch, double ox, double oy) { return blur(planes, patch, side.kit, s, afar, ox, oy); });
+    }
+}
+
+// The canvas with all that the stroke has laid so far, as wet paint takes it up.
+Canvas Stroke::canvas() const {
+    // Most places are on the same tile as the last one.
+    return [this, near = Key{INT32_MIN, 0}, cover = static_cast<const Cover*>(nullptr), bare = static_cast<const Pixels*>(nullptr)](Point p) mutable {
+        const int64_t x = whole_number<int64_t>(std::floor(p.x)), y = whole_number<int64_t>(std::floor(p.y));
+        if (const Key k{int32_t(x >> 8), int32_t(y >> 8)}; k != near) {
+            near = k;
+            const auto it = covers_.find(k);
+            cover = it == covers_.end() ? nullptr : &it->second;
+            const Tile* const t = cover ? nullptr : sheet_.tile(0, k);
+            bare = cover ? &cover->before : t ? &t->pixels : nullptr;
+        }
+        const size_t at = size_t((y & 255) * SIDE + (x & 255));
+        const uint32_t was = bare && !bare->empty() ? (*bare)[at] : 0;
+        Rgba out{channel(was, 0), channel(was, 8), channel(was, 16), channel(was, 24) / 255};
+        if (!cover || cover->planes.empty()) return out;
+        // As in `finish`: what lies beside the selected area stays as it was, and a locked layer keeps its alpha.
+        const float part = cover->within && cover->within->much == Stencil::Much::Some ? 1 - channel(cover->within->pixels[at], 24) / 255 : 1;
+        const float* const laid = cover->planes.data() + at;
+        const float solid = laid[4 * AREA], left = 1 - part * (how_.keeps ? solid : laid[0]), scaled = how_.keeps ? out[3] * part : part;
+        for (size_t i = 0; i < 3; i++) out[i] = out[i] * left + laid[(i + 1) * AREA] * scaled;
+        if (!how_.keeps) out[3] = out[3] * left + solid * part;
+        return out;
+    };
 }
 
 bool Stroke::lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const {
+    if (side == 0 && walker().is_wet()) return false;
     const double ox = double(k.x) * SIDE, oy = double(k.y) * SIDE;
     if (!plain_ || s.halvings < 0) return lay_stamp(planes_of(c, side), on, sides_[side].kit, s, ox, oy);
     const Disc done{float(s.done.x - ox), float(s.done.y - oy), float(s.done.radius)};

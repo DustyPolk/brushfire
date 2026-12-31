@@ -275,9 +275,8 @@ TEST_CASE("a brush that blends covers like a dry one as long as there is no wate
     CHECK(r.pull == 0.9f);
     CHECK(r.attack > 0);  // a new brush of Procreate has 0 there, and paints
     CHECK(lost(wet).empty());
-    // Wet paint has no burnt edges here. It has no wet ones in Procreate either.
-    wet.insert(wet.end(), {{"wetEdgesAmount", {0.5}}, {"burntEdgesAmount", {0.5}}});
-    CHECK(lost(wet) == Lines{"Oil: “Burnt edges” does nothing in wet paint"});
+    wet.insert(wet.end(), {{"burntEdgesAmount", {0.5}}, {"blendMode", {2.0}}});
+    CHECK(lost(wet) == Lines{"Oil: “Blend mode” does nothing in wet paint"});
 }
 
 TEST_CASE("water in a glaze makes the stroke clearer, however much its stamps add up") {

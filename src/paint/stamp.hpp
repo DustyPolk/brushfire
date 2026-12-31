@@ -6,12 +6,30 @@
 
 #include "paint/cover.hpp"
 #include "paint/gray.hpp"
+#include "paint/point.hpp"
 #include "paint/recipe.hpp"
 
 namespace paint {
 
 // Turns a way on the canvas, in places, into one on a picture: u = xx * x + xy * y, and v = yx * x + yy * y.
 struct Turned { float xx = 0, xy = 0, yx = 0, yy = 0; };
+
+// What a stamp of wet paint does besides, see wet.hpp.
+struct Wet {
+    static constexpr int KNOTS = 5;
+    Point along{1, 0};        // which way the stroke goes
+    float gap = 0;            // how far it is from the place before, in places
+    float seam = 0;           // over how much of its end it goes over into the stamp there, 0 if each is meant to be seen
+    bool moved = false;       // the brush is not where it was set down any more
+    bool builds = false;      // only several stamps on a place come to all that sticks there
+    float fresh[KNOTS] = {};  // how much of what it lays is new paint, and not what the brush carries: at places across the stroke
+    float stains = 0;         // how much that paint takes on the color of what the brush carries
+    float swaps = 0;          // how much of what it carries it changes here for what is on the canvas
+    float fills = 0;          // the same where it carries nothing yet
+    float grade = 0;          // above 0 the marks of the tip and its grain stand out, below 0 they get smooth
+    float blur = 0;           // how far paint runs into what is around it, in places
+    float blurs = 0;          // how much of the way it goes there
+};
 
 struct Stamp {
     double x = 0, y = 0;   // its middle, on the canvas
@@ -28,6 +46,7 @@ struct Stamp {
     float depth = 1;       // of the grain
     // A circle on the canvas that needs no more, see `Disc`. It does not count with colors or a rim, which still change in there.
     struct Core { double x = 0, y = 0, radius = 0; } done;
+    Wet wet;
 };
 
 // What the stamps of a stroke have in common.
