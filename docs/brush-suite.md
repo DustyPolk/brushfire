@@ -165,8 +165,8 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
   brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
 - Numbers of chance come from the stroke, the number of the stamp and what they are for. So a stamp keeps its jitter from one picture to the next.
-- Stamps are gathered and laid tile by tile. No tile needs another one, so tiles can be shared out to the cores of the processor, and that cannot
-  change a pixel.
+- Stamps are gathered and laid tile by tile. No tile needs another one, so they are shared out to the cores of the processor as soon as there is more
+  to do than waking them takes. That cannot change a pixel.
 - Only `+ - · ÷ √` go into pixels, never `sin`, `exp` or `pow` of the system, which differ in the last bit between computers.
 - A picture is read from smaller copies of itself, each half as big as the one before, from the smallest one that is not smaller than the stamp.
   Between four pixels it goes evenly, and from one copy to the next as well. If a stamp is flat, several places are read across it, and if it is

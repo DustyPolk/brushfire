@@ -4,6 +4,7 @@
 #include <cmath>
 #include <utility>
 
+#include "paint/crew.hpp"
 #include "paint/numbers.hpp"
 #include "paint/turns.hpp"
 
@@ -17,6 +18,7 @@ constexpr uint64_t SPRAY_NS = 100'000'000;
 constexpr size_t STILL = 1000;    // places after which a pen that only trembles is drawing
 constexpr size_t MANY = 20'000;   // stamps that wait for the next picture. More would take too much room
 constexpr int PILE = 300;         // stamps of a resting airbrush that wait for the end of the stroke
+constexpr double MUCH = 1'000'000;  // pixels to go over. With less it takes longer to wake the other threads
 
 uint32_t seed_of(const Touch& t) {
     uint64_t h = t.at_ns;
@@ -337,6 +339,9 @@ void Stroke::work_off(bool paints) {
     };
     if (!paints) for (Side& s : sides_) s.settled = s.stamps.size();
     std::vector<Job> jobs;
+    double pixels = 0;
+    for (const Side& s : sides_)
+        for (const Stamp& stamp : s.stamps) pixels += 4 * double(stamp.extent) * double(stamp.extent);
     for (auto& [k, c] : covers_) {
         if (c.within && c.within->much == Stencil::Much::None) c.dirty = NOTHING;
         const bool waits = !c.waiting[0].empty(), other_waits = !c.waiting[1].empty();
@@ -350,13 +355,15 @@ void Stroke::work_off(bool paints) {
         }
         jobs.push_back(std::move(job));
     }
-    for (Job& job : jobs) work(job.key, *job.cover, job.to, job.aside);
+    auto one = [&](size_t i) { work(jobs[i].key, *jobs[i].cover, jobs[i].to, jobs[i].aside); };
+    if (pixels > MUCH) share_out(jobs.size(), one);
+    else for (size_t i = 0; i < jobs.size(); i++) one(i);
     for (Job& job : jobs) if (job.to) spare_.push_back(std::move(job.aside));
     for (Side& s : sides_) s.stamps.clear(), s.settled = 0;
 }
 
-// All that happens to a tile for one picture. It only touches what belongs to this tile, so tiles can be shared out to
-// threads. Without pixels to paint it only lays the stamps that are settled.
+// All that happens to a tile for one picture. It only touches what belongs to this tile, as other threads are at others.
+// Without pixels to paint it only lays the stamps that are settled.
 void Stroke::work(Key k, Cover& c, uint32_t* to, std::vector<float>& aside) const {
     Patch ahead = NOTHING;
     auto each = [&](bool settled, auto f) {
