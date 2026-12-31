@@ -1,5 +1,6 @@
 // Brushes in files: how they are imported and exported.
 #include <algorithm>
+#include <array>
 #include <fstream>
 
 #include "app/acting.hpp"
@@ -392,6 +393,27 @@ TEST_CASE("a brush that is exported comes back as it was, with what Reset leads 
     CHECK(d.app.library.find(d.app.in_hand)->is_changed());
     d.app.library.reset(d.app.in_hand);
     CHECK(d.app.brush().make->spacing == paint::basic(Tool::Ink)->spacing);
+}
+
+TEST_CASE("a brush that is exported keeps what its sliders say, and Reset leads back to where they stood at first") {
+    const Folder folder;
+    const std::string file = folder / "Ink.firebrush";
+    paint::Brush held;
+    {
+        Hidden d;
+        paint::Brush& b = *d.app.library.sliders(id_of(Tool::Ink));
+        b.size = 44, b.opacity = 0.5f, b.smooth = 0.3f, b.hard = 0.2f, b.flow = 0.7f;
+        held = b;
+        d.app.open_library();
+        click_on(d, Act::SendBrush);
+        d.picked(Picking::ExportBrushes, file);
+    }
+    Hidden d;
+    d.picked(Picking::ImportBrushes, file);
+    auto sliders = [](const paint::Brush& b) { return std::array{b.size, b.opacity, b.smooth, b.hard, b.flow}; };
+    CHECK(sliders(d.app.brush()) == sliders(held));
+    d.app.library.reset(d.app.in_hand);
+    CHECK(sliders(d.app.brush()) == sliders(paint::fresh(paint::basic(Tool::Ink))));
 }
 
 TEST_CASE("a whole set is exported in its order") {

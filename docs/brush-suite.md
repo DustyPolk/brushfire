@@ -28,7 +28,8 @@ A **brush** (`paint/brush.hpp`) is a recipe in the hand of the user: together wi
 flow stand.
 
 A new recipe is a plain round brush, and in it every setting that is not one of the sliders does nothing. That is a rule: a file leaves out what
-is not set, and a brush pays only for what it uses.
+is not set, and a brush pays only for what it uses. A brush that somebody makes in the studio, or from a picture, begins the same way, but with the
+pressure of a mouse made up from its speed. That also does nothing until a setting goes by the pressure.
 
 All settings that are numbers are in one table (`settings()`). It has the key that files use, the name, a sentence that says what it does, the
 limits, and why it does nothing in a brush that is like this one. The studio draws its sliders from the table, files are read and written by it,
@@ -191,7 +192,7 @@ or cuts something away. Any other brush rubs with its own tip:
 
 Then it goes on as with wet paint. Colors, edges and blend modes do nothing here.
 
-**Steadiness.** Streamline is the smoothing that was there before. Stabilization is the mean of where the hand was within a time of up to 0.6 s.
+**Steadiness.** Smoothing is as it was before. Stabilization is the mean of where the hand was within a time of up to 0.6 s.
 Motion filtering is a rope: the tip only follows once the hand has pulled it taut, up to 60 px of the screen, and expression lets it follow
 earlier. Pressure smoothing gives the pressure a delay of up to 0.4 s. When the hand lets go, the line goes on to where it was.
 
@@ -249,6 +250,7 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
     }
 
 - `set` is only there for a set. `second` is written like a brush, and so is `origin`: what "Reset" leads back to, if that is not the same.
+- A brush that is exported begins the way its sliders stand: they are written as its size, opacity, smoothing, hardness and flow.
 - Settings are named by their keys, choices are words, and what is as in a new recipe is left out. What is missing is as in a new recipe, a key that
   this version does not know is passed over, and a number beyond its limits is taken to them.
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
@@ -274,8 +276,8 @@ The **Brush panel** keeps its place and its look. Its rows are the pinned brushe
 brush that is not pinned gets a row of its own while it is in the hand. Two new icons in its title open the library and the studio.
 
 Two more, on the other side of the title, make the brush in the hand **erase** (Shift+E) or **blend** (U) with its own tip, grain and size. One
-of them can be on. It is a state of the app and not of the brush: the library stays as it is, and it ends when another brush is taken or the
-studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed.
+of them can be on. It is a state of the app and not of the brush: the library stays as it is, and it ends when another brush is taken, a color
+is chosen or the studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed.
 
 The Color panel has a **second color**, which brushes can vary toward. A small pair of swatches in its corner shows both, the first one in front.
 A click on it or `X` swaps them. Everything else on the panel, the dropper and fill take the first one. The second one begins as white.
@@ -300,9 +302,9 @@ nothing is written there. Two windows of the app have the same brushes: whoever 
 The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
 is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at
 first there are some on it already, drawn with rising and falling pressure. So somebody with a mouse sees what a pen would do. Below the
-settings a line says what the one under the pointer does, and why it does nothing if that is so. Numbers can be typed. A double click takes a
-setting back to what a new brush has. Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is
-drawn on the canvas.
+settings a line says what the one under the pointer does, and why it does nothing if that is so: because of what the brush is like, or because the
+hand holds a mouse, which cannot tilt and may have no pressure. Numbers can be typed. A double click takes a setting back to what a new brush has.
+Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is drawn on the canvas.
 
 A brush that erases, blends, paints wet or has a blend mode finds bands of color on the pad, as nothing could be seen of it on empty paper. Sliders
 below the pad set the size, the opacity, and how hard the mouse presses there. The paper can be dark.
@@ -310,12 +312,13 @@ below the pad set the size, the opacity, and how hard the mouse presses there. T
 A second brush begins as a round one or as any brush of the library. Two buttons lead from the settings of one to those of the other, and only what
 counts for a second brush is shown for it.
 
-"Done" saves the brush the way it was on the pad. "Save as new" puts it beside the one that it was made from, which stays as it was. "Reset" leads
-back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the middle of it, what was made of the brush
-is kept as a new one.
+"Done" saves the brush the way it was on the pad, and leaves it in the hand. "Save as new" puts it beside the one that it was made from, which
+stays as it was. "Reset" leads back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the
+middle of it, what was made of the brush is kept as a new one.
 
 A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
-by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it too.
+by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it
+too, and so does every new brush.
 
 ## What comes with the app
 

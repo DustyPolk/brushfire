@@ -159,11 +159,10 @@ void App::harden(double steps) {
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
 void App::paint_with(look::Hsv c) {
     color = c;
+    borrowed.reset();
     if (takes_color(*brush().make)) return;
     const std::string id = like(library, painter_, takes_color);
-    if (id.empty()) return;
-    former_ = in_hand = id;
-    borrowed.reset();
+    if (!id.empty()) former_ = in_hand = id;
 }
 
 void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }
@@ -480,7 +479,7 @@ void App::make_brush(const std::string& set) { open_studio("", set); }
 
 void App::open_studio(const std::string& id, const std::string& set) {
     const Entry* const e = library.find(id);
-    const Make make = e ? e->origin : std::make_shared<const Recipe>();
+    const Make make = e ? e->origin : std::make_shared<const Recipe>(new_brush());
     Studio::Subject subject{id, set, e ? e->brush : fresh(make), make, {}};
     for (const Set& s : library.sets())
         for (const std::string& other : s.brushes) subject.others.push_back(library.find(other)->brush.make);
@@ -529,9 +528,11 @@ void App::keep_brush(bool as_new) {
     const Brush on_pad = studio->brush();
     Brush& b = *library.sliders(id);
     b.size = on_pad.size, b.opacity = on_pad.opacity, b.smooth = on_pad.smooth, b.hard = on_pad.hard, b.flow = on_pad.flow;
-    if (id != from.id) say(quoted(r.name) + " is in the library now, and in your hand");
-    if (id != from.id || id == in_hand) take(id);
-    if (id != from.id) show_brush(id);
+    // Another one may be in the hand by now, if a brush was imported meanwhile.
+    take(id);
+    if (id == from.id) return;
+    say(quoted(r.name) + " is in the library now, and in your hand");
+    show_brush(id);
 }
 
 // Keys
@@ -543,20 +544,24 @@ void App::key(uint32_t key, Mods mods, bool again) {
         if (key == KEY_ESCAPE) answer(2);
         return;
     }
+    // Only the desk knows what is in the clipboard. It writes that into the line, which may be one of the studio.
+    if (is_writing() && !away && mods.ctrl && key == 'v') {
+        wish = Wish::Paste;
+        return;
+    }
     if (to_studio([&] { studio->key(key, mods, again); })) return;
     if (away) {
         if (key == KEY_ESCAPE) wish = Wish::StopPicking;
         return;
     }
     if (is_writing()) {
-        const bool is_command = mods.ctrl && key < KEY_NAMELESS && key != 'a';
         if (key == KEY_ENTER) take_found();
-        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE || is_command) end_naming(key != KEY_ESCAPE);
+        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE) end_naming(key != KEY_ESCAPE);
         else {
             typed().key(key, mods);
             has_typed();
         }
-        if (!is_command) return;
+        return;
     }
     const Point m = middle();
     if (key == '=' || key == '+' || key == KEY_PAD_PLUS) return zoom_by(1.25, m.x, m.y);

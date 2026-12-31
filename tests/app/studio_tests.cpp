@@ -5,6 +5,7 @@
 #include <set>
 
 #include "acting.hpp"
+#include "app/faces.hpp"
 #include "paint/sources.hpp"
 
 using namespace app;
@@ -226,6 +227,29 @@ TEST_CASE("a double click on the name or the slider takes a setting back to what
     }
 }
 
+TEST_CASE("a new brush takes the pressure of a mouse from its speed") {
+    Bench b("new");
+    b.click(b.on_slider(b.find("pressure_size"), 1));
+    b.click(On{W::Clear});
+    // How wide a stroke is in the middle that takes so many steps from one side of the pad to the other.
+    auto width = [&](double y, int steps) {
+        b.wait(1000);
+        b.press(b.pad(0.2, y));
+        b.move(b.pad(0.2, y), b.pad(0.8, y), steps);
+        b.release(b.pad(0.8, y));
+        b.rest();
+        const Frame f = b.s().paper();
+        int out = 0;
+        for (int64_t i = -30; i < 30; i++) out += b.s().pad.drawing.layer().sheet.pixel(int64_t(f.w * 0.5), int64_t(f.h * y) + i) != 0;
+        return out;
+    };
+    CHECK(width(0.3, 400) > width(0.6, 10) + 5);
+    // Other brushes lead there with a double click.
+    Bench ink("ink");
+    ink.click_twice({W::Name, ink.find("mouse_pressure")});
+    CHECK(ink.value("mouse_pressure") == 1);
+}
+
 TEST_CASE("the wheel over a slider moves it by small steps, which are one step back") {
     Bench b;
     const size_t n = b.find("fall_off");
@@ -322,6 +346,19 @@ TEST_CASE("what is typed is no command") {
     CHECK(b.s().typing->line.text == "[]+- 5");
 }
 
+TEST_CASE("keys with Ctrl are for what is typed, and not for the brush") {
+    Bench b;
+    b.click(b.on_slider(b.find("fall_off"), 1));
+    b.click(On{W::Title});
+    b.type("Wet sotf");
+    b.key(KEY_BACKSPACE, {.ctrl = true});
+    b.type("ink");
+    for (const char key : std::string("zyxc0")) b.key(uint8_t(key), {.ctrl = true});
+    CHECK(b.value("fall_off") == 1);
+    b.key(KEY_ENTER);
+    CHECK(b.recipe().name == "Wet ink");
+}
+
 TEST_CASE("few choices are buttons, and many are in a list that opens") {
     Bench b("ink");
     const size_t few = b.find("glaze"), many = b.find("blend_mode");
@@ -362,10 +399,10 @@ TEST_CASE("the bottom line says what the thing under the pointer does, and why i
             CHECK(b.s().words() == paint::settings()[n].says);
         }
     }
-    CHECK(b.s().idle() != nullptr);  // without a length the size of the ends means nothing
+    CHECK_FALSE(b.s().idle().empty());  // without a length the size of the ends means nothing
     b.click(b.on_slider(number_of("taper_start"), 0.5));
     b.a.follow(b.at(b.on({W::Slider, number_of("taper_size")})));
-    CHECK(b.s().idle() == nullptr);
+    CHECK(b.s().idle().empty());
     b.a.follow(b.at(b.pad(0.5, 0.5)));
     CHECK(b.s().words().starts_with("Paint here"));
     // Whatever can be pointed at says something.
@@ -380,6 +417,38 @@ TEST_CASE("the bottom line says what the thing under the pointer does, and why i
             }
     }
     CHECK(said.size() > paint::settings().size() / 2);
+}
+
+TEST_CASE("the bottom line says when a mouse cannot do what a setting goes by") {
+    Bench b("ink");
+    auto why = [&](const char* key, std::optional<float> pressure = {}) {
+        Hand h = b.at(b.on({W::Name, b.find(key)}, 0.2));
+        h.pressure = pressure;
+        b.a.follow(h);
+        return b.s().idle();
+    };
+    CHECK(why("tilt_size").find("needs a pen") != std::string::npos);
+    CHECK(why("pressure_size").find("A mouse presses fully") != std::string::npos);
+    b.a.follow(b.at(b.on({W::Square}, 0.2)));
+    CHECK(b.s().idle().find("A mouse presses fully") != std::string::npos);
+    CHECK(why("speed_size").empty());
+    // A pen can do all of that, but the speed does not stand in for its pressure.
+    CHECK(why("tilt_size", 0.0f).empty());
+    CHECK(why("pressure_size", 0.0f).empty());
+    CHECK_FALSE(why("mouse_pressure", 0.0f).empty());
+    CHECK(why("mouse_pressure").empty());
+    b.click(b.on_slider(number_of("mouse_pressure"), 1));
+    CHECK(why("pressure_size").empty());
+    CHECK_FALSE(why("tilt_size").empty());
+    // What the brush is like comes first.
+    CHECK(why("grain_depth_tilt") == "Does nothing now. The brush has no grain.");
+}
+
+TEST_CASE("the smoothing and the second brush are called the same wherever they are named") {
+    Bench b("ink");
+    CHECK(BarFace::of(b.a).label(What::Smooth) == "Smoothing 10%");
+    CHECK(std::string(paint::settings()[number_of("smoothing")].name) == "Smoothing");
+    CHECK(std::string(paint::name_of(Section::Second)) == "Second brush");
 }
 
 TEST_CASE("sections with something of their own are marked") {
@@ -598,9 +667,9 @@ TEST_CASE("a second brush can be made of one that erases or blends, and then all
         b.click(On{W::Which, 1});
         const size_t flow = b.find("flow");
         b.a.follow(b.at(b.on(On{W::Name, flow}, 0.2)));
-        CHECK(b.s().idle() == nullptr);
+        CHECK(b.s().idle().empty());
         b.a.follow(b.at(b.on(On{W::Choice, number_of("glaze"), 0})));
-        CHECK(b.s().idle() == nullptr);
+        CHECK(b.s().idle().empty());
     }
 }
 

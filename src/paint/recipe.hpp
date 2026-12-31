@@ -46,7 +46,7 @@ struct Recipe {
     // What the sliders of the brush stand on when it is taken into the hand for the first time
     float size = 30;     // places wide
     float opacity = 1;
-    float smooth = 0;    // StreamLine
+    float smooth = 0;    // how much of the shaking is taken out of the line
     float hard = 1;      // of a round tip: 0 for one that fades out from its middle
     float flow = 1;      // how much each stamp leaves of what the opacity allows
 
@@ -153,7 +153,8 @@ struct Recipe {
     bool operator==(const Recipe&) const = default;
 };
 using Make = std::shared_ptr<const Recipe>;
-const Recipe& plain();           // the one that a new brush begins with
+const Recipe& plain();           // one that nothing was set in
+const Recipe& new_brush();       // what one begins as that somebody makes. Not everybody has a pen, so it makes up the pressure of a mouse
 bool is_flat(const Recipe& r);  // whether something flattens the tip: always, by the pen, or by chance
 
 // The settings, as the studio shows them and files name them

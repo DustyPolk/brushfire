@@ -6,6 +6,7 @@
 #include <fstream>
 
 #include "app/acting.hpp"
+#include "app/studio.hpp"
 #include "files/samples.hpp"
 #include "hidden.hpp"
 
@@ -72,6 +73,26 @@ TEST_CASE("two things wished for before the next picture are both done") {
     d.attend();
     CHECK(!d.app.is_unsaved());
     CHECK(d.app.note == "Nothing in the clipboard is an image");
+}
+
+TEST_CASE("Ctrl+V puts the text of the clipboard into what is typed, in the studio as well") {
+    Hidden d;
+    d.app.open_library();
+    click_on(d.app, Panel::Library, {What::Search});
+    d.app.write("my ");
+    SDL_SetClipboardText("soft\nbrush\xff");
+    d.presses(SDLK_V, SDL_KMOD_CTRL);
+    CHECK(d.app.browse.search.text == "my softbrush\ufffd");
+    CHECK(d.app.note.empty());
+    CHECK(d.app.is_writing());
+
+    d.presses(SDLK_ESCAPE);
+    d.app.change_brush(d.app.in_hand);
+    const Frame title = d.app.studio->where({Studio::What::Title}).value();
+    click(d.app, title.x + title.w / 2, title.y + title.h / 2);
+    d.presses(SDLK_V, SDL_KMOD_CTRL);
+    d.presses(SDLK_RETURN);
+    CHECK(d.app.studio->recipe().name == "softbrush\ufffd");
 }
 
 TEST_CASE("the canvas is shown in a window as wide as two large screens, however it is zoomed and turned") {

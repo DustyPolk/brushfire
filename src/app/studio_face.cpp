@@ -171,7 +171,7 @@ Board Sections::draw(const Font& font) const {
         if (p.spot.what == What::Which) {
             const Frame half{at.x + (p.spot.n == 1 ? 1 : 0), at.y, at.w - 1, at.h};
             draw_button(b, half, second == (p.spot.n == 1), on_it);
-            draw_label(b, font, {at.x, at.y + 2.5, at.w, at.h}, p.spot.n == 0 ? "Brush 1" : "Brush 2");
+            draw_label(b, font, {at.x, at.y + 2.5, at.w, at.h}, p.spot.n == 0 ? "First" : "Second");
             continue;
         }
         const size_t i = p.spot.n;
@@ -214,7 +214,7 @@ struct State {
     float value;
     bool works, changed;
 };
-State state_of(const paint::Recipe& r, const paint::Setting& s) { return {s.get(r), s.idle(r) == nullptr, s.get(r) != s.get(paint::plain())}; }
+State state_of(const paint::Recipe& r, const paint::Setting& s) { return {s.get(r), s.idle(r) == nullptr, s.get(r) != s.get(paint::new_brush())}; }
 
 void Column::button(const Part& p, const std::string& text, bool down, bool works) const {
     draw_button(b, p.at, down, on(p.spot), works);
@@ -240,7 +240,7 @@ void Column::slider(const Part& p) const {
     const double t = paint::place_of(s, is.value), from = s.least < 0 ? paint::place_of(s, 0) : 0;
     b.rect(x, y - 1, w, 2, 1, {0x202020, 0.8});
     b.rect(x + w * std::min(t, from), y - 1, w * std::abs(t - from), 2, 1, {is.changed ? OWN : TEXT, alpha});
-    if (is.changed) b.rect(x + w * paint::place_of(s, s.get(paint::plain())) - 0.75, y - 4, 1.5, 8, 0.5, {SOFT, alpha});
+    if (is.changed) b.rect(x + w * paint::place_of(s, s.get(paint::new_brush())) - 0.75, y - 4, 1.5, 8, 0.5, {SOFT, alpha});
     if (on(p.spot)) b.disc(x + w * t, y, 9, {WHITE, 0.15});
     b.disc(x + w * t, y, 5.5, {TEXT, 1});
     if (!is.works) b.disc(x + w * t, y, 5.5, {PANEL, 1 - DIM});
@@ -417,8 +417,7 @@ Board Settings::draw(const Font& font) const {
 
 Words Words::of(const Studio& s) {
     const Frame at = s.frame(Panel::Words);
-    const char* const idle = s.idle();
-    return {at.w, at.h, s.scale, s.words(), idle ? idle : ""};
+    return {at.w, at.h, s.scale, s.words(), s.idle()};
 }
 
 Board Words::draw(const Font& font) const {
@@ -442,7 +441,7 @@ Board Words::draw(const Font& font) const {
         }
         y += LINE;
     };
-    if (!idle.empty()) write("Does nothing now. " + idle + ".", {TEXT});
+    if (!idle.empty()) write(idle, {TEXT});
     write(words, {idle.empty() ? TEXT : SOFT, 0.9});
     return b;
 }

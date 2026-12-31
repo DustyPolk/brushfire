@@ -359,7 +359,7 @@ void Studio::press_on(Spot spot, const Hand& hand, bool twice) {
         case What::Slider:
         case What::Name:
             // The first of the two presses has moved a slider, so both together are one change.
-            if (twice) set(spot.n, settings()[spot.n].get(plain()), runs_);
+            if (twice) set(spot.n, settings()[spot.n].get(new_brush()), runs_);
             else if (++runs_; spot.what == What::Slider) hold_ = Sliding{spot, runs_, make_};
             break;
         case What::Size:
@@ -583,10 +583,9 @@ void Studio::key(uint32_t key, Mods mods, bool again) {
         return;
     }
     if (typing) {
-        const bool is_command = mods.ctrl && key < KEY_NAMELESS && key != 'a';
-        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE || is_command) end_typing(key != KEY_ESCAPE);
+        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE) end_typing(key != KEY_ESCAPE);
         else typing->line.key(key, mods);
-        if (!is_command) return;
+        return;
     }
     const Frame p = paper();
     if (mods.ctrl) {
@@ -716,7 +715,7 @@ bool Studio::differs(Section s) const {
     if (s == Section::Pen && !(r.pressure == Bend())) return true;
     if (s == Section::Second && r.second) return true;
     return std::any_of(settings().begin(), settings().end(), [&](const Setting& t) {
-        return t.section == s && (!second || counts_in_second(t)) && t.get(r) != t.get(plain());
+        return t.section == s && (!second || counts_in_second(t)) && t.get(r) != t.get(new_brush());
     });
 }
 
@@ -797,9 +796,23 @@ bool Studio::Spot::is_setting() const {
     }
 }
 
-const char* Studio::idle() const {
+std::string Studio::idle() const {
     const auto on = lit();
-    return on && on->is_setting() ? settings()[on->n].idle(shown()) : nullptr;
+    if (!on) return "";
+    if (on->what == What::Square || on->what == What::Knot || on->what == What::Straight) return beyond_hand("pressure");
+    if (!on->is_setting()) return "";
+    const Setting& s = settings()[on->n];
+    const char* const why = s.idle(shown());
+    return why ? "Does nothing now. " + std::string(why) + "." : beyond_hand(s.key);
+}
+
+// Why what the hand holds cannot do what a setting goes by, or "".
+std::string Studio::beyond_hand(std::string_view key) const {
+    const bool stands_in = key == "mouse_pressure";
+    if (pen_) return stands_in ? "Your pen tells by itself how hard it is pressed." : "";
+    if (key.find("tilt") != key.npos || key == "turned_by") return "This needs a pen, as a mouse cannot tilt or twist.";
+    if (key.find("pressure") == key.npos || stands_in || make_->mouse_pressure > 0) return "";
+    return std::string("A mouse presses fully, as “From a mouse” ") + (second ? "of the first brush" : "under Pen") + " is at 0%.";
 }
 
 std::string Studio::words() const {
@@ -830,13 +843,16 @@ std::string Studio::words() const {
         }
         case What::Found: return found_[wants_grain()][on->n]->name();
         case What::FromFile:
-            return wants_grain() ? "Takes any picture. The brush paints where it is bright."
-                                 : "Takes any picture. The brush paints where it is dark, or where it is not see-through.";
-        case What::FromCanvas: return "Takes what the marked layer has in the selected area, or all of the layer if no area is selected.";
+            return wants_grain() ? "Takes any picture. The brush paints where it is bright. If parts of it are see-through, the brush paints where "
+                                   "the rest is, whatever color that has."
+                                 : "Takes any picture. The brush paints what stands out from its edge, dark or bright. If parts of it are "
+                                   "see-through, the brush paints the rest, whatever color that has.";
+        case What::FromCanvas:
+            return "Takes what the marked layer has in the selected area, or all of the layer if no area is selected. The brush paints where "
+                   "there is paint, whatever color that has. If it is everywhere, light and dark count.";
         case What::Square:
         case What::Knot:
-            return "What the brush makes of the pressure of the pen, from light on the left to firm on the right. Click the line to add a knot. "
-                   "Drag one out to remove it.";
+            return "How the pressure counts, from light on the left to firm on the right. Click the line to add a knot. Drag one out to remove it.";
         case What::Straight: return "Makes the line straight again, so that the pressure counts as it is.";
         case What::AddSecond:
             return "The second brush goes the same way as this one and cuts into its paint. It can begin as any brush of the library.";

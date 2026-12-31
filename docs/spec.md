@@ -1702,7 +1702,7 @@ Drawing and pointing go by the same list of parts, each a *spot* and its box. Th
 | --- | --- | --- |
 | Brush | 4 | 56 |
 | Color, Layers, Refs | 60, 106, 152 | 46 each |
-| Size, Opacity, Smooth (sliders) | 206, 322, 438 | 112 each |
+| Size, Opacity, Smoothing (sliders) | 206, 322, 438 | 112 each |
 | New, Open, Save, Export | the last 188, less 4 at the right | 46 each |
 | Zoom, Undo, Redo | left of those with a gap of 10, or ending 4 from the right without them | 46 each |
 
@@ -1786,7 +1786,7 @@ Swatches: `000000 3b3b3b 7a7a7a b8b8b8 ffffff 6b3f22 b97a4a f0c49a` and `b01218 
 
 | Where | Text |
 | --- | --- |
-| Bar | tool name (with Fill: `Fill`, or `Clear` with the eraser; with Select: `Select`), `Color`, `Layers`, `Refs`, `40 px`, `45%`, `Smooth 25%`, `100%` or the turn such as `15°`, `Undo`, `Redo`, `New`, `Open`, `Save`, `Export` |
+| Bar | tool name (with Fill: `Fill`, or `Clear` with the eraser; with Select: `Select`), `Color`, `Layers`, `Refs`, `40 px`, `45%`, `Smoothing 25%`, `100%` or the turn such as `15°`, `Undo`, `Redo`, `New`, `Open`, `Save`, `Export` |
 | Name in the bar | the name, with ` *` if unsaved, size 12 in soft, cut to the free width less 24, in the middle of that, at y 28 |
 | Titles | `Brush`, `Color`, `Layers`, `References` |
 | Layers | `Multiply`, `Merge down` |
