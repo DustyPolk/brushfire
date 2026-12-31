@@ -17,10 +17,6 @@ struct Hsv {
     static Hsv of(uint32_t rgb, Hsv now);
 };
 
-struct At {
-    double x, y;
-};
-
 // A ring of hues around a triangle whose corners are the pure hue, white and black.
 struct Wheel {
     double x, y;          // the middle

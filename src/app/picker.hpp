@@ -8,7 +8,7 @@
 
 namespace app {
 
-enum class Picking { Open, Save, Export, Ref, ImportBrushes, ExportBrushes };  // what a file is picked for
+enum class Picking { Open, Save, Export, Ref, ImportBrushes, ExportBrushes, Picture };  // what a file is picked for
 
 class Picker {
 public:

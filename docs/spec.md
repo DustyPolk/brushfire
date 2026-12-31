@@ -2284,6 +2284,7 @@ These came later, for the trailer (`tools/trailer.py`). They reach into the app 
 | `library FOLDER` | the brushes come from this folder and are kept there. Without it, no script reads or writes any |
 | `import FILE…` | brushes from these files, as if they had been picked |
 | `pack FILE` | exports the brush or the set whose button for that was clicked last, as if this had been picked |
+| `studio ID`, `studio new` | opens the studio with a brush of the library, or with a new one |
 | `color RRGGBB` | paints with that color |
 | `layer NAME`, `name NAME`, `mark NAME` | adds a layer with that name, names the marked one, marks the one with that name. One word each |
 

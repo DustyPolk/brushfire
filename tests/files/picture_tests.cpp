@@ -177,3 +177,60 @@ TEST_CASE("a part of the canvas makes a picture of exactly that size") {
     CHECK(pixel_of(p, 137, 200) == 0xffffffff);
     CHECK(fault([&] { picture(d, Area{0, 300, 50, 350}); }) == "nothing is drawn there");
 }
+
+TEST_CASE("what the marked layer has in the selected area is cut out, with nothing behind it") {
+    Drawing d;
+    line(d, INK, 0x00ff00, {0, 0}, {900, 400});
+    d.add_layer();
+    line(d, INK, 0x0000ff, {100, 100}, {500, 100});
+    const Image all = files::cut_out(d, true, 2048);
+    const Area a = *d.layer().sheet.bounds();
+    CHECK(all.w == a.x1 - a.x0);
+    CHECK(all.h == a.y1 - a.y0);
+    int other = 0;
+    for (int64_t y = a.y0; y < a.y1; y++)
+        for (int64_t x = a.x0; x < a.x1; x++) other += pixel_of(all, x - a.x0, y - a.y0) != straight(d.layer().sheet.pixel(x, y));
+    CHECK(other == 0);
+    // An area with empty paper around the line, which only counts if the picture is not to be trimmed.
+    d.select({{200, 50}, {300, 50}, {300, 150}, {200, 150}}, Joins::New);
+    const Image whole = files::cut_out(d, false, 2048), trimmed = files::cut_out(d, true, 2048);
+    CHECK(whole.w == 100);
+    CHECK(whole.h == 100);
+    CHECK(pixel_of(whole, 50, 50) == 0xff0000ff);
+    CHECK(pixel_of(whole, 50, 10) == 0);
+    CHECK(trimmed.w == 100);
+    CHECK(trimmed.h == a.y1 - a.y0);
+    // What is beside a slanting side is left out, and what the side goes through is there in part.
+    d.select({{200, 80}, {240, 80}, {200, 120}}, Joins::New);
+    const Image slant = files::cut_out(d, false, 2048);
+    CHECK(pixel_of(slant, 5, 20) == 0xff0000ff);
+    CHECK(pixel_of(slant, 35, 20) == 0);
+    const uint32_t between = pixel_of(slant, 19, 20) >> 24;
+    CHECK(between > 0);
+    CHECK(between < 255);
+}
+
+TEST_CASE("what is too long to be cut out gets smaller") {
+    Drawing d;
+    line(d, INK, 0, {0, 0}, {5000, 40});
+    const Image p = files::cut_out(d, true, 2048);
+    CHECK(p.w <= 2048);
+    CHECK(p.w > 1024);
+    CHECK((pixel_of(p, p.w / 2, p.h / 2) >> 24) > 100);
+}
+
+TEST_CASE("nothing on the layer, or beside the selected area, says so") {
+    Drawing d;
+    CHECK(fault([&] { files::cut_out(d, true, 2048); }) == "the layer “Layer 1” is empty");
+    line(d, INK, 0, {0, 0}, {100, 100});
+    const std::string beside = "the layer “Layer 1” has nothing in the selected area";
+    d.select({{500, 500}, {600, 500}, {600, 600}, {500, 600}}, Joins::New);
+    CHECK(fault([&] { files::cut_out(d, true, 2048); }) == beside);
+    // Within the box around the line, but not on it.
+    d.select({{70, 10}, {90, 10}, {90, 30}, {70, 30}}, Joins::New);
+    CHECK(fault([&] { files::cut_out(d, true, 2048); }) == beside);
+    // All but the line.
+    d.select({{-50, -50}, {150, -50}, {150, 150}, {-50, 150}}, Joins::New);
+    d.invert_area();
+    CHECK(fault([&] { files::cut_out(d, true, 2048); }) == beside);
+}

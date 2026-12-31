@@ -62,7 +62,7 @@ std::string Picker::answer() {
 
 std::vector<std::string> picker_words(Picking what, const std::string& start) {
     static const char* const TITLES[] = {"Open a drawing", "Save the drawing", "Export a picture", "Add a reference image",
-                                         "Import brushes", "Export brushes"};
+                                         "Import brushes", "Export brushes", "Choose a picture for the brush"};
     std::vector<std::string> out{"zenity", "--file-selection", std::string("--title=") + TITLES[size_t(what)]};
     if (what == Picking::Save || what == Picking::Export || what == Picking::ExportBrushes) out.push_back("--save");
     if (what == Picking::ImportBrushes) {
@@ -74,6 +74,7 @@ std::vector<std::string> picker_words(Picking what, const std::string& start) {
     const std::string images = "*.png *.jpg *.jpeg *.webp *.bmp *.gif *.qoi *.ppm";
     switch (what) {
         case Picking::Export: out.push_back("--file-filter=PNG pictures | *.png"); break;
+        case Picking::Picture:
         case Picking::Ref: out.push_back("--file-filter=Images | " + images); break;
         case Picking::ImportBrushes:
             // Other programs often write their endings in capitals.

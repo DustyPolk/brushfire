@@ -20,6 +20,7 @@ struct Mesh {
     void double_line(paint::Point from, paint::Point to, float alpha);
     void disc(paint::Point mid, double r, float light);
     void ring(paint::Point mid, double r, float light, float alpha);
+    void double_ring(paint::Point mid, double r);
     void arrows(paint::Point mid, double r);  // a cross with an arrow at each of its ends
 
 private:

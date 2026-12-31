@@ -27,6 +27,9 @@ constexpr const char* UNDO =
     "M8.6 4.4 L3.8 9.2 L8.6 14 M4.4 9.2 H14.4 A5.3 5.3 0 0 1 14.4 19.8 H9.4";
 constexpr const char* REDO =
     "M15.4 4.4 L20.2 9.2 L15.4 14 M19.6 9.2 H9.6 A5.3 5.3 0 0 0 9.6 19.8 H14.6";
+// Back to where it began.
+constexpr const char* RESET =
+    "M5 4.4 V9.2 H9.8 M5.4 8.9 A7.6 7.6 0 1 1 4.6 14.4";
 constexpr const char* NEW =
     "M5.8 3.4 H13.6 L18.6 8.4 V20.6 H5.8 Z M13.4 3.6 V8.6 H18.4";
 constexpr const char* OPEN =
@@ -42,6 +45,18 @@ constexpr const char* PLUS =
     "M12 4.6 V19.4 M4.6 12 H19.4";
 constexpr const char* TICK =
     "M5 12.6 L10 17.6 L19 7";
+constexpr const char* UNFOLD =
+    "M6.4 9.4 L12 15 L17.6 9.4";
+constexpr const char* FOLD =
+    "M6.4 14.6 L12 9 L17.6 14.6";
+constexpr const char* PENCIL =
+    "M4.2 19.8 L5.2 15.4 L15.4 5.2 A1.7 1.7 0 0 1 17.8 5.2 L18.8 6.2 A1.7 1.7 0 0 1 18.8 8.6 L8.6 18.8 Z M13.4 7.2 L16.8 10.6";
+// White paper or dark paper.
+constexpr const char* PAPER =
+    "M12 4 A8 8 0 1 0 12 20 A8 8 0 1 0 12 4 Z";
+// Filled, on Paper.
+constexpr const char* HALF =
+    "M12 4 A8 8 0 0 1 12 20 Z";
 constexpr const char* LOCK =
     "M5.6 11 H18.4 V20.2 H5.6 Z M8.2 10.8 V7.8 A3.8 3.8 0 0 1 15.8 7.8 V10.8";
 // Books on a shelf.

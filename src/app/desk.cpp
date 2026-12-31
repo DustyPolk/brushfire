@@ -11,6 +11,8 @@
 #include "app/brush_files.hpp"
 #include "app/faults.hpp"
 #include "app/links.hpp"
+#include "app/studio.hpp"
+#include "files/brushes.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
 #include "files/picture.hpp"
@@ -134,6 +136,8 @@ void Desk::attend() {
             case Wish::Paste: paste(); break;
             case Wish::ImportBrushes: pick(Picking::ImportBrushes); break;
             case Wish::ExportBrushes: pick(Picking::ExportBrushes); break;
+            case Wish::OpenPicture: pick(Picking::Picture); break;
+            case Wish::CutPicture: cut_picture(); break;
         }
     }
 }
@@ -155,7 +159,7 @@ std::string Desk::suggestion(Picking what) const {
         const std::string folder = brush_folder_.empty() ? home_folder("Downloads") : brush_folder_;
         return what == Picking::ImportBrushes ? folder : folder + file_name_for(box_for(app, app.parcel));
     }
-    if (what == Picking::Ref) return pictures();
+    if (what == Picking::Ref || what == Picking::Picture) return pictures();
     if (what == Picking::Export) {
         return (app.path.empty() ? pictures() + "Untitled" : files::without_ending(app.path)) + ".png";
     }
@@ -203,6 +207,7 @@ void Desk::picked(Picking picking, const std::string& path) {
     if (path.empty()) return app.has_not_saved();
     if (picking == Picking::Open) return load(path);
     if (picking == Picking::Ref) return add_ref_file(path);
+    if (picking == Picking::Picture) return take_picture_file(path);
     if (picking == Picking::ImportBrushes) {
         std::vector<std::string> paths;
         std::istringstream lines(path);
@@ -239,6 +244,25 @@ void Desk::add_ref_file(const std::string& path) {
     managed("Could not open " + last_part(path), [&] {
         files::Decoded d = files::load_image(path);
         app.place_reference(last_part(path), d.image.w, d.image.h, std::move(d.image.pixels), std::move(d.raw));
+    });
+}
+
+// Pictures for the brush in the studio, which may have been closed meanwhile.
+
+void Desk::take_picture(const files::Image& image, const std::string& name) {
+    if (app.studio) app.studio->take_picture(app.studio->wants_grain() ? files::grain_from(image, name) : files::tip_from(image, name));
+}
+
+void Desk::take_picture_file(const std::string& path) {
+    managed("Could not open " + last_part(path), [&] { take_picture(files::load_image(path).image, std::filesystem::path(path).stem().string()); });
+}
+
+void Desk::cut_picture() {
+    app.drawing.settle();
+    managed("Could not take a picture from the canvas", [&] {
+        // For a grain, what is empty around the paint belongs to it.
+        const files::Image image = files::cut_out(app.drawing, !app.studio->wants_grain(), paint::Gray::MOST);
+        take_picture(image, app.drawing.layer().name);
     });
 }
 

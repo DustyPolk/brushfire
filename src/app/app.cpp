@@ -1,4 +1,4 @@
-#include "app/app.hpp"
+#include "app/studio.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -50,7 +50,15 @@ App::App(double w_, double h_, double scale_) : w(w_ / scale_), h(h_ / scale_), 
     arrange();
 }
 
-bool App::is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || list_passes() != 0 || holds<Ruling>() || behind_; }
+App::App(App&&) = default;
+App::~App() = default;
+
+bool App::is_busy() const {
+    if (studio) return studio->is_busy();
+    return drawing.is_drawing() || rows_pass() != 0 || list_passes() != 0 || holds<Ruling>() || behind_;
+}
+bool App::is_holding() const { return studio ? studio->is_holding() : !std::holds_alternative<Nothing>(hold_); }
+bool App::is_writing() const { return studio ? studio->typing.has_value() : naming || browse.types != Browse::Types::Nothing; }
 
 // Panels
 
@@ -115,6 +123,7 @@ void App::resize(double w_, double h_, double scale_) {
     }
     if (!browse.moved) put_library();
     put_report();
+    if (studio) studio->resize(w, h, scale);
     point();
 }
 
@@ -205,10 +214,15 @@ std::optional<Spot> App::spot_at(double x, double y) const {
     return {};
 }
 
-void App::point() { hover = pointer ? spot_at(pointer->x / scale, pointer->y / scale) : std::nullopt; }
+void App::point() {
+    hover = pointer ? spot_at(pointer->x / scale, pointer->y / scale) : std::nullopt;
+    // Of the studio, only the pad is something to paint on.
+    if (studio && !is_waiting()) hover = studio->hover ? std::optional(Spot::blank(Panel::Bar)) : std::nullopt;
+}
 
 void App::leave_window() {
     pointer.reset();
+    if (studio) studio->leave_window();
     point();
 }
 
@@ -326,6 +340,7 @@ void App::click(Spot spot) {
 
 void App::wheel(double dx, double dy, const Hand& hand) {
     pointer = {hand.x, hand.y};
+    if (to_studio([&] { studio->wheel(dx, dy, hand); })) return;
     point();
     if (!hover) {
         if (dx != 0) camera.pan(-dx * 60 * scale, 0);
@@ -358,13 +373,14 @@ void App::wheel(double dx, double dy, const Hand& hand) {
 
 // The view
 
-// Looks closer by a factor, and stops for a moment where the canvas is as big as life.
-void App::zoom_by(double factor, double x, double y) {
+void look_closer(Camera& camera, double factor, double x, double y) {
     const double now = camera.zoom;
     double next = now * factor;
     if ((now < 1 && next > 0.98) || (now > 1 && next < 1.02)) next = 1;
     camera.zoom_to(x, y, next);
 }
+
+void App::zoom_by(double factor, double x, double y) { look_closer(camera, factor, x, y); }
 
 // Shows the canvas upright. If it is that already, makes it as big as life, and after that shows all of the drawing.
 void App::zoom_home() {
@@ -473,7 +489,7 @@ void App::press_layer(uint64_t id, const Hand& hand) {
 }
 
 void App::write(std::string_view text) {
-    if (!is_writing()) return;
+    if (to_studio([&] { studio->write(text); }) || !is_writing()) return;
     typed().write(text);
     has_typed();
 }
@@ -595,6 +611,12 @@ void App::has_turned() {
 std::string App::name() const { return path.empty() ? "Untitled" : last_part(path); }
 
 void App::leave_for(Next next) {
+    // First there is the brush in the studio, which may not be saved either.
+    if (studio) {
+        after_studio_ = next;
+        studio->close();
+        return heed_studio();
+    }
     // A stroke that is being made is a part of the drawing, and so is a name.
     end_naming(true);
     drawing.settle();
@@ -708,6 +730,9 @@ void App::bring_back(Drawing d, Camera c, const std::string& from) {
 }
 
 void App::let_go() {
+    // Nobody can be asked any more, so a changed brush becomes a new one, and the one from before stays as well.
+    if (studio && studio->is_changed()) keep_brush(true);
+    studio.reset();
     end_naming(true);
     drawing.settle();
     hold_ = Nothing{};
@@ -747,6 +772,7 @@ void App::scroll_report(double rows) {
 void App::tick(uint64_t now_ns) {
     if (const Ruling* r = std::get_if<Ruling>(&hold_); r && now_ns >= r->until) rule();
     drawing.tick(now_ns);
+    if (studio) studio->tick(now_ns);
     if (const double way = rows_pass(), lists = list_passes(); (way != 0 || lists != 0) && now_ns >= scrolled_ns_ + ROW_NS) {
         scrolled_ns_ = now_ns;
         if (way != 0) scroll_by(way);
@@ -767,6 +793,7 @@ void App::key(uint32_t key, Mods mods, bool again) {
         if (key == KEY_ESCAPE) answer(2);
         return;
     }
+    if (to_studio([&] { studio->key(key, mods, again); })) return;
     if (away) {
         if (key == KEY_ESCAPE) wish = Wish::StopPicking;
         return;
@@ -932,10 +959,12 @@ void App::letter(uint32_t key) {
 
 void App::key_up(uint32_t key, Mods mods) {
     hold_down(mods);
+    if (studio) studio->key_up(key);
     if (key == KEY_SPACE) space_ = false;
 }
 
 void App::lose_keys() {
+    if (studio) studio->lose_keys();
     space_ = false;
     mods_ = {};
 }

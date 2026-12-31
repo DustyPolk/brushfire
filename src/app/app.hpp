@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@
 
 namespace app {
 
+class Studio;
+
 // `Pick` takes up a color from the canvas. A mouse has no button for it, but a pen has a switch.
 enum class Button { Left, Middle, Right, Pick };
 
@@ -34,8 +37,10 @@ struct Hand {
     uint64_t at_ns = 0;
 };
 
-// What the app needs done outside of its window.
-enum class Wish { Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, ImportBrushes, ExportBrushes };
+// What the app needs done outside of its window. The last two are for the studio, which wants a picture for its brush.
+enum class Wish {
+    Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, ImportBrushes, ExportBrushes, OpenPicture, CutPicture
+};
 // What is about to do away with the drawing.
 enum class Next { New, Open, Quit };
 // What the app can ask: whether to save before the drawing is gone, or which part of it to make a picture of.
@@ -49,6 +54,8 @@ enum class Cursor { Arrow, Cross, Move };
 class App {
 public:
     App(double w, double h, double scale);  // in a window of w by h pixels
+    App(App&&);
+    ~App();
 
     // What happens. Places are in pixels of the window.
     void resize(double w, double h, double scale);
@@ -93,7 +100,7 @@ public:
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
     bool is_busy() const;  // needs one picture after the other
     bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
-    bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
+    bool is_holding() const;
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
     std::string name() const;        // of the drawing's file, or what a drawing without one is called
     paint::Camera upright() const;   // how the canvas is looked at, but without a turn: that is what goes into files
@@ -175,6 +182,7 @@ public:
         bool is_set = false;
     } parcel;
     Wish wish = Wish::Nothing;
+    std::unique_ptr<Studio> studio;  // while it is open, it gets all that the hand and the keys do
 
 private:
     // What the hand is holding on to.
@@ -325,6 +333,19 @@ private:
     std::optional<paint::Area> cut_area() const;
     void end_cut();
 
+    // The studio.
+    void open_studio(const std::string& id, const std::string& set);
+    bool studio_waits() const;  // for what happens next. It does not while a file is picked for it
+    void heed_studio();
+    void keep_brush(bool as_new);
+    // Whatever happens goes to the studio, if it waits for that. Says whether it does.
+    template <class F> bool to_studio(F f) {
+        if (!studio_waits()) return false;
+        f();
+        heed_studio();
+        return true;
+    }
+
     // Keys.
     // Whether Escape would find nothing to get rid of on the canvas.
     bool is_at_rest() const {
@@ -356,8 +377,11 @@ private:
     bool space_ = false;
     Mods mods_;
     std::optional<paint::Mark> saved_;  // what of the drawing is in its file; none if it is not in any
-    std::optional<Next> after_saving_;
+    std::optional<Next> after_saving_, after_studio_;
 };
+
+// Looks closer by a factor at what is under a pixel, and stops for a moment where the canvas is as big as life.
+void look_closer(paint::Camera& camera, double factor, double x, double y);
 
 // The color as the canvas has it, 0xBBGGRR, or back.
 constexpr uint32_t swapped(uint32_t rgb) { return (rgb & 255) << 16 | (rgb & 0xff00) | (rgb >> 16 & 255); }

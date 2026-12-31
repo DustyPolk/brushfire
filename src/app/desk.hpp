@@ -10,6 +10,7 @@
 #include "app/keeper.hpp"
 #include "app/picker.hpp"
 #include "app/view.hpp"
+#include "files/images.hpp"
 #include "files/rescue.hpp"
 
 namespace app {
@@ -31,6 +32,7 @@ public:
     // The brushes come from this folder, and are kept there from now on. Without it they are gone when the app ends.
     void open_library(const std::string& folder);
     void import_brushes(const std::vector<std::string>& paths);
+    void take_picture_file(const std::string& path);  // for the brush in the studio
 
     // What is not saved.
 
@@ -59,6 +61,8 @@ private:
     void export_to(const std::string& path);
     void export_brushes(const std::string& path);
     void drop(const SDL_DropEvent& e);
+    void take_picture(const files::Image& image, const std::string& name);
+    void cut_picture();
     void paste();
     bool paste_files();
 

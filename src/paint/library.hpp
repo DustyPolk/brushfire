@@ -13,6 +13,9 @@
 
 namespace paint {
 
+// A brush whose recipe is another one now. Its sliders stay, unless they begin elsewhere now or cannot stand there.
+Brush adapted(Brush b, const Make& make);
+
 // A brush that the user has.
 struct Entry {
     std::string id;         // small letters, digits and dashes. It never changes, and files are named by it
