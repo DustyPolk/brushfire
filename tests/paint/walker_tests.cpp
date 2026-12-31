@@ -60,9 +60,11 @@ double apart(double a, double b) { return std::abs(std::remainder(a - b, 1.0)); 
 Point under(const Turned& to, Point p) { return {double(to.xx) * p.x + double(to.xy) * p.y, double(to.yx) * p.x + double(to.yy) * p.y}; }
 
 // For the exact numbers.
-uint64_t print_of(const std::vector<Stamp>& stamps) {
+// With a `step` above 0 it only tells numbers apart that are farther from each other than that.
+uint64_t print_of(const std::vector<Stamp>& stamps, double step = 0) {
     uint64_t h = 0xcbf29ce484222325u;
-    auto add = [&](auto... values) { ((h = (h ^ std::bit_cast<uint64_t>(double(values))) * 0x100000001b3u), ...); };
+    auto seen = [&](double v) { return step > 0 ? std::round(v / step) + 0.0 : v; };
+    auto add = [&](auto... values) { ((h = (h ^ std::bit_cast<uint64_t>(seen(double(values)))) * 0x100000001b3u), ...); };
     for (const Stamp& s : stamps) {
         add(s.x, s.y, s.extent, s.round.core, s.round.shoulder, s.round.extent, s.tip.xx, s.tip.xy, s.tip.yx, s.tip.yy);
         add(s.flow, s.opacity, s.halvings, s.gain, s.ink[0], s.ink[1], s.ink[2]);
@@ -775,7 +777,8 @@ TEST_CASE("the stamps of a stroke with everything are the ones they always were,
     std::vector<Stamp> stamps;
     Walker(held(everything(), 30), {0x3070c0, 0xa03010}, Seen(1.5, 0.3, true), 12345).end(scribble(5, 400), stamps);
     CHECK(stamps.size() == 742);
-    CHECK(print_of(stamps) == 4942123497927982807u);
+    // The last bit of `hypot` is another one where the C library was built for newer processors.
+    CHECK(print_of(stamps, 1e-4) == 16339196486401127661u);
 }
 
 TEST_CASE("a place that is reported twice changes nothing") {

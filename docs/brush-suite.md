@@ -229,7 +229,8 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   by one, each on all of its tiles, and only the tiles of one large stamp are shared out. Such a brush always has planes for colors, and needs no
   other store of paint.
 - The loops that lay stamps and paint pixels do with `+ - · ÷ √`, which give the same bits with every compiler and on every computer. Steadying
-  the hand takes `exp`, `log`, `pow` and `hypot` of the system, which may differ in the last bit from one system to the next. So a stroke can, too.
+  the hand and finding the place of a stamp take `hypot`, `sin`, `exp` and the like of the system. Their last bit can differ from one system to the
+  next, as that of `hypot` does where the C library was built for newer processors. So a stroke can in theory, too.
 - A picture is read from smaller copies of itself, each half as big as the one before, from the smallest one that is not smaller than the stamp.
   Between four pixels it goes evenly, and from one copy to the next as well. If a stamp is flat, several places are read across it, and if it is
   only a few pixels large, places all over each pixel.
