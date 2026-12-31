@@ -238,6 +238,7 @@ TEST_CASE("tips and grains never change, or brushes that name them would paint d
         {"grain-plaster", "949675d52e2478fe"},
         {"grain-wood", "72fcc399293134a4"},
         {"grain-knotty-wood", "9cc165753481fddd"},
+        {"grain-cobblestones", "010c664b6b3970da"},
         {"grain-fine-noise", "2dff4005b9292cf5"},
         {"grain-coarse-noise", "15b156b45bffbc70"},
         {"grain-clouds", "1ccec684ae572aec"},

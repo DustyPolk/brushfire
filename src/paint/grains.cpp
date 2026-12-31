@@ -227,6 +227,54 @@ Field boards(int knots) {
 Field wood() { return boards(0); }
 Field knotty_wood() { return boards(5); }
 
+// Round stones side by side, some lighter than others.
+Field cobblestones() {
+    constexpr int ACROSS = 18, NEAR = 15;  // stones in the picture that is made twice as big, and those that may be next to a place
+    struct Near { float x[NEAR], y[NEAR], tone[NEAR]; };
+    std::vector<Near> all(ACROSS * ACROSS);
+    for (int i = 0; i < ACROSS * ACROSS * NEAR; i++) {
+        const int k = i % NEAR, cell = i / NEAR, column = cell % ACROSS + k % 5 - 2, row = cell / ACROSS + k / 5 - 1;
+        const auto cx = uint32_t(column + ACROSS) % ACROSS, cy = uint32_t(row + ACROSS) % ACROSS;
+        all[size_t(cell)].x[k] = float(column) + (cy % 2 ? 0.75f : 0.25f) + 0.36f * sway(1241, cx, Luck(cy));
+        all[size_t(cell)].y[k] = float(row) + 0.5f + 0.36f * sway(1242, cx, Luck(cy));
+        all[size_t(cell)].tone[k] = chance(1247, cx, Luck(cy));
+    }
+    // How deep a place is inside of its stone, in cells. It is as far as the middle line to each neighbor, and near ones go
+    // together, so the corners are round.
+    Field deep, tones;
+    each(deep, [&](float& v, float x, float y, size_t i) {
+        const float px = (x + 1) / 2 * ACROSS, py = (y + 1) / 2 * ACROSS;
+        const Near& near = all[size_t(int(py) * ACROSS + int(px))];
+        float away[NEAR];
+        int mine = 0;
+        for (int k = 0; k < NEAR; k++) away[k] = (near.x[k] - px) * (near.x[k] - px) + (near.y[k] - py) * (near.y[k] - py);
+        for (int k = 1; k < NEAR; k++) mine = away[k] < away[mine] ? k : mine;
+        float sum = 0;
+        for (int k = 0; k < NEAR; k++) {
+            const float dx = near.x[k] - near.x[mine], dy = near.y[k] - near.y[mine], further = away[k] - away[mine];
+            const float part = 4 * (dx * dx + dy * dy) / std::max(further * further, 1e-6f);  // 1 / (the way to that line)²
+            sum += part * part;
+        }
+        v = 1 / std::sqrt(std::sqrt(sum));
+        tones.at[i] = near.tone[mine];
+    });
+    // Their outlines are not quite even, and their tops are rough.
+    const Field wx = noise(24, 24, 2, 1243), wy = noise(24, 24, 2, 1244), rough = sum({{1, bumps(1.3, 1.3, 1245)}, {0.8f, bumps(5, 5, 1246)}});
+    const Field in = twice(deep, wx, wy, 0.9f), tone = twice(tones, wx, wy, 0.9f);
+    Field high(in.side), f(in.side);
+    for (int y = 0; y < f.side; y++)
+        for (int x = 0; x < f.side; x++) {
+            const float dome = held((in.get(x, y) - 0.04f) / 0.32f);
+            high.row(y)[x] = eased(0.035f, 0.11f, in.get(x, y)) * (0.5f + 0.5f * dome * (2 - dome) + 0.02f * rough.get(x, y));
+        }
+    for (int y = 0; y < f.side; y++)
+        for (int x = 0; x < f.side; x++) {
+            const float light = std::min(std::max(high.get(x + 2, y + 2) - high.get(x - 2, y - 2), -0.2f), 0.2f);
+            f.row(y)[x] = 0.75f * high.get(x, y) + 0.38f * eased(0.035f, 0.11f, in.get(x, y)) * tone.get(x, y) + 0.5f * light;
+        }
+    return settled(std::move(f), 0.012f);
+}
+
 // Noise
 
 Field fine_noise() { return settled(bumps(0.6, 0.6, 1301), 0.03f); }
@@ -343,6 +391,7 @@ std::span<const Maker> grain_makers() {
         {{"grain-plaster", "Plaster"}, plaster, 2 * WIDE},
         {{"grain-wood", "Wood"}, wood, 2 * WIDE},
         {{"grain-knotty-wood", "Wood with knots"}, knotty_wood, 2 * WIDE},
+        {{"grain-cobblestones", "Cobblestones"}, cobblestones, 2 * WIDE},
         {{"grain-fine-noise", "Fine noise"}, fine_noise},
         {{"grain-coarse-noise", "Coarse noise"}, coarse_noise},
         {{"grain-clouds", "Clouds"}, clouds, 2 * WIDE},
