@@ -19,7 +19,7 @@ namespace {
 
 using namespace app;
 
-// How long to wait before looking again whether a file was picked, or whether a copy is made.
+// How long to wait before looking again whether a file was picked or read, or whether a copy is made.
 constexpr uint64_t LOOK_NS = 40'000'000, COPY_LOOK_NS = 4'000'000, FOREVER = std::numeric_limits<uint64_t>::max();
 
 // Makes the copies of what is not saved beside the app, so that nobody has to wait for the disk.
@@ -75,6 +75,7 @@ int patience(const Desk& d, const Copier& copier, uint64_t next) {
     else if (const auto due = d.copy_due()) until(*due);
     if (d.keeper.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
     else if (const auto due = d.keeper.due()) until(*due);
+    if (d.importer.is_at_it() && d.can_take_brushes()) wait = std::min(wait, LOOK_NS);
     if (!d.app.note.empty()) until(d.app.note_until);
     if (wait == 0) return 0;
     return wait == FOREVER ? -1 : int(std::min<uint64_t>(wait / 1'000'000 + 1, std::numeric_limits<int>::max()));
@@ -121,6 +122,7 @@ void run(std::vector<std::string> paths) {
         const uint64_t now = SDL_GetTicksNS();
         const bool noted = !d.app.note.empty(), away = d.app.away;
         d.attend();
+        d.take_brushes(now);
         d.keeper.keep(d.app, now);
         d.app.tick(now);
         // Nothing is drawn while nothing happens.
@@ -133,6 +135,8 @@ void run(std::vector<std::string> paths) {
     d.picker.reset();
     copier.take();
     d.finish(SDL_GetTicksNS());
+    // Nobody waits for files that are still being read. Their thread ends with the app, and until then it needs all that is there.
+    if (d.importer.is_at_it()) std::_Exit(0);
 }
 
 int complain(const std::string& what) {

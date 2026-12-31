@@ -190,6 +190,7 @@ void Driver::act(const Words& words) {
         std::string files = name_in(words);
         for (size_t i = 2; i < words.size(); i++) files += "\n" + words[i];
         d_.picked(Picking::ImportBrushes, files);
+        d_.wait_for_brushes();
         frame();
     } else if (what == "pack") {
         d_.picked(Picking::ExportBrushes, name_in(words));

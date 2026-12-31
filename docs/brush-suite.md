@@ -202,6 +202,13 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
   this version does not know is passed over, and a number beyond its limits is taken to them.
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
 - Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.
+  The tip of a brush of another program, or one from a picture, has at most 1024 px a side, as no stamp is wider than 500 px. In files of Photoshop
+  only what stays of the pictures counts, up to 256 MB, as each of them is made smaller before the next one is read.
+
+Brushes of other programs come in as near as the engine gets to how they painted there, and what is lost is told. Procreate says nowhere what its
+numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same stroke: the brush is as wide as the file
+says, and the pressure rises from a tenth to all of it in the middle and falls again. ProCraft writes such files too, but paints otherwise with some of
+the same numbers, so its files are told apart.
 
 The library is a folder, `brushfire/brushes/` in `$XDG_DATA_HOME` or `~/.local/share`. `library.json` has the sets, the order, the pinned and the last
 brushes and how the sliders stand. Each brush that the user made or changed is a `.firebrush` file of its own, named by its id. The brushes that
@@ -228,9 +235,13 @@ elsewhere or into another set. The line at the foot shows the note of the brush 
 buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted last can be brought back until the app is closed, and so
 can every brush that came with the app at any time.
 
-Files come in with the Import button, from the command line, or by dropping them on the window. A set becomes a new set above the others, named after
-what is in the file or after the file. A brush that comes alone goes into the set that is open, or else into one named "Imported", and into the hand.
-One thing that could not be taken over is told in a note, and more of them in a list that stays until it is closed.
+Files come in with the Import button, from the command line, or by dropping them on the window. They are read beside the app, so painting goes on, and
+a note says so if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
+line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in.
+
+A set becomes a new set above the others, named after what is in the file or after the file. A brush that comes alone goes into the set that is open,
+or else into one named "Imported", and into the hand. One thing that could not be taken over is told in a note, and more of them in a list that stays
+until it is closed.
 
 The library is saved a second after the last change, when the user goes to another window, and when the app ends. If its folder cannot be read at all,
 nothing is written there. Two windows of the app have the same brushes: whoever comes back to one finds what was done in the other.
@@ -253,7 +264,7 @@ back to how the brush came. Cancel and Escape ask first if something was changed
 is kept as a new one.
 
 A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
-by pressure do that, but for the six first ones, so that a mouse paints with them as it did.
+by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it too.
 
 ## What comes with the app
 

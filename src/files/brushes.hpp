@@ -36,19 +36,23 @@ Box load_brushes(const std::string& path);
 
 // The parts of that, each with a file of its own.
 bool is_procreate(std::span<const uint8_t> data);
-Box from_procreate(std::span<const uint8_t> data);  // a brush or a set
+Box from_procreate(std::span<const uint8_t> data, const std::string& name);  // a brush or a set
 bool is_photoshop(std::span<const uint8_t> data);
 Box from_photoshop(std::span<const uint8_t> data, const std::string& name);
 bool is_gimp(std::span<const uint8_t> data);
 Box from_gimp(std::span<const uint8_t> data, const std::string& name);  // .gbr and .gih
 
+// Pixels on the longer side of a tip from another program or from a picture. No stamp is wider than 500 px, so more of them would look the
+// same and only take memory.
+constexpr int BIGGEST_TIP = 1024;
+
 // A picture as the tip of a brush, or as a grain. If it has an alpha, that says where it paints, and otherwise its dark
 // parts do, unless there is more dark than bright around its edge. A tip is cut to where there is something. What is
-// bigger than `paint::Gray::MOST` gets smaller.
+// bigger than `BIGGEST_TIP`, or than `paint::Gray::MOST` for a grain, gets smaller.
 paint::Picture tip_from(const Image& image, const std::string& name);
 paint::Picture grain_from(const Image& image, const std::string& name);  // white paints, whatever is around
 
-// A gray picture as it is, w * h numbers row by row where white paints, but made smaller if it is bigger than that.
-paint::Picture picture_of(size_t w, size_t h, std::vector<uint8_t> gray, const std::string& name);
+// A gray picture as it is, w * h numbers row by row where white paints, but made smaller if a side is longer than `most`.
+paint::Picture picture_of(size_t w, size_t h, std::vector<uint8_t> gray, const std::string& name, int most = paint::Gray::MOST);
 
 }  // namespace files

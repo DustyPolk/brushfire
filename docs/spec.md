@@ -2292,7 +2292,7 @@ These came later, for the trailer (`tools/trailer.py`). They reach into the app 
 | `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
 | `brush TOOL SIZE OPACITY SMOOTH HARD FLOW` | takes a tool, 1 to 6 like the keys, and sets it |
 | `library FOLDER` | the brushes come from this folder and are kept there. Without it, no script reads or writes any |
-| `import FILE…` | brushes from these files, as if they had been picked |
+| `import FILE…` | brushes from these files, as if they had been picked. The script goes on once they are in |
 | `pack FILE` | exports the brush or the set whose button for that was clicked last, as if this had been picked |
 | `studio ID`, `studio new` | opens the studio with a brush of the library, or with a new one |
 | `color RRGGBB` | paints with that color |

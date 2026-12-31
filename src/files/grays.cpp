@@ -1,7 +1,6 @@
 // Gray pictures for tips and grains.
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstdlib>
 
 #include "files/brushes.hpp"
@@ -59,6 +58,44 @@ std::vector<uint8_t> alpha_of(const Image& image) {
     return out;
 }
 
+// Which pixels of a longer line one of a shorter line covers, and how much each of them counts for it.
+struct Cover {
+    size_t first;
+    std::vector<float> parts;
+};
+std::vector<Cover> covers(size_t from, size_t to) {
+    const double each = double(from) / double(to);
+    std::vector<Cover> out;
+    for (size_t i = 0; i < to; i++) {
+        const double a = double(i) * each, b = double(i + 1) * each;
+        Cover c{size_t(a), {}};
+        for (size_t k = c.first; k < from && double(k) < b; k++)
+            c.parts.push_back(float((std::min(double(k) + 1, b) - std::max(double(k), a)) / each));
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+// Each new pixel is the mean of all that it covers.
+std::vector<uint8_t> shrunk(const std::vector<uint8_t>& gray, size_t w, size_t h, size_t to_w, size_t to_h) {
+    const std::vector<Cover> across = covers(w, to_w), down = covers(h, to_h);
+    std::vector<uint8_t> out;
+    out.reserve(to_w * to_h);
+    for (const Cover& rows : down) {
+        std::vector<float> line(w, 0);
+        for (size_t i = 0; i < rows.parts.size(); i++) {
+            const uint8_t* row = &gray[(rows.first + i) * w];
+            for (size_t x = 0; x < w; x++) line[x] += float(row[x]) * rows.parts[i];
+        }
+        for (const Cover& pixels : across) {
+            float sum = 0;
+            for (size_t i = 0; i < pixels.parts.size(); i++) sum += line[pixels.first + i] * pixels.parts[i];
+            out.push_back(uint8_t(sum + 0.5f));
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 paint::Picture tip_from(const Image& image, const std::string& name) {
@@ -84,7 +121,7 @@ paint::Picture tip_from(const Image& image, const std::string& name) {
             const size_t sx = b[0] + x, sy = b[1] + y;  // one more than the place in the picture
             if (sx >= 1 && sy >= 1 && sx <= w && sy <= h) cut[y * cw + x] = shape[(sy - 1) * w + sx - 1];
         }
-    return picture_of(cw, ch, std::move(cut), name);
+    return picture_of(cw, ch, std::move(cut), name, BIGGEST_TIP);
 }
 
 paint::Picture grain_from(const Image& image, const std::string& name) {
@@ -95,26 +132,13 @@ paint::Picture grain_from(const Image& image, const std::string& name) {
     return picture_of(image.w, image.h, std::move(gray), name);
 }
 
-paint::Picture picture_of(size_t w, size_t h, std::vector<uint8_t> gray, const std::string& name) {
+paint::Picture picture_of(size_t w, size_t h, std::vector<uint8_t> gray, const std::string& name, int most) {
     if (w == 0 || h == 0 || gray.size() != w * h) throw BadFile("a picture in it is damaged");
-    const size_t longer = std::max(w, h), most = size_t(paint::Gray::MOST);
-    if (longer > most) {
-        // Each new pixel is the mean of all that it covers. First along the rows, then along the columns.
-        auto shrink = [&](size_t from, size_t lines, size_t step, size_t next) {
-            const size_t to = std::max<size_t>(from * most / longer, 1);
-            std::vector<uint8_t> out(to * lines);
-            for (size_t l = 0; l < lines; l++) for (size_t i = 0; i < to; i++) {
-                const double a = double(i) * double(from) / double(to), b = double(i + 1) * double(from) / double(to);
-                double sum = 0;
-                for (size_t k = size_t(a); k < from && double(k) < b; k++) sum += gray[l * next + k * step] * (std::min(double(k) + 1, b) - std::max(double(k), a));
-                out[step == 1 ? l * to + i : i * lines + l] = uint8_t(std::lround(sum / (b - a)));
-            }
-            gray.swap(out);
-            return to;
-        };
-        const size_t old = w;
-        w = shrink(old, h, 1, old);
-        h = shrink(h, w, w, 1);
+    const size_t longer = std::max(w, h);
+    if (longer > size_t(most)) {
+        const size_t to_w = std::max<size_t>(w * size_t(most) / longer, 1), to_h = std::max<size_t>(h * size_t(most) / longer, 1);
+        gray = shrunk(gray, w, h, to_w, to_h);
+        w = to_w, h = to_h;
     }
     return std::make_shared<const paint::Gray>(int(w), int(h), std::move(gray), name);
 }

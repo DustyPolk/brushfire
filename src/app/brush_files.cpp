@@ -71,11 +71,12 @@ void take_in(App& app, const files::Box& box, const std::string& file, Imported&
     }
 }
 
-Imported import_brushes(App& app, const std::vector<std::string>& paths) {
+Imported import_brushes(App& app, const std::vector<BrushFile>& files) {
     Imported out;
-    for (const std::string& path : paths) {
-        const std::string why = fault_of([&] { take_in(app, files::load_brushes(path), std::filesystem::path(path).stem().string(), out); });
-        if (!why.empty()) out.faults.push_back("Could not import " + last_part(path) + ": " + why);
+    for (const BrushFile& f : files) {
+        std::string why = f.fault;
+        if (why.empty()) why = fault_of([&] { take_in(app, f.box, std::filesystem::path(f.path).stem().string(), out); });
+        if (!why.empty()) out.faults.push_back("Could not import " + last_part(f.path) + ": " + why);
     }
     return out;
 }

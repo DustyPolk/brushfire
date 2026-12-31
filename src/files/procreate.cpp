@@ -4,10 +4,10 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <compare>
 #include <initializer_list>
 #include <map>
 #include <set>
-#include <tuple>
 
 #include "files/brushes.hpp"
 #include "files/format.hpp"
@@ -70,6 +70,10 @@ public:
     }
     float number(std::string_view key, float missing) const { return number(key).value_or(missing); }
     bool on(std::string_view key, bool missing = false) const { return number(key, missing) != 0; }
+
+    // Another app, ProCraft, writes such files too, and with some of the same numbers it paints otherwise. Its files have settings that
+    // only the newest ones of Procreate have. But in every file of Procreate there is a color, and in its files there is none.
+    bool is_of_procraft() const { return archive_.at(*brush_, "dynamicsPressureOverall") && !archive_.at(*brush_, "color"); }
 
     std::string text(std::string_view key) const {
         const Plist* p = archive_.at(*brush_, key);
@@ -156,7 +160,6 @@ constexpr Same SAME[] = {
     {"dynamicsPressureOpacity", "pressure_flow"},  // the name is older than the slider for the opacity
     {"dynamicsTiltSize", "tilt_size"},
     {"dynamicsTiltOpacity", "tilt_opacity"},
-    {"wetEdgesAmount", "wet_edges"},
     {"burntEdgesAmount", "burnt_edges"},
 };
 constexpr Same SAME_OF_GRAIN[] = {
@@ -295,9 +298,11 @@ int mode(const Settings& s, std::initializer_list<const char*> keys, int missing
 // Pictures
 
 struct Look {
-    int turn = 1;              // by quarters. 2 is upside down, 3 a quarter to the left, 4 one to the right, and all else is as it was
-    bool is_inverted = false;  // dark parts paint, and not the bright ones
-    bool is_sharp = false;     // its pixels stay squares, however big the brush is
+    int turn = 1;                  // by quarters. 2 is upside down, 3 a quarter to the left, 4 one to the right, and all else is as it was
+    bool is_inverted = false;      // dark parts paint, and not the bright ones
+    bool is_sharp = false;         // its pixels stay squares, however big the brush is
+    int most = paint::Gray::MOST;  // pixels on its longer side
+    auto operator<=>(const Look&) const = default;
 };
 
 // Where white paints and black does not, and nothing that can be seen through.
@@ -327,7 +332,7 @@ paint::Picture seen(const Image& image, const Look& look, const std::string& nam
     size_t at = 0;
     for (int y = 0; y < h; y++)
         for (int x = 0; x < w; x++) out[at++] = gray[size_t(first + y / times * down + x / times * right)];
-    return picture_of(size_t(w), size_t(h), std::move(out), name);
+    return picture_of(size_t(w), size_t(h), std::move(out), name, look.most);
 }
 
 // Names of parts
@@ -342,10 +347,11 @@ bool is_brush_file(std::string_view part) { return part.ends_with(".brush") || p
 
 class Reader {
 public:
-    Box all(std::span<const uint8_t> data) {
+    Box all(std::span<const uint8_t> data, const std::string& name) {
         take(data, "", 0);
         if (box_.brushes.empty()) throw BadFile(why_);
         if (sets_.size() == 1) box_.name = sets_[0];
+        if (box_.name.empty() && box_.brushes.size() > 1) box_.name = name;  // files that were packed together by hand have no list
         return std::move(box_);
     }
 
@@ -470,6 +476,9 @@ private:
         read_shape(s, zip, folder, r);
         read_grain(s, zip, folder, r);
         read_paint(s, r);
+        // Under a light hand the paint of ProCraft gets thinner than with the square of the pressure, as its previews show. Opacity and flow
+        // together make the square.
+        if (s.is_of_procraft()) r.pressure_opacity = r.pressure_flow = std::max(r.pressure_opacity, r.pressure_flow);
         read_pen(s, r);
         miss_pen(s, r);
         read_curves(s, r);
@@ -494,8 +503,9 @@ private:
         const float least = WHOLE * s.number("minSize", 0), most = std::max(WHOLE * s.number("maxSize", 1), least);
         put(r, "least_size", least);
         put(r, "most_size", most);
-        // The slider stands where its maker left it. That may be for a canvas far bigger than a screen.
-        const float left = least + (most - least) * std::clamp(s.number("paintSize", 0.25f), 0.0f, 1.0f);
+        // The slider stands where its maker left it. That may be for a canvas far bigger than a screen. In a dozen previews the stroke is as
+        // wide as the root of the size that the file has for them. So files keep the squares of what the sliders show.
+        const float left = least + (most - least) * std::sqrt(std::clamp(s.number("paintSize", 0.09f), 0.0f, 1.0f));
         put(r, "size", std::clamp(std::min(left, 120.0f), r.least_size, r.most_size));
 
         const float clearest = s.number("minOpacity", 0), fullest = std::max(s.number("maxOpacity", 1), clearest);
@@ -549,7 +559,7 @@ private:
                                                                   {"Brush-Preset-Soft.png", 0.0f}};
         const auto circle = std::find_if(std::begin(CIRCLES), std::end(CIRCLES), [&](const auto& c) { return c.first == named; });
         if (!part.empty()) {
-            r.tip = picture(zip, part, {int(s.number("shapeOrientation", 1)), s.on("shapeInverted"), is_sharp});
+            r.tip = picture(zip, part, {int(s.number("shapeOrientation", 1)), s.on("shapeInverted"), is_sharp, BIGGEST_TIP});
         } else if (circle != std::end(CIRCLES)) {
             put(r, "hardness", circle->second);
         } else {
@@ -581,7 +591,8 @@ private:
             put(r, "grain_scale", scale * 362 / float(r.grain->w()));
             put(r, "grain_zoom", 1 - s.number("textureZoom", 1));
         } else {
-            put(r, "grain_scale", scale / 1.414f);  // the same people, and here by the pixels of the picture
+            // The same people, and here by the pixels of the picture. ProCraft goes by the root, as the grain in six of its previews shows.
+            put(r, "grain_scale", s.is_of_procraft() ? std::sqrt(std::max(scale, 0.0f)) : scale / 1.414f);
         }
         if (r.grain_depth > 0) put(r, "grain_depth_least", s.number("grainDepthMinimum", 0) / r.grain_depth);
         if (const auto line = s.curve("dynamicsPressureGrainDepthCurve")) put(r, "grain_depth_pressure", line->at(1) < line->at(0) ? -1 : 1);
@@ -614,10 +625,12 @@ private:
             put(r, "pull", s.number("dynamicsWetAccumulation", 0.5f));
             put(r, "grade", -s.number("dynamicsMixSoftening", 0));  // theirs gets smooth to the right
         } else if (water > 0) {
-            // It makes the paint clearer. If that went into each stamp, those that add up would undo it.
-            start_at(r.opacity * (1 - water), r);
+            // It makes the paint clearer, but stamps that lie over each other undo a part of that. Previews are about as clear as the root
+            // says. If the water went into each stamp here, those that add up would undo all of it.
+            start_at(r.opacity * std::sqrt(1 - std::min(water, 1.0f)), r);
             miss("it does not mix with the paint on the canvas");
         }
+        put(r, "wet_edges", shown(s.number("wetEdgesAmount", 0)) / 2);  // the rims in previews are about as soft as ours with half of it
         if (s.on("alphaThreshold")) put(r, "threshold", std::max(s.number("alphaThresholdAmount", 0.2f), 0.01f));
     }
 
@@ -675,7 +688,8 @@ private:
     // Theirs has one angle for all that the tilt does, and one more for each of these things. That one counts if somebody touched it.
     static float tilt_angle(const Settings& s) {
         constexpr float UNTOUCHED = 0.1f;
-        constexpr Same OWN[] = {{"dynamicsTiltSize", "sizeTiltAngle"}, {"dynamicsTiltOpacity", "opacityTiltAngle"}, {"dynamicsTiltBleed", "bleedTiltAngle"}};
+        constexpr Same OWN[] = {{"dynamicsTiltSize", "sizeTiltAngle"}, {"dynamicsTiltOpacity", "opacityTiltAngle"},
+                                {"dynamicsTiltBleed", "bleedTiltAngle"}};
         for (const auto& [amount, angle] : OWN)
             if (const float own = s.number(angle, UNTOUCHED); s.on(amount) && std::abs(own - UNTOUCHED) > 0.001f) return own;
         return s.number("dynamicsTiltAngle", UNTOUCHED);
@@ -735,7 +749,7 @@ private:
     paint::Picture picture(const Zip& zip, const std::string& part, const Look& look) {
         const Bytes file = unpack(zip, part, MOST_UNPACKED);
         const size_t print = std::hash<std::string_view>{}({reinterpret_cast<const char*>(file.data()), file.size()});
-        paint::Picture& made = made_[{print, look.turn, look.is_inverted, look.is_sharp}];
+        paint::Picture& made = made_[{print, look}];
         if (!made) {
             // Each counts as the biggest until its size is known, and a damaged one does so for good.
             if (pixels_ < BIGGEST) throw BadFile("its pictures are too big");
@@ -768,7 +782,7 @@ private:
     size_t pixels_ = MOST_PIXELS;       // and pixels that may still come
     std::string name_;                  // of the brush that is being read
     std::vector<std::string> missed_;   // what could not be taken over of it
-    std::map<std::tuple<size_t, int, bool, bool>, paint::Picture> made_;
+    std::map<std::pair<size_t, Look>, paint::Picture> made_;
 };
 
 }  // namespace
@@ -785,6 +799,6 @@ bool is_procreate(std::span<const uint8_t> data) {
     }
 }
 
-Box from_procreate(std::span<const uint8_t> data) { return Reader().all(data); }
+Box from_procreate(std::span<const uint8_t> data, const std::string& name) { return Reader().all(data, name); }
 
 }  // namespace files

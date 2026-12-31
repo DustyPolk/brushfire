@@ -97,7 +97,7 @@ Box from_gimp(std::span<const uint8_t> data, const std::string& name) {
     }
     std::vector<uint8_t> gray(size_t(c.w) * c.h);
     for (size_t i = 0; i < gray.size(); i++) gray[i] = c.pixels[i * c.bytes + c.bytes - 1];  // the last of four is the alpha
-    r.tip = picture_of(c.w, c.h, std::move(gray), r.name);
+    r.tip = picture_of(c.w, c.h, std::move(gray), r.name, BIGGEST_TIP);
     r.size = float(std::max(c.w, c.h));
     r.spacing = float(c.spacing) / 100;
     if (r.size > 500) out.left_out.push_back("Sizes above 500 px");

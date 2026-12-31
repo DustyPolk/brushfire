@@ -14,6 +14,13 @@ namespace app {
 bool is_brush_file(std::string_view path);
 bool is_picture_file(std::string_view path);
 
+// A file that was read for the library: what is in it, or why that could not be read, for people.
+struct BrushFile {
+    std::string path;
+    files::Box box;
+    std::string fault;
+};
+
 // What came of files that were imported.
 struct Imported {
     size_t files = 0, brushes = 0, singles = 0;  // the last ones are brushes that were alone in their file
@@ -22,8 +29,8 @@ struct Imported {
     std::vector<std::string> faults;    // which files did not come in, and why, for people
     std::vector<std::string> left_out;  // and what is missing from those that did
 };
-// Reads the files, puts their brushes into the library and shows them there.
-Imported import_brushes(App& app, const std::vector<std::string>& paths);
+// Puts the brushes of these files into the library and shows them there.
+Imported import_brushes(App& app, const std::vector<BrushFile>& files);
 // The same with what was in one file. `file` is what that is called, without its ending.
 void take_in(App& app, const files::Box& box, const std::string& file, Imported& so_far);
 // What came in, and nothing if that is nothing.

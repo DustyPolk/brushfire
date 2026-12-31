@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
             const bool list = !b.empty() && (b[0] == 'b' || b[0] == '<');
             const bool text = !b.empty() && (b[0] == '{' || b[0] == '[');
             if (drawing) files::unpack(b);
-            else if (list) files::from_procreate(files::zip({{"Brush.archive", b}}));
+            else if (list) files::from_procreate(files::zip({{"Brush.archive", b}}), "fuzz");
             else if (text) files::parse_json({reinterpret_cast<const char*>(b.data()), b.size()});
             else files::open_brushes(b, "fuzz");  // brush files, and pictures
             fine++;

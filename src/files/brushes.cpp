@@ -174,6 +174,15 @@ private:
 
 bool is_ours(std::span<const uint8_t> data) { return is_zip(data) && Zip(data).has(LIST); }
 
+// Other programs know no brush that makes up the pressure of a mouse. Without it, those that go by the pressure would paint with a mouse as
+// under the heaviest hand. A pen feels nothing of it.
+Box for_a_mouse(Box box) {
+    const paint::Setting& made_up = *paint::setting("mouse_pressure");
+    for (Kept& k : box.brushes)
+        if (!made_up.idle(k.recipe)) made_up.put(k.recipe, 1);
+    return box;
+}
+
 }  // namespace
 
 Bytes pack_brushes(const Box& box) {
@@ -223,9 +232,9 @@ Box unpack_brushes(std::span<const uint8_t> data) {
 
 Box open_brushes(std::span<const uint8_t> data, const std::string& name) {
     if (is_ours(data)) return unpack_brushes(data);
-    if (is_procreate(data)) return from_procreate(data);
-    if (is_photoshop(data)) return from_photoshop(data, name);
-    if (is_gimp(data)) return from_gimp(data, name);
+    if (is_procreate(data)) return for_a_mouse(from_procreate(data, name));
+    if (is_photoshop(data)) return for_a_mouse(from_photoshop(data, name));
+    if (is_gimp(data)) return for_a_mouse(from_gimp(data, name));
     Decoded picture;
     try {
         picture = decode_image(data);
