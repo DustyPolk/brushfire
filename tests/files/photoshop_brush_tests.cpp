@@ -405,7 +405,8 @@ TEST_CASE("pen and chance change the shape, but not beyond the least diameter an
     CHECK(fading.taper_end == Approx(10));  // 40 stamps, each a quarter of a width after the last one
     CHECK(fading.taper_size == Approx(0.8));
 
-    CHECK(lost(shape(by(WHEEL), by(PRESSURE), by(FADE))) == Lines{"Size by the stylus wheel", "Angle by pen pressure", "Roundness by a fade"});
+    const Lines all{"Size by the stylus wheel was left out", "Angle by pen pressure was left out", "Roundness by a fade was left out"};
+    CHECK(lost(shape(by(WHEEL), by(PRESSURE), by(FADE))) == all);
     // None of it counts while its switch is off.
     CHECK(only(shape(by(PRESSURE, 50), by(DIRECTION), by(TILT)).on("useTipDynamics", false)) == only(preset()));
 }
@@ -434,7 +435,7 @@ TEST_CASE("stamps are scattered as far as in Photoshop, up to twice the width") 
     CHECK(only(scattered(60, true)).linear_jitter == Approx(0.6));
     CHECK(lost(scattered(200, true)).empty());
     CHECK(only(scattered(900, false)).lateral_jitter == 2);
-    CHECK(lost(scattered(900, false)) == Lines{"Scattering by more than 200%"});
+    CHECK(lost(scattered(900, false)) == Lines{"Scattering by more than 200% was left out"});
 }
 
 TEST_CASE("opacity and flow go by pressure, chance and fade") {
@@ -450,10 +451,10 @@ TEST_CASE("opacity and flow go by pressure, chance and fade") {
     const float fall = only(transfer(by(FADE, 0, 0, 100), by(OFF))).fall_off;
     CHECK(0.5 + 60 * (1 - fall) * (1 - fall) == Approx(25));
     CHECK(lost(transfer(by(FADE), by(FADE))).empty());
-    CHECK(lost(transfer(by(FADE, 0, 50), by(TILT))) == Lines{"Opacity by a fade", "Flow by pen tilt"});
+    CHECK(lost(transfer(by(FADE, 0, 50), by(TILT))) == Lines{"Opacity by a fade was left out", "Flow by pen tilt was left out"});
     // 75 widths are more than our strokes can take to fade.
     CHECK(only(transfer(by(FADE, 0, 0, 300), by(OFF))).fall_off == 0);
-    CHECK(lost(transfer(by(FADE, 0, 0, 300), by(OFF))) == Lines{"Opacity by a fade"});
+    CHECK(lost(transfer(by(FADE, 0, 0, 300), by(OFF))) == Lines{"Opacity by a fade was left out"});
 }
 
 TEST_CASE("colors vary with each stamp or with each stroke") {
@@ -473,7 +474,7 @@ TEST_CASE("colors vary with each stamp or with each stroke") {
     CHECK(strokes.stroke_hue == Approx(0.1));
     CHECK(strokes.stroke_second == Approx(0.4));
     CHECK(strokes.stamp_hue == 0);
-    CHECK(lost(colors(by(OFF), true).percent("purity", -20)) == Lines{"The purity of its color"});
+    CHECK(lost(colors(by(OFF), true).percent("purity", -20)) == Lines{"The purity of its color was left out"});
 }
 
 TEST_CASE("a brush comes with the opacity, flow, mode and tool that it was saved with") {
@@ -624,7 +625,7 @@ TEST_CASE("the depth of a texture goes by pressure and chance, but not below its
     CHECK(r.grain_depth * (1 - r.grain_depth_pressure) == Approx(0.2));  // without pressure
     CHECK(r.grain_depth_jitter == Approx(0.375));
     const Tree relief = textured("Hght", 80).branch("textureDepthDynamics", "brVr", by(PRESSURE));
-    CHECK(lost(relief, WITH_PAPER) == Lines{"The depth of its texture by pen pressure"});
+    CHECK(lost(relief, WITH_PAPER) == Lines{"The depth of its texture by pen pressure was left out"});
 }
 
 TEST_CASE("of a colored pattern only counts how bright it is") {
@@ -702,34 +703,34 @@ TEST_CASE("a set says what is left out once, and of which brushes") {
     auto spun = [](std::u16string_view name) { return preset(name).on("useTipDynamics").branch("angleDynamics", "brVr", by(WHEEL)); };
     File f;
     f.presets = {spun(u"A"), preset(u"B"), spun(u"C").on("brushProjection")};
-    CHECK(read(f).left_out == Lines{"Angle by the stylus wheel (“A”, “C”)", "The projection of its tip when the pen is tilted (“C”)"});
+    CHECK(read(f).left_out == Lines{"Angle by the stylus wheel was left out (“A”, “C”)", "The projection of its tip when the pen is tilted was left out (“C”)"});
     for (const char16_t* name : {u"D", u"E", u"F"}) f.presets.push_back(spun(name));
-    CHECK(read(f).left_out[0] == "Angle by the stylus wheel (“A”, “C”, “D” and 2 more)");
+    CHECK(read(f).left_out[0] == "Angle by the stylus wheel was left out (“A”, “C”, “D” and 2 more)");
 
     // Both tips of a dual brush lose the same.
     Tree wheel = Tree().on("useScatter").branch("countDynamics", "brVr", by(WHEEL)).branch("scatterDynamics", "brVr", by(OFF));
     Tree twice = preset(u"Twice").on("useScatter").branch("countDynamics", "brVr", by(WHEEL));
     twice.branch("dualBrush", "dualBrush", wheel.on("useDualBrush").mode("BlnM", "Mltp").branch("Brsh", "computedBrush", round_tip()));
     f.presets = {twice, preset(u"B")};
-    CHECK(read(f).left_out == Lines{"Count by the stylus wheel (“Twice”)"});
+    CHECK(read(f).left_out == Lines{"Count by the stylus wheel was left out (“Twice”)"});
 }
 
 TEST_CASE("whatever a recipe cannot say is told to people") {
     auto shape = [](const char* part, int control) { return preset().on("useTipDynamics").branch(part, "brVr", by(control)); };
     const Tree second = Tree().on("useDualBrush").mode("BlnM", "Dslv").branch("Brsh", "computedBrush", round_tip());
     const std::pair<Tree, const char*> all[] = {
-        {preset(u"Dot", round_tip().percent("Spcn", 400)), "Gaps of more than 300%"},
+        {preset(u"Dot", round_tip().percent("Spcn", 400)), "Gaps of more than 300% were left out"},
         {shape("szVr", FADE), "The fade of its size: strokes get thin at their end instead"},
         {shape("angleDynamics", FIRST_DIRECTION), "An angle that stays as the stroke began: the tip keeps turning with the stroke instead"},
-        {shape("angleDynamics", TILT), "A quarter turn of its tip while the pen is tilted"},
-        {shape("roundnessDynamics", UNKNOWN), "Roundness by a control that is not known here"},
-        {preset().on("useScatter").branch("scatterDynamics", "brVr", by(TURN)), "Scattering by the turn of the pen"},
-        {preset().on("useColorDynamics").branch("clVr", "brVr", by(FADE)), "The second color by a fade"},
-        {preset().on("useBrushPose").on("overridePoseAngle"), "The tilt and turn that its pose gives to the pen"},
+        {shape("angleDynamics", TILT), "A quarter turn of its tip while the pen is tilted was left out"},
+        {shape("roundnessDynamics", UNKNOWN), "Roundness by a control that is not known here was left out"},
+        {preset().on("useScatter").branch("scatterDynamics", "brVr", by(TURN)), "Scattering by the turn of the pen was left out"},
+        {preset().on("useColorDynamics").branch("clVr", "brVr", by(FADE)), "The second color by a fade was left out"},
+        {preset().on("useBrushPose").on("overridePoseAngle"), "The tilt and turn that its pose gives to the pen were left out"},
         {preset().branch("dualBrush", "dualBrush", second), "The mode of its second brush: it is multiplied instead"},
         {textured("Dslv", 50), "The mode of its texture: it is multiplied instead"},
-        {textured("Hght", 50).branch("textureDepthDynamics", "brVr", by(OFF, 20)), "Chance in the depth of its texture"},
-        {textured("Mltp", 50).on("Nose"), "Its noise, as it has a texture already"},
+        {textured("Hght", 50).branch("textureDepthDynamics", "brVr", by(OFF, 20)), "Chance in the depth of its texture was left out"},
+        {textured("Mltp", 50).on("Nose"), "Its noise was left out, as it has a texture already"},
     };
     for (const auto& [tree, line] : all) CHECK(lost(tree, WITH_PAPER) == Lines{line});
 }
@@ -745,7 +746,7 @@ TEST_CASE("bristles and tips that wear down become plain tips") {
 TEST_CASE("a brush that is too wide gets as wide as brushes can be") {
     const Tree huge = preset(u"Huge", round_tip().pixels("Dmtr", 2500));
     CHECK(only(huge).size == 500);
-    CHECK(lost(huge) == Lines{"Sizes above 500 px"});
+    CHECK(lost(huge) == Lines{"Sizes above 500 px were left out"});
 }
 
 TEST_CASE("numbers without sense are taken to the limits") {
@@ -761,7 +762,7 @@ TEST_CASE("of a very big set come the first 512 brushes") {
     for (int i = 0; i < 515; i++) f.presets.push_back(preset(u"Dot", round_tip().pixels("Dmtr", 1 + i * 0.5)));
     const Box box = read(f);
     CHECK(box.brushes.size() == 512);
-    CHECK(box.left_out == Lines{"3 more brushes: a set has room for 512"});
+    CHECK(box.left_out == Lines{"3 more brushes were left out, as a set has room for 512"});
 }
 
 TEST_CASE("if settings cannot be read, the tips still come") {

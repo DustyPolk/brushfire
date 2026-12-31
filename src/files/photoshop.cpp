@@ -408,7 +408,7 @@ void lose(Lost& lost, const std::string& what, const Node& dynamics) {
     static const char* const NAMES[] = {"", "a fade", "pen pressure", "pen tilt", "the stylus wheel", "the turn of the pen",
                                         "the first direction of the stroke", "the direction of the stroke", "a control that is not known here"};
     const Control c = control_of(dynamics);
-    if (c != Control::Off) lost.add(what + " by " + NAMES[int(c)]);
+    if (c != Control::Off) lost.add(what + " by " + NAMES[int(c)] + " was left out");
 }
 // How far a fade goes on, in widths of the brush. Files count the stamps.
 float fade_length(const Node& dynamics, const Recipe& r) { return dynamics.value("fStp") * r.spacing; }
@@ -448,7 +448,7 @@ void put_tip(Recipe& r, const Node& tip, Pictures& pictures, Lost& lost) {
     r.spacing = tip.percent("Spcn", 0.25f);
     r.roundness = tip.percent("Rndn", 1);
     r.angle = -tip.value("Angl");     // Photoshop turns it the other way
-    if (r.spacing > 3) lost.add("Gaps of more than 300%");
+    if (r.spacing > 3) lost.add("Gaps of more than 300% were left out");
     // Without a spacing there is a stamp for each report of the hand, so the gaps get wider the faster it is.
     if (tip.value("Intr", 1) == 0) r.speed_spacing = 1;
     if (tip.word == "sampledBrush") {
@@ -499,7 +499,7 @@ void put_shape(Recipe& r, const Node& p, Lost& lost) {
         // right, but it would also turn the tip under a mouse, which never leans.
         case Control::Tilt:
             r.turned_by = Turner::Lean;
-            lost.add("A quarter turn of its tip while the pen is tilted");
+            lost.add("A quarter turn of its tip while the pen is tilted was left out");
             break;
         default: lose(lost, "Angle", angle);
     }
@@ -511,7 +511,7 @@ void put_shape(Recipe& r, const Node& p, Lost& lost) {
         case Control::Tilt: r.tilt_roundness = flatter; break;  // measured: full with an upright pen, as here
         default: lose(lost, "Roundness", round);
     }
-    if (p.on("brushProjection")) lost.add("The projection of its tip when the pen is tilted");
+    if (p.on("brushProjection")) lost.add("The projection of its tip when the pen is tilted was left out");
 }
 
 // The second brush has this as well.
@@ -520,7 +520,7 @@ void put_scatter(Recipe& r, const Node& p, Lost& lost) {
     const Node &scatter = p["scatterDynamics"], &count = p["countDynamics"];
     r.lateral_jitter = scatter.percent("jitter");  // taken as widths of the brush to either side, as ours is
     if (p.on("bothAxes")) r.linear_jitter = r.lateral_jitter;
-    if (r.lateral_jitter > 2) lost.add("Scattering by more than 200%");
+    if (r.lateral_jitter > 2) lost.add("Scattering by more than 200% was left out");
     r.count = int(std::lround(p.value("Cnt ", 1)));
     r.count_jitter = count.percent("jitter");
     lose(lost, "Scattering", scatter);
@@ -585,7 +585,7 @@ void put_texture(Recipe& r, const Node& p, Pictures& pictures, Lost& lost) {
     r.grain_offset = false;
     const Node& depth = p["textureDepthDynamics"];
     if (relief) {
-        if (depth.value("jitter") > 0) lost.add("Chance in the depth of its texture");
+        if (depth.value("jitter") > 0) lost.add("Chance in the depth of its texture was left out");
         lose(lost, "The depth of its texture", depth);
         return;
     }
@@ -630,7 +630,7 @@ void put_colors(Recipe& r, const Node& p, Lost& lost) {
     (each ? r.stamp_second : r.stroke_second) = second.percent("jitter");
     if (control_of(second) == Control::Pressure) r.pressure_second = -1;  // a light hand brings the background color
     else lose(lost, "The second color", second);
-    if (p.value("purity") != 0) lost.add("The purity of its color");
+    if (p.value("purity") != 0) lost.add("The purity of its color was left out");
 }
 
 // "Transfer" in Photoshop, and "Other Dynamics" before that.
@@ -690,7 +690,7 @@ void put_pose(Recipe& r, const Node& p, Lost& lost) {
         settle(r.grain_depth, r.grain_depth_pressure);
     }
     const bool leans = p.on("overridePoseTiltX") || p.on("overridePoseTiltY");
-    if (leans || p.on("overridePoseAngle")) lost.add("The tilt and turn that its pose gives to the pen");
+    if (leans || p.on("overridePoseAngle")) lost.add("The tilt and turn that its pose gives to the pen were left out");
 }
 
 // The switches at the end of the list in Photoshop.
@@ -704,7 +704,7 @@ void put_extras(Recipe& r, const Node& p, Lost& lost) {
         r.burnt_tone = Tone::Normal;
     }
     if (p.on("Nose") && r.grain) {
-        lost.add("Its noise, as it has a texture already");
+        lost.add("Its noise was left out, as it has a texture already");
     } else if (p.on("Nose")) {
         // Faint parts of the tip fall apart into dots. That is what a hard mix with chance does to them.
         static const Picture noise = [] {
@@ -723,7 +723,7 @@ void put_extras(Recipe& r, const Node& p, Lost& lost) {
 Recipe recipe_of(const Node& p, Pictures& pictures, Lost& lost) {
     Recipe r;
     put_tip(r, p["Brsh"], pictures, lost);
-    if (r.size > 500) lost.add("Sizes above 500 px");
+    if (r.size > 500) lost.add("Sizes above 500 px were left out");
     put_shape(r, p, lost);
     put_scatter(r, p, lost);
     put_texture(r, p, pictures, lost);
@@ -792,7 +792,9 @@ public:
         const bool several = box_.brushes.size() > 1;
         if (several) box_.name = name;
         box_.left_out = lost_.lines(several);
-        if (too_many_ > 0) box_.left_out.push_back(std::to_string(too_many_) + " more brushes: a set has room for " + std::to_string(MOST_BRUSHES));
+        if (too_many_ > 0) {
+            box_.left_out.push_back(std::to_string(too_many_) + " more brushes were left out, as a set has room for " + std::to_string(MOST_BRUSHES));
+        }
         return std::move(box_);
     }
 

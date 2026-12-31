@@ -333,6 +333,6 @@ TEST_CASE("a brush file is loaded by its path, and other things are told what th
     write_private(folder / "a.firebrush", small_file());
     CHECK(load_brushes(folder / "a.firebrush").name == "Inks");
     write_private(folder / "notes.txt", Bytes(40, 'x'));
-    CHECK(fault([&] { load_brushes(folder / "notes.txt"); }) == "it is not a brush file or a picture");
+    CHECK(fault([&] { load_brushes(folder / "notes.txt"); }) == "it is neither a brush file nor a PNG, JPEG, WebP, BMP, or GIF picture");
     CHECK_THROWS_AS(load_brushes(folder / "none.firebrush"), BadFile);
 }

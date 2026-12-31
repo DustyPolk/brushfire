@@ -109,7 +109,7 @@ TEST_CASE("of several pictures comes the first, and it says so") {
     const Bytes file = written("Leaves", {{}, {.pixels = Bytes(6, 9)}, {.w = 1, .h = 1, .pixels = {7}}});
     CHECK(only(file).name == "Leaves");
     CHECK(only(file).tip->pixels() == Cell{}.pixels);
-    CHECK(from_gimp(file, "").left_out == std::vector<std::string>{"All but the first of its 3 pictures, which take turns in GIMP"});
+    CHECK(from_gimp(file, "").left_out == std::vector<std::string>{"All but the first of its 3 pictures were left out. In GIMP they take turns"});
     CHECK(from_gimp(written("One", {{}}), "").left_out.empty());
 }
 
@@ -117,7 +117,7 @@ TEST_CASE("a brush of GIMP that is too wide gets as wide as brushes can be") {
     const Bytes file = written({.w = 2000, .h = 1, .pixels = Bytes(2000, 1)});
     CHECK(only(file).size == 500);
     CHECK(only(file).tip->w() == 1024);
-    CHECK(from_gimp(file, "").left_out == std::vector<std::string>{"Sizes above 500 px"});
+    CHECK(from_gimp(file, "").left_out == std::vector<std::string>{"Sizes above 500 px were left out"});
 }
 
 TEST_CASE("files of GIMP that make no sense are refused, and it says why") {

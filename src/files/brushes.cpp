@@ -269,7 +269,7 @@ Box open_brushes(std::span<const uint8_t> data, const std::string& called) {
         picture = decode_image(data);
     } catch (const BadFile& bad) {
         if (std::string_view(bad.what()) != "the image format is not supported") throw;
-        throw BadFile("it is not a brush file or a picture");
+        throw BadFile("it is neither a brush file nor a PNG, JPEG, WebP, BMP, or GIF picture");
     }
     paint::Recipe r = paint::new_brush();
     if (!name.empty()) r.name = name;

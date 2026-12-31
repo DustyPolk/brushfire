@@ -285,7 +285,7 @@ TEST_CASE("a brush that cannot be read is told about and stays where it is") {
     write(temp / (id + ".firebrush"), std::string("half a fi"));
     Opened second(temp.path);
     REQUIRE(second.faults.size() == 1);
-    CHECK(second.faults[0] == "Could not open " + id + ".firebrush: it is not a brush file or a picture");
+    CHECK(second.faults[0] == "Could not open " + id + ".firebrush: it is neither a brush file nor a PNG, JPEG, WebP, BMP, or GIF picture");
     CHECK(!second.library.find(id));
     CHECK(name_of(second.library, good) == "Good");
     second.library.remove(good);

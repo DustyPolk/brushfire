@@ -226,7 +226,7 @@ TEST_CASE("files with brushes are dropped anywhere, and pictures on the library"
     CHECK(a.library.count() == brushes);
     CHECK(says(a, "Drop pictures on the open library"));
     drop(d, 100, 500, {folder / "notes.txt"});
-    CHECK(says(a, "Only files with brushes"));
+    CHECK(says(a, "Only brushes and pictures"));
     drop(d, 100, 500, {folder / "Leaf.png", folder / "Inks.FIREBRUSH"});
     CHECK(a.library.count() == brushes + 1);
     CHECK(a.library.sets()[0].name == "Inks");

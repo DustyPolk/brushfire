@@ -152,6 +152,8 @@ TEST_CASE("the sliders of a brush go as far as in Procreate, and start where it 
     const Recipe huge = read({{"maxSize", {16.0}}, {"paintSize", {1.0}}});
     CHECK(huge.most_size == 500);
     CHECK(huge.size <= 150);
+    CHECK(lost({{"name", {"Huge"}}, {"maxSize", {2.0}}}) == Lines{"Sizes above 500 px were left out"});
+    CHECK(lost({{"name", {"Large"}}, {"maxSize", {1.9}}}).empty());
     // Somebody left the slider at its end.
     CHECK(read({{"paintOpacity", {0.001}}}).opacity >= 0.05f);
 }

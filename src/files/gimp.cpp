@@ -100,9 +100,11 @@ Box from_gimp(std::span<const uint8_t> data, const std::string& name) {
     r.tip = picture_of(c.w, c.h, std::move(gray), r.name, BIGGEST_TIP);
     r.size = float(std::max(c.w, c.h));
     r.spacing = float(c.spacing) / 100;
-    if (r.size > 500) out.left_out.push_back("Sizes above 500 px");
+    if (r.size > 500) out.left_out.push_back("Sizes above 500 px were left out");
     if (c.bytes == 4) out.left_out.push_back("Its colors: it paints with the color that is chosen");
-    if (lines.count > 1) out.left_out.push_back("All but the first of its " + std::to_string(lines.count) + " pictures, which take turns in GIMP");
+    if (lines.count > 1) {
+        out.left_out.push_back("All but the first of its " + std::to_string(lines.count) + " pictures were left out. In GIMP they take turns");
+    }
     for (const Setting& s : settings()) s.set(r, s.get(r));
     out.brushes.push_back({std::move(r), {}});
     return out;

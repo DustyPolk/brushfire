@@ -443,6 +443,7 @@ private:
         Recipe r = recipe(s, zip, folder);
         r.name = lost_.brush;
         r.maker = as_name(s.text("authorName"));
+        if (WHOLE * s.number("maxSize", 1) > r.most_size) lost_.add("Sizes above 500 px were left out");
         blend(s, r);
         if (zip.has(folder + SECOND + SETTINGS)) add_second(s, zip, folder + SECOND, r);
         const bool is_metal = s.number("metallicAmount", 0) > 0 || !s.text("bundledMetallicPath").empty() || !s.text("bundledRoughnessPath").empty();
@@ -481,9 +482,9 @@ private:
         put(r, "opacity", std::clamp(opacity, std::max(r.least_opacity, std::min(0.1f, r.most_opacity)), r.most_opacity));
     }
 
+    // Somebody measured what 100 % are with a brush that had neither a tip nor a grain of its own.
+    static constexpr float WHOLE = 256;
     static void read_sliders(const Settings& s, Recipe& r) {
-        // Somebody measured what 100 % are with a brush that had neither a tip nor a grain of its own.
-        constexpr float WHOLE = 256;
         const float least = WHOLE * s.number("minSize", 0), most = std::max(WHOLE * s.number("maxSize", 1), least);
         put(r, "least_size", least);
         put(r, "most_size", most);
