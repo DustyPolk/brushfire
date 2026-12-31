@@ -156,7 +156,7 @@ private:
     size_t holds_ = 0, kept_ = 0;     // which of them it has now, and which one before it was painted ahead
     std::optional<Finger> finger_;
     std::vector<Rub> rubs_;  // what it still has to do before anything is shown
-    bool loaded_ = false;    // a brush that blends has come by paint
+    bool loaded_ = false;    // it has come by paint, which the finger can carry to where there is none
     Sheet& sheet_;
     const Stencil* area_;
 };

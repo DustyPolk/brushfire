@@ -1,6 +1,7 @@
 // Whether a brush with any tip can blend, and rubs with that tip: docs/brush-suite.md, "Blending".
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <string_view>
 
 #include "doctest.h"
@@ -200,6 +201,26 @@ TEST_CASE("a large tip that blends leaves nothing where it was only shown") {
     };
     CHECK(pixels(0, 0, true) == pixels(0, 0, false));
     CHECK(pixels(45, 1, true) == pixels(45, 1, false));
+}
+
+TEST_CASE("blending with a grain is the same however often it is shown, also when it comes from where nothing is") {
+    auto pixels = [](bool shown) {
+        // With such a grain it counts how often the tip was at a place, whether there was paint on it or not.
+        Recipe r = blend(DISC);
+        r.grain = GRAIN, r.grain_cut = Cut::HardMix, r.smooth = 0.4f;
+        Drawing d = red_and_blue();
+        // There is nothing to the left of x = 0. It comes from there, and goes back.
+        constexpr int PIECES = 60;
+        for (int i = 0; i <= PIECES; i++) {
+            const Touch touch{60 - 160 * std::cos(i * 2 * std::numbers::pi / PIECES), 150, 1.0f, 0, START + uint64_t(i) * 8 * MS};
+            if (i == 0) d.press(held(r, 60), BLACK, 1, touch);
+            else d.follow(touch);
+            if (shown) d.tick(touch.at_ns);
+        }
+        d.lift();
+        return hash_of(d);
+    };
+    CHECK(pixels(true) == pixels(false));
 }
 
 TEST_CASE("each setting of a brush that blends does something, or the table says why it does not") {

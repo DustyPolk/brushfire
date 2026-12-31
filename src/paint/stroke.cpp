@@ -355,7 +355,7 @@ template <class F> void Stroke::each_tile(const Stamp& s, F f) {
 // nullptr if the stroke cannot do anything to the tile.
 Cover* Stroke::cover(Key k) {
     if (auto it = covers_.find(k); it != covers_.end()) {
-        if (blends() && !it->second.before.empty()) loaded_ = true;
+        if (!it->second.before.empty()) loaded_ = true;
         return &it->second;
     }
     const bool rubs = walker().recipe().does == Does::Erase;
@@ -365,12 +365,12 @@ Cover* Stroke::cover(Key k) {
     // Paint can be taken up beside the area, and carried into it.
     if (c.within && c.within->much == Stencil::Much::None && !blends()) return nullptr;
     if (const Tile* t = sheet_.tile(0, k)) c.before = t->pixels;
-    if (blends()) {
-        if (!c.before.empty()) loaded_ = true;
-        if (!loaded_) return nullptr;  // it has not come by any paint yet
-        if (has_finger()) c.fine.assign(4 * AREA, 0);
-        if (has_finger() && !c.before.empty()) refine(c.fine.data(), c.before, ALL);
-    } else if ((rubs || how_.keeps) && c.before.empty()) return nullptr;
+    if (!c.before.empty()) loaded_ = true;
+    if (has_finger()) {
+        if (!loaded_) return nullptr;
+        c.fine.assign(4 * AREA, 0);
+        if (!c.before.empty()) refine(c.fine.data(), c.before, ALL);
+    } else if (!blends() && (rubs || how_.keeps) && c.before.empty()) return nullptr;
     return &covers_.emplace(k, std::move(c)).first->second;
 }
 
