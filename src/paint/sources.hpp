@@ -18,7 +18,7 @@ std::span<const Source> tip_sources();
 std::span<const Source> grain_sources();
 
 // A picture by its key, always the same one. nullptr if there is no such one. Its pixels are not made before somebody looks
-// at them, as that takes up to 30 ms.
+// at them, as that takes up to 60 ms.
 Picture source_of(std::string_view key);
 
 }  // namespace paint
