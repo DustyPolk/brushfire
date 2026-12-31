@@ -1,11 +1,13 @@
 // A gray picture: the tip of a brush, or the grain that it paints with. White paints and black does not.
 //
 // Brushes are painted with at any size, so the engine reads smaller copies of a picture as well. They are made when they
-// are first asked for, and kept as long as the picture is.
+// are first asked for, and kept as long as the picture is. Several threads may ask at the same time.
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -39,16 +41,17 @@ public:
 
     // `pixels` has w * h numbers, row by row. `name` is what the user knows the picture by.
     Gray(int w, int h, std::vector<uint8_t> pixels, std::string name = {});
-    ~Gray();
+    // The pixels are only made when they are first asked for.
+    Gray(int w, int h, std::function<std::vector<uint8_t>()> make, std::string name = {});
     Gray(const Gray&) = delete;
     Gray& operator=(const Gray&) = delete;
 
     int w() const { return w_; }
     int h() const { return h_; }
-    const std::vector<uint8_t>& pixels() const { return pixels_; }
+    const std::vector<uint8_t>& pixels() const;
     const std::string& name() const { return name_; }
-    uint64_t print() const { return print_; }  // the same for pictures that look the same
-    bool operator==(const Gray& o) const { return w_ == o.w_ && h_ == o.h_ && print_ == o.print_; }
+    uint64_t print() const;  // the same for pictures that look the same
+    bool operator==(const Gray& o) const { return this == &o || (w_ == o.w_ && h_ == o.h_ && print() == o.print()); }
 
     // For a tip: in the middle of a square, with nothing around it.
     const Copies& tip() const;
@@ -64,11 +67,13 @@ public:
 
 private:
     int w_, h_;
-    std::vector<uint8_t> pixels_;
     std::string name_;
-    uint64_t print_;
-    mutable std::unique_ptr<Copies> tip_, grain_, depth_;
-    mutable float reach_ = -1;
+    mutable std::function<std::vector<uint8_t>()> make_;
+    mutable std::once_flag has_pixels_, has_tip_, has_grain_, has_depth_, has_reach_;
+    mutable std::vector<uint8_t> pixels_;
+    mutable uint64_t print_ = 0;
+    mutable Copies tip_, grain_, depth_;
+    mutable float reach_ = 0;
 };
 using Picture = Shared<Gray>;
 

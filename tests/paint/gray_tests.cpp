@@ -64,3 +64,15 @@ TEST_CASE("nothing at all has no depth") {
     const Copies::Level& l = g.depth().levels.front();
     for (int x = 0; x < 8; x++) CHECK(at(l, x, 4) <= 1);
 }
+
+TEST_CASE("the pixels of a picture are made once, and only when somebody looks at them") {
+    int times = 0;
+    const Gray g(2, 2, [&] { return times++, std::vector<uint8_t>{0, 50, 100, 255}; }, "Late");
+    CHECK(g.w() == 2);
+    CHECK(g.name() == "Late");
+    CHECK(times == 0);
+    CHECK(g == Gray(2, 2, std::vector<uint8_t>{0, 50, 100, 255}));
+    CHECK(g.pixels()[3] == 255);
+    CHECK(at(g.tip().levels.front(), 1, 1) == 1);
+    CHECK(times == 1);
+}

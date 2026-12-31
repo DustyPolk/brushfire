@@ -287,7 +287,7 @@ std::span<const Maker> grain_makers() {
         {{"grain-wood", "Wood"}, wood},
         {{"grain-fine-noise", "Fine noise"}, fine_noise},
         {{"grain-coarse-noise", "Coarse noise"}, coarse_noise},
-        {{"grain-clouds", "Clouds"}, clouds},
+        {{"grain-clouds", "Clouds"}, clouds, 2 * WIDE},
         {{"grain-bristles", "Bristle streaks"}, bristle_streaks},
         {{"grain-sponge", "Sponge"}, sponge},
         {{"grain-halftone", "Halftone dots"}, halftone},

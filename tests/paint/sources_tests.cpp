@@ -63,18 +63,23 @@ TEST_CASE("threads that ask for a picture at the same time all get the same one"
     constexpr int THREADS = 4;
     const std::vector<std::string> keys = all_keys();
     std::vector<std::vector<Picture>> got(THREADS);
+    std::vector<std::vector<uint64_t>> prints(THREADS);
     std::latch start(THREADS);
     std::vector<std::thread> threads;
-    for (std::vector<Picture>& mine : got)
-        threads.emplace_back([&] {
+    for (size_t i = 0; i < THREADS; i++)
+        threads.emplace_back([&, i] {
             start.arrive_and_wait();
-            for (const std::string& key : keys) mine.push_back(source_of(key));
+            for (const std::string& key : keys) {
+                got[i].push_back(source_of(key));
+                prints[i].push_back(got[i].back() ? got[i].back()->print() : 0);
+            }
         });
     for (std::thread& t : threads) t.join();
     for (size_t i = 0; i < keys.size(); i++) {
         CAPTURE(keys[i]);
         REQUIRE(got[0][i] != nullptr);
         for (const std::vector<Picture>& other : got) CHECK(other[i].get() == got[0][i].get());
+        for (const std::vector<uint64_t>& other : prints) CHECK(other[i] == prints[0][i]);
         CHECK(source_of(keys[i]).get() == got[0][i].get());
     }
 }
