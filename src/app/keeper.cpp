@@ -96,13 +96,22 @@ void Keeper::take_outcome() {
     if (listed_) saved_ = copied_;
 }
 
-std::string Keeper::finish(const App& app) {
-    if (!shelf_) return {};
-    if (works_) take_outcome();
-    if (fault_.empty() && app.library.state() == saved_) return {};
+bool Keeper::has_finished(const App& app) {
+    if (!shelf_) return true;
+    if (works_ && !done_) return false;
+    if (works_) {
+        take_outcome();
+        told_ = fault_;
+        if (!fault_.empty()) return true;
+    }
+    if (fault_.empty() && app.library.state() == saved_) return true;
     start(app);
-    take_outcome();
-    return fault_;
+    return false;
+}
+
+std::string Keeper::finish(const App& app) {
+    while (!has_finished(app)) wait();
+    return shelf_ ? fault_ : "";
 }
 
 }  // namespace app

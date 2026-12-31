@@ -30,7 +30,12 @@ public:
     std::optional<uint64_t> due() const;  // when it is time for that
     bool is_at_it() const { return works_; }
     void wait();  // until what is being saved is saved
-    // The app ends, so what is not saved yet cannot wait. Tells what could not be saved and why, or nothing.
+
+    // The app is about to end, so what is not saved yet cannot wait. This saves it beside the app, and says true once there is
+    // nothing more to do. `fault` tells then what could not be saved and why, for people, or nothing.
+    bool has_finished(const App& app);
+    const std::string& fault() const { return fault_; }
+    // The same while the app waits. Tells the fault.
     std::string finish(const App& app);
 
 private:

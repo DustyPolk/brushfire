@@ -67,6 +67,15 @@ std::string pictures() { return home_folder("Pictures"); }
 
 std::string folder_of(const std::string& path) { return path.substr(0, path.rfind('/') + 1); }
 
+// How long something may take before a note says what the app is at.
+constexpr uint64_t MOMENT_NS = 300'000'000;
+
+// Whether something is about to begin with this, and not only to go on or to stop.
+bool begins(const SDL_Event& e) {
+    return e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_PEN_DOWN || e.type == SDL_EVENT_PEN_BUTTON_DOWN ||
+           e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+}
+
 }  // namespace
 
 look::Font find_font() {
@@ -98,7 +107,7 @@ void Desk::take(const SDL_Event& e) {
         input.density = view.density();
     } else if (e.type == SDL_EVENT_DROP_BEGIN || e.type == SDL_EVENT_DROP_FILE || e.type == SDL_EVENT_DROP_COMPLETE) drop(e.drop);
     else if (e.type == SDL_EVENT_QUIT) over = cut_off_ = true;
-    else input.pass(app, e);
+    else if (!ends_ || !begins(e)) input.pass(app, e);
     if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) keeper.hurry();
     // At once, or what comes next may wish for something else.
     if (app.wish != Wish::Nothing) attend();
@@ -126,7 +135,12 @@ void Desk::attend() {
         switch (std::exchange(app.wish, Wish::Nothing)) {
             case Wish::Nothing:
             case Wish::StopPicking: break;
-            case Wish::Quit: over = true; break;
+            case Wish::Quit:
+                picker.reset();
+                app.go_away(true);
+                ends_ = true;
+                end();
+                break;
             case Wish::FullScreen: view.turn_fullscreen(); break;
             case Wish::Save: app.path.empty() ? pick(Picking::Save) : save(std::string(app.path)); break;
             case Wish::SaveAs: pick(Picking::Save); break;
@@ -299,7 +313,6 @@ void Desk::import_brushes(const std::vector<std::string>& paths) {
 }
 
 void Desk::take_brushes(uint64_t now_ns) {
-    constexpr uint64_t MOMENT_NS = 300'000'000;
     const std::string opening = "Opening brushes…";
     if (!importer.is_at_it()) return;
     if (importer.is_done() && can_take_brushes()) return put_brushes_in();
@@ -351,6 +364,17 @@ void Desk::drop(const SDL_DropEvent& e) {
 }
 
 // What is not saved
+
+// Ends the app if the brushes are saved, or cannot be.
+void Desk::end() { over = keeper.has_finished(app); }
+
+void Desk::keep_brushes(uint64_t now_ns) {
+    if (!ends_) return keeper.keep(app, now_ns);
+    if (!saving_since_) saving_since_ = now_ns;
+    const std::string saving = "Saving brushes…";
+    if (now_ns >= *saving_since_ + MOMENT_NS && app.note != saving) app.say(saving);
+    end();
+}
 
 bool Desk::bring_back(const std::string& path) {
     bool some = false;

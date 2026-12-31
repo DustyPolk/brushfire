@@ -211,7 +211,8 @@ void Driver::act(const Words& words) {
         d_.take_copy(std::move(*job));
     }
     // And so are the brushes kept, if there is a folder for them.
-    d_.keeper.keep(d_.app, now_);
+    d_.keeper.wait();
+    d_.keep_brushes(now_);
     d_.keeper.wait();
 }
 

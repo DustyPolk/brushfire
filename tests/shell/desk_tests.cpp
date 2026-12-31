@@ -49,6 +49,11 @@ struct Painter : Hidden {
         open_library(folder);
         set(app, Tool::Ink).size = 55;
     }
+    void wait(uint64_t now = SECOND) {
+        attend();
+        keeper.wait();
+        keep_brushes(now);
+    }
 };
 float size_in(const std::string& folder) {
     Hidden d;
@@ -88,6 +93,38 @@ TEST_CASE("once it is saved, the app ends without waiting for the hand") {
     d.attend();
     CHECK(!d.app.is_unsaved());
     CHECK(d.over);
+}
+
+TEST_CASE("the app ends once the brushes are saved, and says that it saves them if that takes a while") {
+    const Folder folder;
+    Painter d(folder.path);
+    {
+        const Locked locked(folder.path);
+        SDL_Event e = blank_event();
+        e.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        d.take(e);
+        d.keep_brushes(SECOND);
+        CHECK(d.app.note.empty());
+        d.keep_brushes(SECOND + SECOND / 2);
+        CHECK(d.app.note == "Saving brushes…");
+        CHECK_FALSE(d.over);
+        // Nothing can be done with the window any more, and closing it once more changes nothing.
+        d.take(e);
+        SDL_Event down = blank_event();
+        down.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        down.button.button = SDL_BUTTON_LEFT;
+        down.button.x = 400, down.button.y = 300;
+        d.take(down);
+        d.presses(SDLK_ESCAPE);
+        CHECK(is_clean(d.app));
+        CHECK_FALSE(d.app.is_holding());
+        CHECK(d.app.note == "Saving brushes…");
+        CHECK_FALSE(d.app.question);
+    }
+    d.wait(2 * SECOND);
+    CHECK(d.over);
+    d.finish(3 * SECOND);
+    CHECK(size_in(folder.path) == 55);
 }
 
 TEST_CASE("when the session ends, a copy of the drawing is made before the brushes are saved") {
