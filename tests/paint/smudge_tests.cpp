@@ -1,8 +1,7 @@
 // Whether a brush with any tip can blend, and rubs with that tip: docs/brush-suite.md, "Blending".
 #include <algorithm>
 #include <cmath>
-#include <set>
-#include <string>
+#include <string_view>
 
 #include "doctest.h"
 #include "hands.hpp"

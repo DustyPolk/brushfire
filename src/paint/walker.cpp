@@ -146,7 +146,7 @@ struct Walker::Here {
     bool fades = false;            // the opacity changes along the way here
     double angle = 0;              // of the tip, in turns
     double way = 0, gap = 0;       // how far it is from the start and from the place before
-    double wide = 1;               // for wet paint: how far the tip goes while it is over a pixel
+    double wide = 1;               // how far the tip goes while it is over a pixel
     double pass = 0;               // how much of that time each stamp stands for
     double blurs = 0;              // and the same for its blur
     bool rests = false;            // it is the end, where the last stamp only does what is missing
