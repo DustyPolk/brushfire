@@ -6,6 +6,7 @@
 
 #include "paint/cover.hpp"
 #include "paint/gray.hpp"
+#include "paint/point.hpp"
 #include "paint/recipe.hpp"
 
 namespace paint {
@@ -13,9 +14,26 @@ namespace paint {
 // Turns a way on the canvas, in places, into one on a picture: u = xx * x + xy * y, and v = yx * x + yy * y.
 struct Turned { float xx = 0, xy = 0, yx = 0, yy = 0; };
 
+// What a stamp of wet paint does besides, see wet.hpp.
+struct Wet {
+    static constexpr int KNOTS = 5;
+    Point along{1, 0};        // which way the stroke goes
+    float gap = 0;            // how far it is from the place before, in places
+    float seam = 0;           // over how much of its end it goes over into the stamp there, 0 if each is meant to be seen
+    bool moved = false;       // the brush is not where it was set down any more
+    bool builds = false;      // only several stamps on a place come to all that sticks there
+    float fresh[KNOTS] = {};  // how much of what it lays is new paint, and not what the brush carries: at places across the stroke
+    float stains = 0;         // how much that paint takes on the color of what the brush carries
+    float swaps = 0;          // how much of what it carries it changes here for what is on the canvas
+    float fills = 0;          // the same where it carries nothing yet
+    float grade = 0;          // above 0 the marks of the tip and its grain stand out, below 0 they get smooth
+    float blur = 0;           // how far paint runs into what is around it, in places
+    float blurs = 0;          // how much of the way it goes there
+};
+
 struct Stamp {
     double x = 0, y = 0;   // its middle, on the canvas
-    float extent = 0;      // nothing of it is farther from there than this, in places
+    float extent = 0;      // next to nothing of it is farther from there than this, in places
     Tip round;             // what it looks like if the brush has no picture
     Turned tip;            // or how the picture lies there. The sides of a picture are 1 from its middle
     float flow = 1;        // how much of the way to the opacity it goes
@@ -28,6 +46,9 @@ struct Stamp {
     float depth = 1;       // of the grain
     // A circle on the canvas that needs no more, see `Disc`. It does not count with colors or a rim, which still change in there.
     struct Core { double x = 0, y = 0, radius = 0; } done;
+    Wet wet;
+    float keeps = 0;       // of a brush that blends: how much of what it carries stays in it, see smear.hpp
+    float takes = 0;       // and how far from its middle it takes up what is there. That can be farther than it lays anything
 };
 
 // What the stamps of a stroke have in common.
@@ -38,6 +59,7 @@ struct Kit {
     const Copies* grain = nullptr; // only one that goes along with the stamps
     Cut cut = Cut::Multiply;       // what that does to them
     float grain_gain = 1, grain_lift = 0;  // its brightness and contrast: each of its numbers times this, and so much more
+    float across = 1, down = 1;    // how far from its middle the tip has anything to the sides and up and down. The sides of its picture are at 1
 };
 
 // The planes that a brush needs of a tile, AREA numbers each.

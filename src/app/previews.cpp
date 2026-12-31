@@ -74,17 +74,23 @@ Preview stroke_of(const Previews::Want& want) {
     r.least_size = 1, r.most_size = 500;
     Row row{want.w, want.h, want.scale};
     double rise = 0.16;
+    // One that hardly does anything says little.
+    const float opacity = std::max(r.opacity, r.does == Does::Blend ? 0.8f : 0.6f);
+    auto sweep = [&](const Recipe& with, uint32_t color, double from, double to) {
+        row.sweep({std::make_shared<const Recipe>(with), float(shown_size(r, row.h) * row.scale), opacity, 0, r.hard, r.flow}, color, rise, from, to);
+    };
     if (r.does == Does::Erase) {
         row.prepare(0.6 * row.h, 0.55f, LIGHT, 0);  // something to rub out
         rise = 0.115;
     } else if (r.does == Does::Blend) {  // two colors to mix
         row.prepare(0.36 * row.h, 1, BLUE, rise, 0.5, 1);
         row.prepare(0.36 * row.h, 1, LIGHT, rise, 0, 0.5);
+    } else if (is_wet(r.glaze)) {  // some paint to take along, as the brush itself lays it when it is full
+        Recipe full = r;
+        full.charge = full.attack = 1, full.dilution = 0;
+        sweep(full, BLUE, 0.3, 0.42);
     }
-    // One that hardly does anything says little.
-    const float opacity = std::max(r.opacity, r.does == Does::Blend ? 0.8f : 0.6f);
-    const Brush brush{std::make_shared<const Recipe>(r), float(shown_size(r, row.h) * row.scale), opacity, 0, r.hard, r.flow};
-    row.sweep(brush, LIGHT, rise);
+    sweep(r, LIGHT, 0, 1);
 
     Preview out{pixels_of(want.w, want.scale), pixels_of(want.h, want.scale), {}};
     out.pixels.resize(size_t(out.w) * size_t(out.h));

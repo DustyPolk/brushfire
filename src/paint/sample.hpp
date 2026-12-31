@@ -118,6 +118,8 @@ public:
         }
         return any;
     }
+    // How strong it is at each pixel of one row, also where it is not at all.
+    const float* all_of(int y);
 
 private:
     bool row(int y);

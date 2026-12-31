@@ -52,6 +52,21 @@ inline Recipe everything() {
     return r;
 }
 
+// The same with wet paint. The second brush and the paper leave more of it, or there would be hardly anything to see.
+inline Recipe everything_wet() {
+    Recipe r = everything();
+    r.glaze = Glaze::UniformBlending, r.second_cut = Cut::Multiply, r.paper = 0.8f;
+    r.dilution = 0.2f, r.charge = 0.6f, r.attack = 0.8f, r.pull = 0.6f, r.grade = 0.3f, r.blur = 0.3f, r.blur_jitter = 0.4f, r.wetness_jitter = 0.4f;
+    return r;
+}
+
+// And one that blends with its own tip.
+inline Recipe blended() {
+    Recipe r = everything_wet();
+    r.does = Does::Blend;
+    return r;
+}
+
 inline Brush held(const Recipe& r, float size) {
     Brush b = fresh(std::make_shared<const Recipe>(r));
     b.size = size;

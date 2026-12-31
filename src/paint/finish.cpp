@@ -96,7 +96,7 @@ struct Row {
     const uint32_t* before;   // null if there was nothing
     const float* much;        // how far each pixel goes toward the paint
     float (*ink)[SIDE];       // red, green and blue of the paint, from 0 to 255
-    float alpha;              // and 255, or 0 to rub out
+    const float* alpha;       // and 255, or 0 to rub out. Thin paint has less, and its colors are times that
     bool keeps;
     const Noise* noise;
     uint32_t y;
@@ -116,7 +116,7 @@ template <Tone tone> void lay_row(const Row& row, int from, int end) {
         const F8 a = channel8(old, 24), share = fixed + a * scaled;
         const F8 c[3] = {channel8(old, 0), channel8(old, 8), channel8(old, 16)};
         const F8 ink[3] = {load(row.ink[0] + x), load(row.ink[1] + x), load(row.ink[2] + x)};
-        U8 out = cut(a + (row.alpha * share - a) * k + round) << 24;
+        U8 out = cut(a + (load(row.alpha + x) * share - a) * k + round) << 24;
         if constexpr (tone == Tone::Normal) {
             for (int i = 0; i < 3; i++) out |= cut(c[i] + (ink[i] * share - c[i]) * k + round) << (i * 8);
         } else {
@@ -160,11 +160,12 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
     // At least so steep that what is not covered stays bare, and what is covered fully stays solid.
     const float level = std::min(how.level, 0.998f), sharp = level > 0 ? std::max({how.sharp, 0.5f / level, 0.5f / (1.0f - level)}) : 0;
 
-    alignas(32) float much[SIDE], other[SIDE], ink[3][SIDE];
+    alignas(32) float much[SIDE], other[SIDE], ink[3][SIDE], alpha[SIDE];
     auto fill_ink = [&](int from, int end) {
         for (int i = 0; i < 3; i++) std::fill(ink[i] + from, ink[i] + end, channel(how.paint, i * 8));
     };
     fill_ink(0, SIDE);
+    std::fill(alpha, alpha + SIDE, planes.color ? 255.0f : channel(how.paint, 24));
 
     const int x0 = on.x0 & ~7, x1 = (on.x1 + 7) & ~7;
     for (int y = on.y0; y < on.y1; y++) {
@@ -208,7 +209,17 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
             for (int x = from; x < end; x += 8) store(other + x, how.burnt * (1.0f - rise(load(rim + x), 0.1f + 0.4f * how.burnt)));
             BURN_ROW[size_t(how.burnt_tone)](ink, other, from, end);
         }
-        lay({to + at, old, much, ink, planes.color ? 255.0f : channel(how.paint, 24), how.keeps, how.noise, uint32_t(y)}, from, end);
+        if (how.mixes)
+            for (int x = from; x < end; x += 8) {
+                const F8 solid = least(load(planes.color + at + x + 3 * AREA) / most(load(amount + x), all(1.0e-20f)), all(1.0f));
+                if (how.keeps) {  // where there is little to see of a color, it changes little
+                    store(much + x, load(much + x) * solid);
+                    continue;
+                }
+                store(alpha + x, solid * 255.0f);
+                for (int i = 0; i < 3; i++) store(ink[i] + x, load(ink[i] + x) * solid);
+            }
+        lay({to + at, old, much, ink, alpha, how.keeps, how.noise, uint32_t(y)}, from, end);
     }
 }
 

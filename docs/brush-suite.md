@@ -139,15 +139,57 @@ The second color comes first, then hue, saturation, white, and black. A gray has
 out of the first one with `second_mode`. It has the hardness and the flow of its own recipe. Its colors, its edges, its paper and threshold do not
 count. If its grain lies still, it does so under each of its stamps.
 
-**Wet mix.** A wet stamp changes the pixels themselves, as Blend does. The brush carries 16 colors `H` in a row across the direction of the stroke.
-For each stamp, `K` is the mean of the canvas under each sixteenth, and with `m = (1 - dilution) · e^(-way / (8 size · charge / (1 - charge)))`:
+**Wet mix.** The two glazes that blend mix what they lay with what is on the canvas. Their stamps go one after the other: each first takes up some
+of what it meets, and then lays its ink. The canvas under the stroke is `before · (1 - c) + S`. `S` is the color that the stroke has laid, times its
+alpha, and that alpha. All colors here are times their alpha, so nothing gets dark or gray at the rim of paint.
 
-    H = pull · H + (1 - pull) · K
-    ink = m · paint + (1 - m) · H
-    pixel += (ink - pixel) · t f · attack
+The brush carries 16 colors `H` in a row across the stroke, as wide as its tip is there, and between them it goes evenly. When the hand goes back,
+the row does not turn over. There is one alpha with each color, `H_a`. `fade(x) = (1 + x / 64)^-64` is nearly `e^-x`, and `step` is how far the tip
+went for this stamp, as a part of its width.
 
-Uniform blending keeps to the opacity by the coverage `c`, which it gathers as well. `grade` changes the contrast of tip and grain, and `blur` first
-moves each pixel toward the mean around it.
+- *Taking up.* `K` is the mean of the canvas along a sixteenth, where the tip has paint and no stamp before this one has been. `m` is how much of
+  the way there it meets like that, at most 1, on the half of the sixteenth where that is more. Then `H += (K - H) · m · (1 - pulled)` with
+  `pulled = fade(step (1 - 0.95 pull))`. If it carries less paint than it meets, it also takes up what it lacks, and gives nothing for that:
+  `H += K · m · (pulled - fade(2 step)) · (1 - H_a / K_a)`. So a brush with nothing on it is nearly full after one and a half widths, and from then
+  on it hardly matters where it was set down. The first stamp takes on all of `K`.
+- *Ink.* `fresh = fade((way (1 - charge) / charge / (8 size))²) · (1 - water)`, so a brush with a charge of 100 % never runs out, and one with 0 has
+  no paint. `ink = H + (own - H) · fresh`, where the pull stains the paint of the brush as well: `own = paint + 0.7 pull (H - H_a paint)`.
+  `water = dilution + wetness_jitter · sway`, within 0 and 1, in patches: 5 across the stroke, and 1.5 along each width. As long as the
+  brush has not moved, it lays only its own paint, times `fresh`. So a dot of a brush without paint changes nothing.
+- *Laying.* Intense blending goes `v = t f o` of the way to the ink: `c += (1 - c) v`, `S += (ink - S) v`. Uniform blending goes with `v = t f`
+  toward `o` of it, `c += (max(c, o) - c) v`, `S += (o · ink - S · o / max(c, o)) v`. So it never covers more than the opacity within a stroke.
+- *Attack* below 100 % makes the flow weaker, by how long the tip is over a place: `1 - fade(0.7 attack / (1 - attack) · step)`. So the paint is as
+  strong with any spacing. One more stamp at the end of the stroke does what is missing of a whole width there, so a dot is about as strong as a line.
+- *Grade* takes `t`, with the grain, so much of the way to `t⁴` above 0, and to its fourth root below.
+- *Blur* comes after the ink of a stamp, for the canvas as it is then. Each place goes `min(4 b, 1) · (1 - fade(4 step))` of the way to the mean of
+  what is around it, as far as `max(b / 4, 1/16)` widths, with `b = blur (1 - blur_jitter · luck)`. That is done in a soft ellipse, which is
+  larger than the tip by as much. Stamps closer than a fifth of the width take turns, and the last one makes the end as soft as the sides.
+- *No rings.* Where the ink of a stamp is another one than that of the stamp before, its outline would show. So over the last gap at its end each
+  stamp gets stronger from 0 to 1, by how much the ink has changed. With less attack that is so at its front, too. Stamps that are meant to be seen,
+  because they are scattered or have gaps of more than a quarter of the width, do without it.
+
+Then the stroke is laid over the canvas like any other. Edges, second brush, grain, paper, threshold, opacity and the selected area change `c`, and
+the color stays `S / c`. A locked layer keeps its alpha. Blend modes do nothing in wet paint: the color that a stroke has from the canvas would count
+twice, so a brush without paint would make a dark streak with "Multiply".
+
+**Blending.** A brush that blends has no paint. It carries a square of the canvas along that is as large as its largest stamp, and rubs that into
+what it passes. A plain round brush does it as before, see "Blending" in `docs/brushes.md`. That needs gaps of 5 % and nothing that changes the size
+or cuts something away. Any other brush rubs with its own tip:
+
+- `s` is the opacity slider times `o`. The round brush rubs that strongly with gaps of 5 % of the width, so for others it is
+  `u = 1 - (1 - s)^(step / 0.05)`, with the `step` of wet paint. The slider does not count again for the stroke as a whole.
+- Each pixel `P` of the canvas goes `v = t f u` of the way to `D`, the mean of what the brush carries on some places along its way: from half a gap
+  before the pixel to half a gap behind it, about 2 px apart, and at most 33. The square jumps on by a whole gap with each stamp, so a single place
+  would leave a copy of every edge in the square at each of them. The canvas under the stroke is as with wet paint, with `c += (1 - c) v` and
+  `S += (D - S) v`.
+- What the brush carries on the place of the pixel goes `u · max((1 - s) / s, 0.1)` of the way to what `P` was before. So for all that it lays it
+  loses a part that does not depend on the gaps, and drags the paint about as far with any of them. As it always loses some, not even the strongest
+  one drags the same paint for ever.
+- The first stamp only takes up. Paint is taken up beside the selected area, too, and carried into it.
+- If all stamps are alike and their gaps are not meant to be seen, up to 25 %, the gaps are at most 5 %, or their outlines would show in what they
+  drag. Stamps that differ by chance keep their gaps. So chalk leaves a rough mix, and a dry brush leaves streaks.
+
+Then it goes on as with wet paint. Colors, edges and blend modes do nothing here.
 
 **Steadiness.** Streamline is the smoothing that was there before. Stabilization is the mean of where the hand was within a time of up to 0.6 s.
 Motion filtering is a rope: the tip only follows once the hand has pulled it taut, up to 60 px of the screen, and expression lets it follow
@@ -165,13 +207,17 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
 
 - A brush has only the planes that it needs: coverage; four for colors of its own; one for the rim; one for the second brush. A plain round brush
   uses the loops that were there before, so its pixels stay the same.
-- Each picture is painted ahead to the hand, and that is taken back afterwards. All planes, the walker and the row of wet colors take part in this.
+- Each picture is painted ahead to the hand, and that is taken back afterwards. All planes, the walker and what a brush carries take part in this.
+  Only the plain round brush that blends does not do it. For the same reason it does not begin again when the pen is pressed harder.
 - What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that tapers or follows a
   direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
   brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
 - Numbers of chance come from the stroke, the number of the stamp and what they are for. So a stamp keeps its jitter from one picture to the next.
 - Stamps are gathered and laid tile by tile. No tile needs another one, so they are shared out to the cores of the processor as soon as there is more
   to do than waking them takes. That cannot change a pixel.
+- Wet paint and blending are not like that, as each stamp takes up what the one before has left, maybe on another tile. So these stamps are laid one
+  by one, each on all of its tiles, and only the tiles of one large stamp are shared out. Such a brush always has planes for colors, and needs no
+  other store of paint.
 - Only `+ - · ÷ √` go into pixels, never `sin`, `exp` or `pow` of the system, which differ in the last bit between computers.
 - A picture is read from smaller copies of itself, each half as big as the one before, from the smallest one that is not smaller than the stamp.
   Between four pixels it goes evenly, and from one copy to the next as well. If a stamp is flat, several places are read across it, and if it is
@@ -273,7 +319,6 @@ formulas of our own when they are first asked for, so there is no picture whose 
 
 ## What is left out for now
 
-- Blend rubs with a round finger. A picture for its tip, flatness, grain, tapers, bleed and a second brush do nothing with it yet.
 - Settings that only a pen can use and that need one to be judged: gradation by tilt, size by twist, hover.
 - Materials for painting on 3D models, and blending by luminance.
 - The older taper of Procreate, and how its app-wide smoothing adds up with that of a brush.

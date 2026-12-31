@@ -7,6 +7,7 @@
 // laid anew for each picture and taken back after it, until the walkers have settled them.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -20,6 +21,7 @@
 #include "paint/stencil.hpp"
 #include "paint/trail.hpp"
 #include "paint/walker.hpp"
+#include "paint/wet.hpp"
 
 namespace paint {
 
@@ -81,6 +83,7 @@ private:
     };
     const Walker& walker() const { return sides_[0].walker; }
     bool blends() const { return walker().recipe().does == Does::Blend; }
+    bool has_finger() const { return blends() && !walker().smudges(); }  // of `smear`, which has its own way with tiles
 
     void run(uint64_t until);
     void walk(uint64_t now);
@@ -97,8 +100,16 @@ private:
     template <class F> void each_tile(const Stamp& s, F f);
     Cover* cover(Key k);
 
+    struct Job;
     void work_off(bool paints);
-    void work(Key k, Cover& c, uint32_t* to, std::vector<float>& aside) const;
+    void lay_waiting(Job& job) const;
+    void paint_tile(Job& job) const;
+    bool in_turn() const { return walker().is_wet() || walker().smudges(); }
+    void lay_in_turn(size_t from, size_t to);
+    void rub(size_t i);
+    void soak(size_t i);
+    template <class F> void change(size_t i, double many, F f);
+    Canvas canvas() const;
     bool lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const;
     Planes planes_of(Cover& c, size_t side) const;
     void color(Key k, Cover& c, uint32_t* to) const;
@@ -127,9 +138,12 @@ private:
     size_t planes_;   // how many there are of each tile
     Finish how_;      // for all tiles, but for where the grain and the noise are there
     std::vector<std::vector<float>> spare_;  // room to set tiles aside, to use again
+    Load load_;       // what a brush with wet paint carries
+    std::array<Carried, 3> carried_;  // and one that blends, see `rub`
+    size_t holds_ = 0, kept_ = 0;     // which of them it has now, and which one before it was painted ahead
     std::optional<Finger> finger_;
     std::vector<Rub> rubs_;  // what it still has to do before anything is shown
-    bool loaded_ = false;    // the finger has come by paint
+    bool loaded_ = false;    // a brush that blends has come by paint
     Sheet& sheet_;
     const Stencil* area_;
 };

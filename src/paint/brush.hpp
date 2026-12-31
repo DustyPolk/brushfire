@@ -35,6 +35,12 @@ float widened(const Recipe& r, float radius, float tilt);
 float reach(const Brush& b, float tilt);
 
 inline bool takes_color(const Recipe& r) { return r.does == Does::Paint; }
-inline bool has_flow(const Recipe& r) { return r.does != Does::Blend; }
+
+constexpr float FINGER = 0.05f;  // the gaps of a finger, as a part of its width
+// Whether this is a plain round brush that blends. It has a finger, see smear.hpp: that stays as large as it was set down, nothing is cut
+// out of it, and only how strongly it rubs may change on the way.
+bool has_finger(const Recipe& r);
+// Whether there is a slider for the flow. A finger has none, as in Photoshop.
+inline bool has_flow(const Recipe& r) { return !has_finger(r); }
 
 }  // namespace paint

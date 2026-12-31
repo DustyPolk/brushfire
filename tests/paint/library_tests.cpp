@@ -18,11 +18,12 @@ std::string name_of(const Library& l, std::string_view id) { return l.find(id)->
 }  // namespace
 
 TEST_CASE("at first the library has the brushes that come with the app, and six of them are pinned") {
-    const Library l = usual();
-    CHECK(l.count() == shipped_brushes().size());
+    const std::vector<Library::Shipped> all = shipped_brushes();
+    const Library l(all);
+    CHECK(l.count() == all.size());
     CHECK(l.pins() == Ids{"ink", "pencil", "marker", "airbrush", "eraser", "blend"});
     CHECK(l.recent().empty());
-    for (const Library::Shipped& s : shipped_brushes()) {
+    for (const Library::Shipped& s : all) {
         REQUIRE(l.find(s.id));
         CHECK(l.find(s.id)->brush == fresh(s.make));
         CHECK(l.find(s.id)->built_in);
@@ -130,7 +131,7 @@ TEST_CASE("the brushes that were used last come first, each once, and not too ma
 }
 
 TEST_CASE("brushes are found by all words of a search, in their name or their set") {
-    Library l = usual();
+    Library l({{"ink", "Basics", basic(Tool::Ink)}});
     const std::string set = l.add_set("Dry media");
     const std::string a = l.add(named("Soft Pastel"), set), b = l.add(named("Charcoal"), set);
     CHECK(l.search("pastel") == Ids{a});

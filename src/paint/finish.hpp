@@ -11,6 +11,7 @@ struct Finish {
     float opacity = 1;
     bool keeps = false;           // the layer is locked, so its alpha stays
     Tone tone = Tone::Normal;
+    bool mixes = false;           // wet paint: the colors of the stroke are what the canvas becomes, and where they are thin it gets thin
     // The rim. How wide it is goes with how strong it is, see docs/brush-suite.md.
     float wet = 0, burnt = 0;
     Tone burnt_tone = Tone::Multiply;

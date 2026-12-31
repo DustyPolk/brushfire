@@ -754,7 +754,7 @@ TEST_CASE("the stamps of a stroke with everything are the ones they always were,
     std::vector<Stamp> stamps;
     Walker(held(everything(), 30), {0x3070c0, 0xa03010}, Seen(1.5, 0.3, true), 12345).end(scribble(5, 400), stamps);
     CHECK(stamps.size() == 742);
-    CHECK(print_of(stamps) == 13823529789851156183u);
+    CHECK(print_of(stamps) == 4942123497927982807u);
 }
 
 TEST_CASE("a place that is reported twice changes nothing") {

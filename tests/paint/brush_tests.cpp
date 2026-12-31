@@ -93,7 +93,17 @@ TEST_CASE("the pixels of a stroke do not depend on which pictures of it were sho
     Recipe r = everything();
     SUBCASE("with everything at once") {}
     SUBCASE("rubbing out") { r.does = Does::Erase; }
-    SUBCASE("blending") { r.does = Does::Blend; }
+    SUBCASE("blending") { r = blended(); }
+    SUBCASE("mixing with what is there") { r = everything_wet(); }
+    SUBCASE("mixing and going on beyond the opacity, with stamps that go over into each other") {
+        r = everything_wet(), r.glaze = Glaze::IntenseBlending;
+        r.attack = 1, r.lateral_jitter = 0, r.linear_jitter = 0, r.count = 1;
+    }
+    SUBCASE("mixing and spraying") { r = everything_wet(), r.sprays = true; }
+    SUBCASE("wet paint that runs around a tip much narrower than its square") {
+        r = {}, r.glaze = Glaze::UniformBlending, r.blur = 0.6f, r.roundness = 0.4f;
+        r.tip = picture(6, 64, [](double, double) { return 1.0; });
+    }
     SUBCASE("spraying") { r.sprays = true; }
     SUBCASE("light glaze") { r.glaze = Glaze::Light; }
     SUBCASE("a still grain") { r.grain_moves = false, r.grain_cut = Cut::LinearHeight; }
@@ -450,12 +460,15 @@ TEST_CASE("a brush with a picture for a tip rubs out in that shape, and only whe
 }
 
 TEST_CASE("on a locked layer a pictured tip changes the color of what is there, and nothing else") {
+    Recipe r = everything();
+    SUBCASE("with dry paint") {}
+    SUBCASE("with wet paint") { r = everything_wet(); }
+    SUBCASE("blending") { r = blended(); }
     Drawing d;
     underpaint(d);
     const Drawing before = [] { Drawing copy; underpaint(copy); return copy; }();
     d.toggle_lock(d.layer().id);
     const size_t tiles = d.layer().sheet.count();
-    Recipe r = everything();
     draw(d, held(r, 40), restless(4, 60, {0, 60}));
     bool changed = false;
     const Area b = *before.bounds();
@@ -473,13 +486,15 @@ TEST_CASE("on a locked layer a pictured tip changes the color of what is there, 
 }
 
 TEST_CASE("a pictured tip only paints in the selected area") {
-    Drawing d;
-    underpaint(d);
-    const Drawing before = [] { Drawing copy; underpaint(copy); return copy; }();
+    auto in_two_colors = [] { Drawing d; underpaint(d); stripe(d, with(FULL, 30), RED, -150, 250, 60); return d; };
+    Drawing d = in_two_colors();
+    const Drawing before = in_two_colors();
     d.select({{20, 20}, {90, 20}, {90, 90}, {20, 90}}, Joins::New);
     Recipe r = everything();
     SUBCASE("painting") {}
+    SUBCASE("painting with wet paint") { r = everything_wet(); }
     SUBCASE("rubbing out") { r.does = Does::Erase; }
+    SUBCASE("blending") { r = blended(); }
     draw(d, held(r, 60), restless(2, 60, {40, 60}));
     bool changed = false;
     for (int64_t y = -100; y < 250; y++) for (int64_t x = -250; x < 350; x++) {
@@ -493,9 +508,9 @@ TEST_CASE("a pictured tip only paints in the selected area") {
 // Back again
 
 TEST_CASE("undoing gives back the exact pixels, and redoing those of the stroke") {
-    for (Does does : {Does::Paint, Does::Erase, Does::Blend}) {
-        Recipe r = everything();
-        r.does = does;
+    std::vector<Recipe> brushes{everything_wet(), blended(), everything(), everything()};
+    brushes[3].does = Does::Erase;
+    for (const Recipe& r : brushes) {
         Drawing d;
         underpaint(d);
         const Print before = print_of(d.layer().sheet);
@@ -512,7 +527,9 @@ TEST_CASE("undoing gives back the exact pixels, and redoing those of the stroke"
 TEST_CASE("a shape of any brush leaves nothing behind where it is pulled away from") {
     Recipe r = everything();
     SUBCASE("painting") {}
+    SUBCASE("painting with wet paint") { r = everything_wet(); }
     SUBCASE("rubbing out") { r.does = Does::Erase; }
+    SUBCASE("blending") { r = blended(); }
     auto shape = [](double x) { return Shape::line({x, 0}, {x + 90, 100}, false); };
     Drawing d, at_once;
     for (Drawing* one : {&d, &at_once}) underpaint(*one), one->begin_shape(shape(one == &d ? 200 : 0), held(r, 25), PAINTS, 1);
@@ -532,6 +549,8 @@ TEST_CASE("a pen that presses harder before it moves makes a stroke as if it had
     SUBCASE("in size") { r.pressure_size = 0.8f; }
     SUBCASE("in how flat the tip is") { r.pressure_roundness = 0.8f; }
     SUBCASE("in its color") { r.pressure_second = 1; }
+    SUBCASE("in how much wet paint it lays") { r.pressure_flow = 0.8f, r.glaze = Glaze::IntenseBlending; }
+    SUBCASE("in how strongly it blends") { r.pressure_opacity = 0.8f, r.does = Does::Blend; }
     auto stroke = [&](std::vector<float> presses) {
         std::vector<Touch> touches;
         // It trembles a little where it is set down.
@@ -548,7 +567,10 @@ TEST_CASE("nothing breaks, however fast, far away, large, small or light a strok
     struct Odd { float size, pressure; Point from, to; };
     const std::initializer_list<Odd> strokes = {
         {1, 1, {1e9, -1e9}, {1e9 + 3000, -1e9}}, {1, 0, {}, {3000, 0}}, {500, 0, {}, {300, 0}}, {500, 1, {1e9, -1e9}, {1e9 + 300, -1e9}}};
-    for (const Odd& o : strokes) for (const Recipe& r : {everything(), Recipe{}}) {
+    std::vector<Recipe> brushes{everything(), everything_wet(), blended(), {}, {}, {}};
+    brushes[4].glaze = Glaze::UniformBlending, brushes[4].attack = brushes[4].blur = 0.5f;
+    brushes[5].does = Does::Blend;
+    for (const Odd& o : strokes) for (const Recipe& r : brushes) {
         CAPTURE(o.size);
         CAPTURE(o.pressure);
         Drawing d;
@@ -568,8 +590,25 @@ TEST_CASE("nothing breaks, however fast, far away, large, small or light a strok
     }
 }
 
+TEST_CASE("a tip whose picture is all black leaves nothing") {
+    std::vector<Recipe> brushes(3);
+    brushes[1].glaze = Glaze::UniformBlending, brushes[1].blur = 1;
+    brushes[2].does = Does::Blend;
+    for (Recipe& r : brushes) {
+        r.tip = picture(20, 10, [](double, double) { return 0.0; });
+        Drawing d;
+        underpaint(d);
+        const Print before = print_of(d.layer().sheet);
+        draw(d, r, 40, {{0, 0}, {60, 90}, {200, 60}});
+        CHECK(print_of(d.layer().sheet) == before);
+    }
+}
+
 TEST_CASE("the pixels of the same stroke are the same far away from the origin") {
     Recipe r = everything();
+    SUBCASE("with dry paint") {}
+    SUBCASE("with wet paint") { r = everything_wet(); }
+    SUBCASE("blending") { r = blended(); }
     // Without anything that goes by chance or by the place, but for the noise.
     for (const Setting& s : settings())
         if (std::string_view(s.key).find("jitter") != std::string_view::npos || s.section == Section::Color) s.put(r, 0);
@@ -588,10 +627,10 @@ TEST_CASE("the pixels of the same stroke are the same far away from the origin")
 // All settings
 
 TEST_CASE("each setting changes the pixels, but for where the table says why it does not") {
-    std::vector<Recipe> brushes{everything(), everything(), everything(), everything(), {}, {}};
+    std::vector<Recipe> brushes{everything(), everything(), everything(), blended(), everything_wet(), {}, {}};
     brushes[1].grain_moves = false;
-    brushes[2].does = Does::Erase, brushes[3].does = Does::Blend;
-    Recipe& rough = brushes[4];  // a round brush that is not flattened
+    brushes[2].does = Does::Erase;
+    Recipe& rough = brushes[5];  // a round brush that is not flattened
     rough.hard = 0.5f, rough.taper_end = 1, rough.count = 2, rough.lateral_jitter = 0.2f;
 
     std::vector<Point> bend;
@@ -624,9 +663,9 @@ TEST_CASE("each setting changes the pixels, but for where the table says why it 
         }
     }
     for (const Setting& s : settings()) {
-        // These steady the hand, or only say where a slider begins, or need a hand that rests, or a mouse. Wet mix is not there yet.
+        // These steady the hand, or only say where a slider begins, or need a hand that rests, or a mouse.
         const std::string_view key = s.key;
-        if (s.section == Section::Steady || s.section == Section::Wet || key == "sprays" || key == "mouse_pressure") continue;
+        if (s.section == Section::Steady || key == "sprays" || key == "mouse_pressure") continue;
         if (key.starts_with("least_") || key.starts_with("most_")) continue;
         CAPTURE(key);
         CHECK(works.contains(key));

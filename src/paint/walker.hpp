@@ -60,7 +60,10 @@ public:
     Kit kit() const;
     Finish finish() const;
     bool is_plain() const;                   // `lay_dab` and `blend` can do all of it
-    bool has_inks() const { return inks_; }  // its stamps have colors of their own
+    bool is_wet() const { return wet_; }     // its paint mixes with what is on the canvas, see wet.hpp
+    bool smudges() const { return smudges_; }  // it blends, and not like the finger of `smear`
+    float reach() const { return reach_; }     // then no stamp goes farther from its middle than this
+    bool has_inks() const { return inks_ || wet_ || smudges_; }  // its stamps have colors of their own
     bool has_rim() const { return is_.wet_edges > 0 || is_.burnt_edges > 0; }
 
     // Goes over the first `n` of the next steps and adds their stamps. The steps after them are only looked at. Says
@@ -88,6 +91,8 @@ private:
         uint32_t places = 0;      // that got stamps
         double gap = 1;           // from the last place to the next
         double gone = 0;          // and how much of that is walked
+        double last = 0;          // how far from the start the last place was
+        double sharp = 0.5;       // for wet paint: so much of a pass of the tip has gone by without a blur
         bool square = false;      // the last stamp was one of one pixel
         int halvings = 0;         // of the next stamp, by how its gap was changed
         Stamp::Core filled = {};  // by the last stamp at full flow
@@ -102,10 +107,11 @@ private:
 
     void take_tip(const Seen& seen);
     void take_grain();
+    void take_strength(float opacity);
     void take_colors(Colors colors);
     double far(const Link& a, const Link& b) const;
     bool along(const Link& to, std::vector<Stamp>& out);
-    void place(const Link& l, double way, int halvings, std::vector<Stamp>& out);
+    void place(const Link& l, double way, int halvings, std::vector<Stamp>& out, bool rests = false);
     Here here(const Link& l, double way);
     void measure(const Here& h, uint32_t number);
     float taper(double way) const;
@@ -115,8 +121,11 @@ private:
     Tip round_of(float radius) const;
     double angle_of(const Here& h, uint32_t number) const;
     void turn_tip(Stamp& s, const Here& h, float radius, uint32_t number) const;
+    float extent_of(double w, double h) const;
     void put_grain(Stamp& s, const Here& h, uint32_t number) const;
     void put_ink(Stamp& s, const Here& h, uint32_t number) const;
+    void put_strength(Stamp& s, const Here& h) const;
+    void put_water(Stamp& s, const Here& h, uint32_t number) const;
 
     // The brush, which stays the same for the whole stroke.
     Recipe is_;
@@ -127,6 +136,7 @@ private:
     Picture picture_;                   // of the tip, none for a round one that is never flattened
     float sides_ = 1;                   // how far the sides of the picture are from its middle, as a part of the radius
     float across_ = 1, down_ = 1;       // how much of a square the picture takes up
+    double far_ = 1;                    // and how far from its middle it has anything, as a part of the way to its sides
     double angle_ = 0;                  // of the tip, before the way or the pen turn it
     double turned_ = 0;                 // how far the canvas is turned on the screen, for a tip that stays upright there
     bool mirrored_ = false;             // and whether it is mirrored before that
@@ -137,12 +147,14 @@ private:
     double fades_ = 0;                  // after so much of the way nothing is left. 0 if it does not fall off
     double clearer_ = std::numeric_limits<double>::infinity();  // where it fades, after so much it is about a hundredth clearer
     bool evens_ = false;                // its gaps may be halved, as its stamps are all alike
+    bool rubs_evenly_ = false;          // the same for a brush that smudges: its gaps are no wider than those of the finger
     bool adds_up_ = false;              // a stamp may count for several
     bool fills_ = false;                // a stamp at full flow leaves nothing to do in its core
     Weave weave_;
     Point offset_{};                    // the texel at which the grain begins
     float ink_[3] = {}, other_[3] = {};  // the color of the stroke and the second one, from 0 to 255
-    bool inks_ = false;
+    bool inks_ = false, wet_ = false, smudges_ = false;
+    float strength_ = 1, reach_ = 0;    // of a brush that smudges: the slider for its opacity, and how far the largest stamp goes
     Foot foot_;
 };
 
