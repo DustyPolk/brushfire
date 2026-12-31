@@ -1133,6 +1133,32 @@ TEST_CASE("as long as a button is held, the strokes are those of the brush befor
     CHECK(print_of(b.s().pad) == more);
 }
 
+TEST_CASE("a stroke that is painted before the others show a change is one of them after that") {
+    Bench b("ink");
+    const paint::Point from = b.on_slider(b.find("hardness"), 1), to = b.on_slider(b.find("hardness"), 0);
+    b.wait(1000);
+    b.press(from);
+    b.a.follow(b.at(to));
+    b.release(to);
+    b.press(b.pad(0.2, 0.5));  // at once
+    b.move(b.pad(0.2, 0.5), b.pad(0.8, 0.5));
+    b.release(b.pad(0.8, 0.5));
+    b.rest();
+    b.click(On{W::Undo});
+    b.rest();
+    const uint64_t back = print_of(b.s().pad);
+    // All is painted once more, as two other brushes were there meanwhile.
+    b.click(b.on_slider(b.find("fall_off"), 1));
+    b.rest();
+    b.click(b.on_slider(b.find("fall_off"), 0.5));
+    b.rest();
+    b.click(On{W::Undo});
+    b.click(On{W::Undo});
+    b.rest();
+    CHECK_FALSE(b.s().is_changed());
+    CHECK(print_of(b.s().pad) == back);
+}
+
 TEST_CASE("a brush that erases or blends gets something to work on, and one that paints does not") {
     Bench ink("ink"), eraser("eraser"), blend("blend");
     CHECK(ink.s().pad.drawing.layers().size() == 1);

@@ -64,6 +64,7 @@ void Pad::resize(double w, double h) {
 void Pad::press(const Touch& t) {
     untouched_ = false;
     last_.reset();
+    if (!shows(look_)) shown_.reset();  // the strokes on the drawing are not all alike from now on
     strokes_.push_back({{t}, {camera.zoom, camera.lean(), camera.flipped}});
     drawing.press(look_.brush, colors_, strokes_.back().seen, held(t, look_));
 }
