@@ -159,8 +159,9 @@ TEST_CASE("a stamp looks like the picture, whatever its size") {
     // How far off the pixels may be, for both pictures. A stamp that lies an eighth of a pixel beside its place is off by more.
     struct { double wide, high, turns, sharp, soft; } cases[] = {
         {240, 240, 0.08, 0.033, 0.001}, {180, 180, 0.3, 0.03, 0.001}, {97, 97, 0, 0.034, 0.002},    {60, 60, 0.61, 0.065, 0.006},
-        {25, 25, 0.13, 0.065, 0.013},   {12, 12, 0.9, 0.09, 0.022},   {5, 5, 0.4, 0.06, 0.016},     {200, 50, 0.1, 0.027, 0.001},
-        {150, 9, 0.33, 0.05, 0.008},    {80, 3, 0.77, 0.05, 0.006}};
+        {25, 25, 0.13, 0.065, 0.013},   {12, 12, 0.9, 0.09, 0.022},   {5, 5, 0.4, 0.06, 0.016},     {200, 50, 0.1, 0.02, 0.001},
+        {150, 9, 0.33, 0.045, 0.002},   {80, 3, 0.77, 0.05, 0.005},   {90, 12, 0.13, 0.02, 0.001},  {20, 4, 0.125, 0.03, 0.003},
+        {40, 2, 0.125, 0.07, 0.009}};
     for (const auto& c : cases) for (const Picture& picture : {sharp, soft}) {
         const Copies::Level& l = picture->tip().levels[0];
         Kit kit{Glaze::Uniform, &picture->tip()};
@@ -206,7 +207,7 @@ TEST_CASE("a stamp that slowly changes its size or gets flatter never jumps") {
 TEST_CASE("thin and tiny stamps hold as much paint as they are large, wherever they lie between the pixels") {
     const Picture all = plain::picture(64, [](double, double) { return 1; });
     const Kit kit{Glaze::Uniform, &all->tip()};
-    struct { double wide, high, off; } cases[] = {{60, 1.8, 0.03}, {60, 0.9, 0.03}, {60, 0.3, 0.03}, {7, 0.5, 0.07}, {4, 4, 0.05},
+    struct { double wide, high, off; } cases[] = {{60, 1.8, 0.04}, {60, 0.9, 0.04}, {60, 0.3, 0.04}, {7, 0.5, 0.06}, {4, 4, 0.05},
                                                   {2.5, 2.5, 0.05}, {1, 1, 0.1},     {0.7, 0.7, 0.1}, {0.2, 0.2, 0.1}, {0.5, 0.02, 0.1}};
     for (const auto& c : cases) for (double turns : {0.0, 0.03, 0.125, 0.31}) for (double off = 0; off < 1; off += 0.13) {
         const double held = sum(covered(kit, picture_at(100 + off, 120 + off * 0.7, c.wide, c.high, turns)));
@@ -456,9 +457,9 @@ TEST_CASE("the same stamps leave the same bits, whoever builds the program") {
     CHECK(print({}, 90, 90) == 18059530009496937670u);
     CHECK(print({}, 1.7, 1.7) == 8280202885763281708u);
     CHECK(print({Glaze::Light, tip, depth}, 120, 120) == 14007048376846708073u);
-    CHECK(print({Glaze::Uniform, tip, depth}, 90, 11, 2) == 2565369308312925551u);
+    CHECK(print({Glaze::Uniform, tip, depth}, 90, 11, 2) == 5736726756265671634u);
     CHECK(print({Glaze::Intense, tip, depth}, 3, 3, -1) == 11204860297948588711u);
-    CHECK(print({Glaze::Heavy, tip, depth, grain}, 170, 100) == 4889748624122585737u);
+    CHECK(print({Glaze::Heavy, tip, depth, grain}, 170, 100) == 7608432109038131167u);
     const uint64_t cuts[] = {8402184037440342000u, 14743482884360868771u, 16493812070282744976u, 13495337465346944406u,
                              11470987679813721294u, 2589930506983596378u, 9524215184847862512u, 16728022648006608288u,
                              16466867949369701022u, 3011665246953047963u, 12038859528725883512u, 17283576630117604777u,

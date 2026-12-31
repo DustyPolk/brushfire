@@ -73,8 +73,19 @@ public:
             if (far > most) most = far, squeezed_ = there;
             least = std::min(least, far);
         }
-        const int reads = clamp(int(std::ceil(most / least - 0.25)), 1, 8);
-        const double gap = std::max(std::abs(squeezed_.x), std::abs(squeezed_.y)) / reads;
+        const double wide = std::abs(squeezed_.x) + std::abs(squeezed_.y);
+        const int reads = most > 1.25 * least ? clamp(int(std::ceil(most * wide / least - 0.25)), 2, 8) : 1;
+        // They cut the pixel into slices of the same width. Each one lies in the middle of its slice, and counts for as much as that is.
+        constexpr int FINE = 500;
+        std::vector<double> much(size_t(reads), 0), spot(size_t(reads), 0);
+        for (int y = 0; y < FINE; y++) for (int x = 0; x < FINE; x++) {
+            const double at = dot({(x + 0.5) / FINE - 0.5, (y + 0.5) / FINE - 0.5}, squeezed_);
+            const size_t slice = size_t((at / wide + 0.5) * reads);
+            much[slice] += 1.0 / (FINE * FINE), spot[slice] += at / (FINE * FINE);
+        }
+        double left = 1;  // of the width of the pixel, squared
+        for (size_t i = 0; i < size_t(reads); i++) spot[i] /= much[i], left -= 12 * spot[i] * spot[i] * much[i];
+        const double gap = std::sqrt(left);
         double tiny = 0;
         if (!repeats) {
             const double side = of.levels[0].w, longer = side / least, shorter = side / most;  // of the stamp, in pixels
@@ -82,7 +93,7 @@ public:
             thin_ = std::min(shorter / (4 * gap * (1 - tiny) + tiny), 1.0), small_ = std::min(longer, 1.0);
             most *= thin_, least *= small_;
         }
-        for (int i = 0; i < reads; i++) add(times(squeezed_, (i - (reads - 1) / 2.0) * gap), std::max(most * gap, least), (1 - tiny) / reads);
+        for (size_t i = 0; i < size_t(reads); i++) add(times(squeezed_, spot[i]), std::max(most * gap * 0.7, least), (1 - tiny) * much[i]);
         for (int i = 0; i < 8; i++) add({(i + 0.5) / 8 - 0.5, (3 * i % 8 + 0.5) / 8 - 0.5}, std::max(most / 4, least * 0.35), tiny / 8);
     }
     // What a pixel sees that lies so far from where the stamp does.

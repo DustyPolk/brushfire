@@ -33,6 +33,12 @@ public:
     // Eight pixels at a time, each from 0 to 1.
     void read(int y, int from, int to, float* out) const;
 
+    // A place in a pixel, from its middle, and how much of the pixel it stands for.
+    struct Spot {
+        Point at;
+        double much = 0;
+    };
+
 private:
     // A place that every pixel reads, and how far it is from there to the one of the next pixel. In 1/65536 of a texel, and
     // without what is above 32 bits: that is where a grain repeats, and a tip never gets there.
@@ -44,7 +50,7 @@ private:
     static constexpr int MOST = 8;  // places in a row across a pixel
 
     // Every pixel sees these places too, `spots` from its middle and about so many texels `apart`: `much` of what it gets.
-    void add(const Copies& of, std::span<const Point> spots, double apart, double much);
+    void add(const Copies& of, std::span<const Spot> spots, double apart, double much);
 
     std::array<Place, 4 * MOST> places_;
     int count_ = 0;

@@ -64,10 +64,20 @@ void read_row(const Copies::Level& l, U8 u, U8 v, U8 u_step, U8 v_step, float sh
     }
 }
 
+// A pixel, added up along parallel lines, gives a trapezoid that is `p + q` wide below and `p - q` above. This is how much of it lies
+// before a place, which is counted from the middle, and what all places in there come to.
+struct Part { double much = 0, places = 0; };
+Part before(double at, double p, double q) {
+    const double corner = (p + q) / 2 - std::abs(at), square = corner * corner;
+    const Part part = corner < q ? Part{square / (2 * p * q), square * (corner / 3 - (p + q) / 4) / (p * q)}
+                                 : Part{(corner - q / 2) / p, (at * at - p * p / 4 - q * q / 12) / (2 * p)};
+    return {at > 0 ? 1 - part.much : part.much, part.places};
+}
+
 // Places all over a pixel, from its middle: no two of them in the same row or column, and all about as far from their neighbors.
-constexpr std::array<Point, 8> ALL_OVER = [] {
-    std::array<Point, 8> out;
-    for (int i = 0; i < 8; i++) out[size_t(i)] = {(i + 0.5) / 8 - 0.5, (i * 3 % 8 + 0.5) / 8 - 0.5};
+constexpr std::array<Reader::Spot, 8> ALL_OVER = [] {
+    std::array<Reader::Spot, 8> out;
+    for (int i = 0; i < 8; i++) out[size_t(i)] = {{(i + 0.5) / 8 - 0.5, (i * 3 % 8 + 0.5) / 8 - 0.5}, 1.0 / 8};
     return out;
 }();
 
@@ -86,12 +96,22 @@ Reader::Reader(const Copies& of, bool repeats, const Turned& way, double scale, 
     const double length = std::sqrt(squeezed.x * squeezed.x + squeezed.y * squeezed.y);
     squeezed = length > 0 ? times(squeezed, 1 / length) : Point{1, 0};
 
+    // One place is not enough if the picture is flat. Several cut the pixel into slices of the same width: each one lies in the middle
+    // of its slice, and counts for as much as that is.
+    const double p = std::max(std::abs(squeezed.x), std::abs(squeezed.y)), q = std::min(std::abs(squeezed.x), std::abs(squeezed.y));
     int reads = 1;
-    while (reads < MOST && most > (reads + 0.25) * least) reads++;
-    // So wide that the places of all pixels in a row, or in a column, follow each other evenly.
-    const double wide = std::max(std::abs(squeezed.x), std::abs(squeezed.y)), across = wide / reads;
-    std::array<Point, MOST> in_a_row;
-    for (int i = 0; i < reads; i++) in_a_row[size_t(i)] = times(squeezed, (i + 0.5) * across - wide / 2);
+    if (most > 1.25 * least) while (reads < MOST && most * (p + q) > (reads + 0.25) * least) reads++;
+    std::array<Spot, MOST> in_a_row;
+    double squares = 0;
+    Part last;
+    for (int i = 0; i < reads; i++) {
+        const Part now = before((p + q) * ((i + 1.0) / reads - 0.5), p, q);
+        const double much = now.much - last.much, middle = (now.places - last.places) / much;
+        in_a_row[size_t(i)] = {times(squeezed, middle), much};
+        squares += middle * middle * much, last = now;
+    }
+    // In a pixel the mean square of all places is 1/12, whatever the direction. What the reads leave of it tells how wide each one should be.
+    const double across = std::sqrt(1 - 12 * squares);
     // Of a stamp that is only a few pixels long they would miss much. From 6 pixels on places all over the pixel take over.
     const double tiny = repeats ? 0 : clamp(3 - w_ / least / 2, 0.0, 1.0);
 
@@ -110,11 +130,12 @@ Reader::Reader(const Copies& of, bool repeats, const Turned& way, double scale, 
     v_ = texel.y + yx_ * dx + yy_ * dy;
     most *= thin, least *= small;
     const double strong = thin * small;
-    if (tiny < 1) add(of, {in_a_row.data(), size_t(reads)}, std::max(most * across, least), strong * (1 - tiny));
+    // A smaller copy is blurred the long way of the tip, too, so it looks better to stay with the larger one for a while.
+    if (tiny < 1) add(of, {in_a_row.data(), size_t(reads)}, std::max(most * across * 0.7, least), strong * (1 - tiny));
     if (tiny > 0) add(of, ALL_OVER, std::max(most * 0.25, least * 0.35), strong * tiny);
 }
 
-void Reader::add(const Copies& of, std::span<const Point> spots, double apart, double much) {
+void Reader::add(const Copies& of, std::span<const Spot> spots, double apart, double much) {
     size_t level = 0;
     for (; level + 1 < of.levels.size() && apart >= 2; level++) apart /= 2;
     const double next = level + 1 < of.levels.size() ? clamp((apart - 1.6) / 0.4, 0.0, 1.0) : 0;
@@ -122,11 +143,11 @@ void Reader::add(const Copies& of, std::span<const Point> spots, double apart, d
         if (!(part > 0)) continue;
         const Copies::Level& l = of.levels[i];
         const double right = l.w / w_, down = l.h / h_;
-        for (const Point& s : spots) {
-            const Point off{xx_ * s.x + xy_ * s.y, yx_ * s.x + yy_ * s.y};
+        for (const Spot& s : spots) {
+            const Point off{xx_ * s.at.x + xy_ * s.at.y, yx_ * s.at.x + yy_ * s.at.y};
             places_[size_t(count_++)] = {&l, in_parts((u_ + off.x) * right - 0.5), in_parts((v_ + off.y) * down - 0.5),
                                          in_parts(xx_ * right), in_parts(yx_ * down), in_parts(xy_ * right), in_parts(yy_ * down),
-                                         float(much * part / double(spots.size())) * OF_WHOLE};
+                                         float(much * part * s.much) * OF_WHOLE};
             // Half a texel around each place, and a little more for what is rounded.
             room_u_ = std::max(room_u_, 0.51 / right + std::abs(off.x));
             room_v_ = std::max(room_v_, 0.51 / down + std::abs(off.y));
