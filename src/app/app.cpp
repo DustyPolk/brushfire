@@ -54,17 +54,18 @@ bool App::is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || l
 
 // Panels
 
-// Puts them under each other on the right side of the window, and beside that if it is not high enough.
-void App::arrange() {
+// Puts them under each other on the right side of the window, and beside that if it is not high enough. Or all of them stay in
+// the columns that they are in.
+void App::arrange(bool in_columns) {
     const double top = BAR_H + GAP;
     double x = w - PANEL_W - GAP, y = top;
     for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
-        // The layers panel wants room for some layers. A brush that is not pinned may take that of one of them.
+        // The layers panel wants room for some layers. More brushes than everybody begins with may take that of one of them.
         const double high = p == Panel::Brushes  ? brushes_h(pins_ + extra_)
                             : p == Panel::Colors ? COLORS_H
-                                                 : LIST_HEAD + (LEAST_ROWS - (extra_ ? 1 : 0)) * ROW_H + LAYERS_FOOT;
+                                                 : LIST_HEAD + (LEAST_ROWS - (pins_ + extra_ > size_t(TOOLS) ? 1 : 0)) * ROW_H + LAYERS_FOOT;
         const double left = x - PANEL_W - GAP;
-        if (y + high > h && y > top && left >= 0) x = left, y = top;
+        if (in_columns ? place_of(p).x < x : y + high > h && y > top && left >= 0) x = left, y = top;
         place_of(p) = kept_in(p, {x, y, place_of(p).open});
         y += high + GAP;
     }
@@ -81,7 +82,8 @@ void App::make_room() {
     const double was = top.y + brushes_h(pins_ + extra_);
     pins_ = pins;
     extra_ = extra;
-    if (tidy_) arrange();
+    // The library would cover a new column. It cannot make room for one, or it would move away under the hand that uses it.
+    if (tidy_) arrange(place_of(Panel::Library).open);
     else {
         // What the user has put below it goes down as far as it has to, and as there is room in the window.
         std::vector<Panel> below;

@@ -207,7 +207,7 @@ private:
     struct Place { double x = 0, y = 0; bool open = true; };
 
     // Panels.
-    void arrange();
+    void arrange(bool in_columns = false);
     void make_room();
     double width_of(Panel p) const;
     double height_of(Panel p) const;

@@ -128,6 +128,8 @@ void App::close_library() {
     end_naming(true);
     place_of(Panel::Library).open = false;
     browse.search = {};
+    // Now there is room for another column.
+    if (tidy_) arrange();
     point();
 }
 

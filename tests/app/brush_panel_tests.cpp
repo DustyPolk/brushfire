@@ -89,6 +89,63 @@ TEST_CASE("the panels below the Brush panel make room for more rows, and do not 
     }
 }
 
+TEST_CASE("a seventh pinned brush takes the room of a layer, and moves no panel to another column") {
+    App a = small();
+    while (a.drawing.layers().size() < 4) a.drawing.add_layer();
+    const double x = a.frame(Panel::Layers)->x;
+    CHECK(x == a.frame(Panel::Brushes)->x);
+    a.library.pin(add_brush(a, "Mine"), true);
+    a.tick(1);
+    CHECK(a.brush_rows().size() == 7);
+    CHECK(a.frame(Panel::Layers)->x == x);
+    check_tidy(a);
+}
+
+TEST_CASE("the library stays where it is while brushes are pinned, and no other panel gets under it") {
+    for (const auto& [w, h] : {std::pair{1280.0, 800.0}, std::pair{1280.0, 680.0}, std::pair{1000.0, 620.0}, std::pair{900.0, 600.0}}) {
+        CAPTURE(h);
+        App a(w, h, 1);
+        while (a.drawing.layers().size() < 4) a.drawing.add_layer();
+        a.open_library();
+        const Frame library = *a.frame(Panel::Library), layers = *a.frame(Panel::Layers);
+        uint64_t now = 0;
+        auto check = [&] {
+            a.tick(++now);
+            CHECK(*a.frame(Panel::Library) == library);
+            CHECK(a.frame(Panel::Layers)->x == layers.x);
+            for (Panel p : MOVABLE) {
+                const Frame f = *a.frame(p);
+                CHECK(f.y + TITLE_H <= a.h);
+                for (Panel q : {Panel::Library, Panel::Brushes, Panel::Colors, Panel::Layers})
+                    if (q != p) CHECK(!meet(f, *a.frame(q)));
+            }
+        };
+        std::vector<std::string> more;
+        for (const char* name : {"A", "B", "C", "D"}) more.push_back(add_brush(a, name));
+        for (size_t i = 0; i < 3; i++) {
+            a.library.pin(more[i], true);
+            check();
+        }
+        a.take(more[3]);
+        check();
+        CHECK(a.brush_rows().size() == 10);
+        // Once it is closed, all of them get into the window again.
+        a.close_library();
+        check_tidy(a);
+
+        // They also go up again below fewer brushes.
+        a.open_library();
+        plain(a, '1');
+        for (size_t i = 0; i < 3; i++) a.library.pin(more[i], false);
+        a.tick(++now);
+        CHECK(a.frame(Panel::Brushes)->h == brushes_h(6));
+        CHECK(a.frame(Panel::Colors)->y <= a.frame(Panel::Brushes)->y + brushes_h(6) + GAP);
+        a.close_library();
+        check_tidy(a);
+        CHECK(*a.frame(Panel::Layers) == layers);
+    }
+}
+
 TEST_CASE("what the user has put below the Brush panel makes room as well") {
     App a = small();
     while (a.drawing.layers().size() < 4) a.drawing.add_layer();

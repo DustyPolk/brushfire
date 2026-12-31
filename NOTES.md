@@ -96,7 +96,8 @@ elsewhere:
 
 - **18.1 and 19.2, panels.** The Brush panel has a row for each pinned brush, and one more for a brush in the hand that is not pinned. When it
   gets higher, the panels below make room, also those that the user has put there, and the Layers panel can do with one row. The room for the
-  brush that is not pinned stays after that, so that nothing jumps about. The library and the report are above the other panels and below the bar.
+  brush that is not pinned stays after that, so that nothing jumps about. While the library is open, no panel goes to a new column, because the
+  library would cover it. The library and the report are above the other panels and below the bar.
 - **18.2, notes.** One that is too wide for the window is broken into lines, and it is above the buttons of the library if that is in its way.
 - **18.4, strokes** of brushes are painted at the scale of the window, some milliseconds for each picture, and only those that are in sight. So the
   first picture of the window can be without some of them.
