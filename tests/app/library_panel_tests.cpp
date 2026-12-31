@@ -694,6 +694,9 @@ TEST_CASE("the brushes of the app can be brought back even when nobody knows any
     CHECK(s.app.library.count() == 48);
     CHECK(says(s.app, "7 brushes"));
     CHECK(s.at(s.button(Act::BringShipped)).x == -1);
+    s.app.library.remove("b2");
+    s.go(s.at(s.button(Act::BringShipped)));
+    CHECK(s.face().hint == "Bring back 1 brush that came with the app and is gone");
 }
 
 TEST_CASE("Recent has the brushes that were painted with, the last one first") {

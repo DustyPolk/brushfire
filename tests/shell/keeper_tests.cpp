@@ -245,7 +245,7 @@ TEST_CASE("what was deleted can be brought back although another window has chan
     CHECK(names_in(one.app, one.app.library.sets()[0]) == Names{"Ink", "Pencil", "Marker", "Airbrush", "Eraser", "Blend"});
 }
 
-TEST_CASE("a brush that is held and a name that is typed are not taken out of the hand by another window") {
+TEST_CASE("a brush that is held, named or exported is not taken away by another window") {
     const Folder folder;
     Window one(folder / "brushes"), two(folder / "brushes");
     one.app.library.rename(id_of(Tool::Ink), "Quill");
@@ -264,6 +264,18 @@ TEST_CASE("a brush that is held and a name that is typed are not taken out of th
     a.release(Button::Left, hand(row.x, row.y, 50));
     two.look();
     CHECK(a.brush().make->name == "Quill");
+    // A file is picked for it.
+    click_on(a, Panel::Library, {What::Act, uint64_t(Act::SendBrush)});
+    a.go_away(true);
+    one.look();
+    one.app.library.remove(id_of(Tool::Ink));
+    one.leave();
+    two.look();
+    two.picked(Picking::ExportBrushes, folder / "Quill.firebrush");
+    CHECK(says(a, "Exported “Quill”"));
+    CHECK(files::load_brushes(folder / "Quill.firebrush").brushes.at(0).recipe.name == "Quill");
+    two.look();
+    CHECK_FALSE(a.library.find(id_of(Tool::Ink)));
 }
 
 TEST_CASE("the brushes stay in the app when their folder is damaged or taken away while it runs") {

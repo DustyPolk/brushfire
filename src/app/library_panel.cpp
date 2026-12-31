@@ -73,7 +73,10 @@ std::string hint_for(const App& a, Act act) {
         case Act::Import: return "Import brushes from files";
         case Act::EndSearch: return "Show all brushes again";
         case Act::BringBack: return "Bring back what was deleted last: " + quoted(a.library.removed_last().value_or(""));
-        case Act::BringShipped: return "Bring back " + many(a.library.missing(), "brush") + " that came with the app and are gone";
+        case Act::BringShipped: {
+            const size_t n = a.library.missing();
+            return "Bring back " + many(n, "brush") + " that came with the app and " + (n == 1 ? "is" : "are") + " gone";
+        }
     }
     return {};
 }
