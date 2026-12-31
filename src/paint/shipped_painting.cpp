@@ -70,7 +70,8 @@ Ships painting_brushes() {
             r.tip = source_of("tip-dry-brush");
             r.rotation = 1;
             r.grain = source_of("grain-rough-paper");
-            r.grain_scale = 0.6f;
+            r.grain_scale = 0.95f;
+            r.grain_zoom = 0.6f;
             r.grain_depth = 0.85f;
             r.grain_cut = Cut::Height;
             r.glaze = Glaze::Light;
