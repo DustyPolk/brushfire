@@ -342,6 +342,16 @@ TEST_CASE("keys come through with what is held along with them") {
     CHECK((t.a.question == Question{false, Next::Quit}));
 }
 
+TEST_CASE("enter on the number pad does what the other one does") {
+    Tester t;
+    click(t.a, 300, 300);
+    t.plain_event(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    REQUIRE(t.a.question);
+    t.key_down(SDLK_KP_ENTER, SDL_KMOD_NUM);
+    CHECK(!t.a.question);
+    CHECK(t.a.wish == Wish::Save);
+}
+
 TEST_CASE("brackets with alt or shift come through") {
     Tester t;
     paint::Brush& ink = set(t.a, Tool::Ink);

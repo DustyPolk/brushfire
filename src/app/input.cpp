@@ -133,7 +133,7 @@ void Input::pass(App& a, const SDL_Event& e) {
             // It goes to where the pointer was last. The place that the event tells is not always right.
             if (const auto p = a.pointer) a.wheel(double(e.wheel.x), double(e.wheel.y), {.x = p->x, .y = p->y, .at_ns = e.wheel.timestamp});
             break;
-        case SDL_EVENT_KEY_DOWN: a.key(e.key.key, mods_of(e.key.mod), e.key.repeat); break;
+        case SDL_EVENT_KEY_DOWN: a.key(e.key.key == SDLK_KP_ENTER ? KEY_ENTER : e.key.key, mods_of(e.key.mod), e.key.repeat); break;
         case SDL_EVENT_KEY_UP: a.key_up(e.key.key, mods_of(e.key.mod)); break;
         case SDL_EVENT_TEXT_INPUT:
             if (e.text.text) a.write(e.text.text);
