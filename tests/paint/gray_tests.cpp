@@ -2,6 +2,7 @@
 
 #include "doctest.h"
 #include "paint/gray.hpp"
+#include "plain.hpp"
 
 using namespace paint;
 
@@ -75,4 +76,28 @@ TEST_CASE("the pixels of a picture are made once, and only when somebody looks a
     CHECK(g.pixels()[3] == 255);
     CHECK(at(g.tip().levels.front(), 1, 1) == 1);
     CHECK(times == 1);
+}
+
+TEST_CASE("the two parts of a tip with light come to the tip again, in all of its copies") {
+    plain::Any any;
+    const Picture soft = any.picture(200, 256);
+    const Gray::Lit& lit = soft->lit();
+    REQUIRE(lit.solid.levels.size() == soft->tip().levels.size());
+    REQUIRE(lit.light.levels.size() == soft->tip().levels.size());
+    double worst = 0;
+    for (size_t n = 0; n < lit.solid.levels.size(); n++) {
+        const Copies::Level &all = soft->tip().levels[n], &solid = lit.solid.levels[n], &light = lit.light.levels[n];
+        for (size_t i = 0; i < all.texels.size(); i++)
+            worst = std::max(worst, std::abs(double(all.texels[i]) - solid.texels[i] / 4.0 - light.texels[i] * 0.75));
+    }
+    CHECK(worst < 4);  // of 32767
+}
+
+TEST_CASE("a light thing gets no dark rim when its picture is drawn small") {
+    // A disc that is all white, with a sharp edge.
+    const Picture disc = plain::picture(256, [](double x, double y) { return x * x + y * y < 0.8 ? 1 : 0; });
+    const Gray::Lit& lit = disc->lit();
+    for (size_t n = 0; n < lit.solid.levels.size(); n++)
+        for (size_t i = 0; i < lit.solid.levels[n].texels.size(); i++)
+            if (const int solid = lit.solid.levels[n].texels[i]; solid > 0) CHECK(std::abs(lit.light.levels[n].texels[i] - solid) <= 1);
 }

@@ -18,7 +18,9 @@ bool lay_stamp(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, d
     Stamp here = stamp;
     // Where there is as much paint as a stamp allows, it still changes the color and the rim.
     if (to.color || to.rim) here.done = {};
-    return Strength(on, kit, here, ox, oy, to.rim != nullptr).each([&](int at, F8 much, F8 deep) {
+    Strength strength(on, kit, here, ox, oy, to.rim != nullptr);
+    const bool shades = strength.shades();
+    return strength.each([&](int at, F8 much, F8 deep) {
         const F8 was = load(to.amount + at);
         F8 v = much * flow;
         if (light) store(to.amount + at, most(was, v));  // however many there are, only the strongest one counts
@@ -27,10 +29,10 @@ bool lay_stamp(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, d
             store(to.amount + at, most(was, v < 1.0f ? was + v * (goal - was) : goal));
         }
         if (to.color) {
-            const F8 k = v * tint;
+            const F8 k = v * tint, shade = shades ? strength.shade(at % SIDE) : all(0.0f);
             for (int i = 0; i < 4; i++) {
-                const F8 old = load(to.color + at + i * AREA);
-                store(to.color + at + i * AREA, old + (ink[i] - old) * k);
+                const F8 old = load(to.color + at + i * AREA), goal_ink = shades && i < 3 ? shaded(all(ink[i]), shade) : all(ink[i]);
+                store(to.color + at + i * AREA, old + (goal_ink - old) * k);
             }
         }
         if (to.rim) store(to.rim + at, most(load(to.rim + at), deep));

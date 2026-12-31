@@ -151,16 +151,16 @@ constexpr auto BURN_ROW = []<size_t... i>(std::index_sequence<i...>) { return st
 }  // namespace
 
 void finish(uint32_t* to, const Pixels& before, const Planes& planes, const float* second, Patch on, const Finish& how, const uint32_t* beside) {
-    const bool rubs = !planes.color && how.paint == 0, burns = planes.rim && how.burnt > 0 && !rubs;
+    const bool rubs = !planes.color && how.paint == 0, burns = planes.rim && how.burnt > 0 && !rubs, shades = how.grain && how.light > 0 && !rubs;
     const Cutter cut_second = cutter(how.second), cut_grain = cutter(how.cut);
     // Where there was nothing, every tone leaves the paint itself.
     const auto lay = LAY_ROW[size_t(rubs || before.empty() ? Tone::Normal : how.tone)];
     std::optional<Reader> under;
-    if (how.grain && how.depth > 0) under.emplace(*how.grain, true, how.lies, 1, Point{}, Point{how.grain_x, how.grain_y});
+    if (how.grain && (how.depth > 0 || shades)) under.emplace(*how.grain, true, how.lies, 1, Point{}, Point{how.grain_x, how.grain_y});
     // At least so steep that what is not covered stays bare, and what is covered fully stays solid.
     const float level = std::min(how.level, 0.998f), sharp = level > 0 ? std::max({how.sharp, 0.5f / level, 0.5f / (1.0f - level)}) : 0;
 
-    alignas(32) float much[SIDE], other[SIDE], ink[3][SIDE], alpha[SIDE];
+    alignas(32) float much[SIDE], other[SIDE], shade[SIDE], ink[3][SIDE], alpha[SIDE];
     auto fill_ink = [&](int from, int end) {
         for (int i = 0; i < 3; i++) std::fill(ink[i] + from, ink[i] + end, channel(how.paint, i * 8));
     };
@@ -191,7 +191,8 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
         if (second) cut_second(much, second + at, from, end, 1, 1, 0);
         if (under) {
             under->read(y, from, end, other);
-            cut_grain(much, other, from, end, how.depth, how.grain_gain, how.grain_lift);
+            if (shades) for (int x = from; x < end; x += 8) store(shade + x, shade_of(load(other + x) * how.grain_gain + how.grain_lift, how.light));
+            if (how.depth > 0) cut_grain(much, other, from, end, how.depth, how.grain_gain, how.grain_lift);
         }
         if (how.paper.grain) change([&](int x, F8 c) { return on_hills(c, load(how.paper.grain + at + x), how.paper.deep); });
         if (level > 0) change([&](int, F8 c) { return zero_to_one((c - level) * sharp + 0.5f); });
@@ -204,7 +205,10 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
                 const F8 all_of_it = most(load(color + x + 3 * AREA), all(1.0e-20f));
                 for (int i = 0; i < 3; i++) store(ink[i] + x, least(load(color + x + i * AREA) / all_of_it, all(255.0f)));
             }
-        } else if (burns) fill_ink(from, end);
+        } else if (burns || shades) fill_ink(from, end);
+        if (shades)
+            for (int i = 0; i < 3; i++)
+                for (int x = from; x < end; x += 8) store(ink[i] + x, shaded(load(ink[i] + x), load(shade + x)));
         if (burns) {
             for (int x = from; x < end; x += 8) store(other + x, how.burnt * (1.0f - rise(load(rim + x), 0.1f + 0.4f * how.burnt)));
             BURN_ROW[size_t(how.burnt_tone)](ink, other, from, end);

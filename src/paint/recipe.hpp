@@ -73,6 +73,7 @@ struct Recipe {
 
     // Shape
     Picture tip;                 // none for a round one, as hard as the slider says
+    float tip_light = 0;         // 1: its picture is light and shade on the paint, and not more or less of it
     float rotation = 0;          // 1: turns with the way of the stroke, -1: against it
     float angle = 0;             // in degrees, clockwise
     float roundness = 1;         // less is flatter
@@ -100,6 +101,7 @@ struct Recipe {
     Cut grain_cut = Cut::Multiply;
     float grain_brightness = 0, grain_contrast = 0;
     bool grain_inverted = false;
+    float grain_light = 0;          // how much lighter and darker it makes the paint
 
     // Paint
     Glaze glaze = Glaze::Uniform;

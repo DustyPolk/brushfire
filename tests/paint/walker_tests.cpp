@@ -227,6 +227,16 @@ TEST_CASE("a dense stroke has a stamp at its very end, and one whose stamps are 
     CHECK(stamps_of(r, 10, level(101)).back().x == doctest::Approx(100));
 }
 
+TEST_CASE("things with light and shade get no weaker stamp at the end, as they are solid") {
+    Recipe r;
+    r.spacing = 0.2f, r.tip = BLOT;
+    CHECK(stamps_of(r, 10, level(101)).back().halvings == 1);
+    r.tip_light = 0.5f;
+    const std::vector<Stamp> all = stamps_of(r, 10, level(101));
+    CHECK(all.back().x == doctest::Approx(100));
+    for (const Stamp& s : all) CHECK(s.halvings == all[0].halvings);
+}
+
 // Size and opacity
 
 TEST_CASE("a tapered stroke is thin at both ends and whole in between") {

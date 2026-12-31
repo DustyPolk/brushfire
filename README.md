@@ -4,9 +4,9 @@ A small, fast drawing and painting app for Linux, on a canvas that has no edges.
 
 [![A burning hillside under a full moon, painted in Brushfire from the first stroke to the last](docs/trailer.webp)](docs/trailer.mp4)
 
-- **Brushes:** 69 of them in eight sets, for inking, sketching, painting, wet paint, spraying, textures and effects, from 1 to 500 pixels wide.
-  They follow the pressure and the tilt of a pen, many make up a pressure from the speed of a mouse, and all smooth the way of the hand as much as
-  you like.
+- **Brushes:** 102 of them in eleven sets, from 1 to 500 pixels wide: for inking, sketching, painting, wet paint, spraying and effects, and
+  metal, stone, grass and leaves with their own light and shade. They follow the pressure and the tilt of a pen, many make up a pressure from the
+  speed of a mouse, and all smooth the way of the hand as much as you like.
 - **Brushes of your own:** a library to sort them, and a studio with about a hundred settings and a pad that shows at once what each one does.
   Brushes of Procreate, Photoshop and GIMP can be imported.
 - **Layers** with opacity, Normal and Multiply, alpha lock and clipping masks.

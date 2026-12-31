@@ -246,16 +246,18 @@ Cutter cutter(Cut cut) {
 Strength::Strength(Patch on, const Kit& kit, const Stamp& stamp, double ox, double oy, bool rim)
     : on_(on), round_(stamp.round), x_(float(stamp.x - ox)), y_(float(stamp.y - oy)),
       done_{float(stamp.done.x - ox), float(stamp.done.y - oy), float(stamp.done.radius)}, cut_(cutter(kit.cut)), grain_depth_(stamp.depth),
-      grain_gain_(kit.grain_gain), grain_lift_(kit.grain_lift), gain_(stamp.gain), rim_(rim) {
+      grain_gain_(kit.grain_gain), grain_lift_(kit.grain_lift), gain_(stamp.gain), tip_light_(kit.light ? kit.tip_light : 0),
+      grain_light_(kit.grain ? kit.grain_light : 0), rim_(rim) {
     const Point middle{stamp.x - ox, stamp.y - oy};
     auto lying = [&](const Copies& of) {
         const double half = of.levels.front().w / 2.0;
         return Reader(of, false, stamp.tip, half, middle, {half, half});
     };
     if (kit.tip) tip_ = lying(*kit.tip);
+    if (kit.light) light_ = lying(*kit.light);
     if (kit.tip && kit.depth && rim) depth_ = lying(*kit.depth);
     if (!kit.tip && rim) rim_of_round();
-    if (kit.grain && stamp.depth > 0) grain_.emplace(*kit.grain, true, stamp.grain, 1, middle, Point{stamp.grain_x, stamp.grain_y});
+    if (kit.grain && (stamp.depth > 0 || grain_light_ > 0)) grain_.emplace(*kit.grain, true, stamp.grain, 1, middle, Point{stamp.grain_x, stamp.grain_y});
 }
 
 // How deep a place is goes by its strength, and by the way that is left to weaker ones, as in `Gray::depth`. Near the end of a
@@ -278,6 +280,19 @@ void Strength::round(int y, int from, int to) {
         const F8 much = round_.tiny ? mean(round_, ux, uy) : falloff(round_, far);
         store(much_ + x, much);
         if (rim_) store(deep_ + x, (far < touch_ ? line_ - far : much * deepest_) / line_);
+    }
+}
+
+// The tip is its two parts so far. Without light it covers as much as its numbers say. A quarter of the light makes all of it cover that is
+// solid, and between them it goes over evenly.
+void Strength::light_up(int y) {
+    alignas(32) float light[SIDE];
+    const float whole = std::min(4 * tip_light_, 1.0f);
+    light_->read(y, from_, to_, light);
+    for (int x = from_; x < to_; x += 8) {
+        const F8 solid = load(much_ + x), white = load(light + x), much = 0.25f * solid + 0.75f * white;
+        store(shade_ + x, shade_of(white / most(solid, all(1.0e-6f)), tip_light_));
+        store(much_ + x, much + (solid - much) * whole);
     }
 }
 
@@ -310,13 +325,20 @@ bool Strength::row(int y) {
     while (from_ < to_ && is_zero(load(much_ + to_ - 8))) to_ -= 8;
     if (from_ == to_) return false;
 
+    if (light_) light_up(y);
+    else if (grain_light_ > 0) std::fill(shade_ + from_, shade_ + to_, 0.0f);
     if (depth_) depth_->read(y, from_, to_, deep_);
     if (rim_)
         for (int x = from_; x < to_; x += 8) store(deep_ + x, load(much_ + x) > 0.0f ? load(deep_ + x) : all(0.0f));
     if (grain_) {
         alignas(32) float grain[SIDE];
         grain_->read(y, from_, to_, grain);
-        cut_(much_, grain, from_, to_, grain_depth_, grain_gain_, grain_lift_);
+        if (grain_light_ > 0)
+            for (int x = from_; x < to_; x += 8) {
+                const F8 more = shade_of(load(grain + x) * grain_gain_ + grain_lift_, grain_light_);
+                store(shade_ + x, within(load(shade_ + x) + more, all(-1.0f), all(1.0f)));
+            }
+        if (grain_depth_ > 0) cut_(much_, grain, from_, to_, grain_depth_, grain_gain_, grain_lift_);
     }
     if (gain_ != 1)
         for (int x = from_; x < to_; x += 8) store(much_ + x, least(load(much_ + x) * gain_, all(1.0f)));

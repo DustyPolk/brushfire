@@ -11,7 +11,8 @@ std::vector<Library::Shipped> shipped_brushes() {
         {"eraser", "Basics", basic(Tool::Eraser)},
         {"blend", "Basics", basic(Tool::Blend)},
     };
-    for (Ships (*brushes)() : {inking_brushes, sketching_brushes, painting_brushes, wet_brushes, air_brushes, texture_brushes, effect_brushes})
+    for (Ships (*brushes)() : {inking_brushes, sketching_brushes, painting_brushes, wet_brushes, air_brushes, texture_brushes, metal_brushes,
+                               stone_brushes, nature_brushes, effect_brushes})
         for (Library::Shipped& s : brushes()) out.push_back(std::move(s));
     return out;
 }

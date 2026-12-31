@@ -124,6 +124,18 @@ make `g = clamp((m - 0.5) (1 + c) / (1.02 - c) + 0.5 + b)` of a pixel `m`, and `
 The right column can add paint, but never where the stroke has none: `r` counts `min(1, 8a)`. Whatever divides stays within 0 and 1 by itself, before
 the depth counts, or a little depth would do as much as all of it.
 
+**Light and shade.** A grain can shade the paint instead of cutting holes into it, and so can the picture of a tip. A number `m` of the picture makes
+`s = (2m - 1) · light`, for a grain after brightness and contrast. Above 0 the paint goes `s` of the way to white, and below it `-s` of the way to
+black, so a half leaves it as it is.
+
+- A grain that lies still shades the stroke as a whole, before its edges are burnt. A grain that moves shades each stamp, and so does a tip. If both
+  do, their `s` are added, and the sum stays between -1 and 1.
+- The lowest quarter of the numbers `p` of a tip is the edge of the thing in the picture. From there on it is solid, and only its light changes:
+  `solid = min(1, 4p)` and `m = (p - ¼) / ¾`. The tip covers `p + (solid - p) · min(1, 4 light)`, so with a quarter of the light all of the thing is
+  solid. The smaller copies are made of `solid` and of `solid · m`. If they were made of `p`, a light thing would get a dark rim.
+- Things like that get no weaker stamp at the end of the stroke, as they would be seen through.
+- Who erases, blends or paints wet has no light and shade.
+
 **Edges.** `e` is how deep a pixel is inside of the stroke, 0 where a stamp has no paint and 1 where that is farthest, and the deepest of all stamps
 counts. Many tips fade out and have no outline. So a place with the paint `t` counts as `λ t` away from the end, with `λ` for the way from the middle
 to where a quarter is left, and `e` is the shortest way to the end over any place `q`: `√(|p - q|² + (λ t(q))²)`. `S` is smoothstep. Wet edges leave
@@ -390,8 +402,14 @@ too, and so does every new brush.
 
 ## What comes with the app
 
-69 brushes in eight sets: Basics (the six), Inking, Sketching, Painting, Wet, Airbrushes, Textures and Effects. Their tips and grains are made by
-formulas of our own when they are first asked for, so there is no picture whose license could be in doubt.
+102 brushes in eleven sets: Basics (the six), Inking, Sketching, Painting, Wet, Airbrushes, Textures, Metal, Stone, Nature and Effects. Their tips
+and grains are made by formulas of our own when they are first asked for, so there is no picture whose license could be in doubt.
+
+The brushes for metal, stone and nature have light and shade in them, and so do three of the textures. One color is enough for them. A medium one looks
+best, as a very dark or very light one leaves no room for either the shade or the light. In the library they are shown in gray for the same reason,
+with a grain that is smaller than on the canvas.
+
+![The brushes for metal, stone and nature, and three of the textures, each painted with one or two colors](materials.webp)
 
 ## Known limits
 
@@ -401,10 +419,14 @@ formulas of our own when they are first asked for, so there is no picture whose 
 - A straight line with Shift is laid all at once. With one of the slowest brushes, 500 px wide, that holds the window up for up to 0.2 s at 100 %. Far
   zoomed out it takes one second across a small window, and two and a half across one of 2560x1440.
 - Whoever comes back to a window after another one has taken in dozens of brushes with large pictures waits for up to a second until they are read.
+- The pictures of a set are made when it is opened for the first time after the start. That holds the window up for up to 0.3 s.
 - At 500 px a round tip that blends leaves faint copies of edges, and the pictures of Broken color, Watercolor blots and Thrown paint can be seen to
   repeat.
 - The stamps of Flat bristle, Fan brush, Stencil shade and Wood plank clump in turns that are tighter than the brush is wide.
 - If a tip turns with the stroke and with the lean of the pen, the two turns add up.
+- Steel pipe, Chain, Steel cable, Metal hose and Barbed wire turn with the stroke, and so does the light on them. It comes from above in a stroke that
+  goes to the right, and from below in one that goes to the left.
+- The rocks of Loose rocks are all made from one picture, turned, flattened and in many sizes.
 
 ## What is left out for now
 

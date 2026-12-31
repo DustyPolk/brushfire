@@ -41,6 +41,9 @@ Ships painting_brushes();
 Ships wet_brushes();
 Ships air_brushes();
 Ships texture_brushes();
+Ships metal_brushes();
+Ships stone_brushes();
+Ships nature_brushes();
 Ships effect_brushes();
 
 }  // namespace paint

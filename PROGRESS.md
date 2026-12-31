@@ -107,7 +107,7 @@ before. How the app behaves differently is in `NOTES.md`.
 
 What it does is in `docs/brush-suite.md`, and how the rest of the app has changed with it is in `NOTES.md`. "The app before" is commit `bac67f5`.
 
-- `./check.sh`: all 1010 test cases pass with GCC and with Clang, and all 1009 with the sanitizers. They pass at GitHub as well, where the C
+- `./check.sh`: all 1018 test cases pass with GCC and with Clang, and all 1017 with the sanitizers. They pass at GitHub as well, where the C
   library is another one, and with GCC 12, which makes the AppImage.
 - The first six brushes paint as they did, to the bit: 6000 made-up drawings with one to four strokes each, with shapes, locked layers and areas,
   also seen while they were drawn and after undoing all. They are the same with a C library that was built for newer processors, though its `hypot`
@@ -125,7 +125,10 @@ What it does is in `docs/brush-suite.md`, and how the rest of the app has change
   once (10,200 made-up rounds). No brush was lost, and none was there twice.
 - Damaged files: 385,000 altered files with brushes and 60,000 JPEG pictures. None ended the app, and the slowest took 0.9 s.
 - 828 exported brushes came back the same. Brushes of Procreate were compared with the pictures that lie in their files: they are near, not equal.
-- GCC and Clang paint the same pixels with all 69 brushes: 1863 strokes and 1242 shapes.
+- GCC and Clang paint the same pixels with all 102 brushes: 2754 strokes and 1836 shapes.
+- A library that was saved before there was metal, stone and nature has these sets below its own, and what was pinned still is.
+- The sets Metal, Stone and Nature came last, with light and shade. After them the test cases, the 6000 drawings, the pixels of both compilers,
+  the speed and the old library were checked again. The 160 scripts, the reviews, and the checks of saving and of damaged files are older.
 
 How long the engine works for a picture, in milliseconds, on 4 cores of a rented Xeon with 2.1 GHz. The hand goes 1500 px a second. Median of
 5 runs that took turns, and the picture that one in a hundred is slower than:

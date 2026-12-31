@@ -36,6 +36,8 @@ const char* shallow(const Recipe& r) {
 const char* lays(const Recipe& r) { return r.does == Does::Blend ? "The brush only blends what is there" : nullptr; }
 const char* colors(const Recipe& r) { return r.does == Does::Erase ? "The brush erases, so it has no color" : lays(r); }
 const char* tones(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? "Wet paint mixes with what is there" : nullptr; }
+const char* lit_tip(const Recipe& r) { return r.tip ? tones(r) : "A round tip has no picture"; }
+const char* lit_grain(const Recipe& r) { return r.grain ? tones(r) : grain(r); }
 const char* rimmed(const Recipe& r) { return colors(r) ? colors(r) : r.burnt_edges > 0 ? nullptr : "The edges are not burnt"; }
 const char* wet(const Recipe& r) {
     return colors(r) ? colors(r) : is_wet(r.glaze) ? nullptr : "Choose uniform or intense blending under Rendering first";
@@ -123,6 +125,7 @@ std::vector<Setting> all_settings() {
         pick<&R::turned_by>("turned_by", "Pen turns it", "The tip points where the pen leans, or turns as the pen is twisted.", TURNERS, turns),
         on<&R::flip_x>("flip_x", "Flip across", "Mirrors half of the stamps, by chance.", turns),
         on<&R::flip_y>("flip_y", "Flip along", "The same from top to bottom.", turns),
+        part<&R::tip_light>("tip_light", "Light and shade", "Bright places of the picture make the paint lighter and dark ones darker, so each stamp looks like a solid thing.", lit_tip),
     });
     add(Section::Shape, "Count", {
         row<&R::count>("count", "Count", "How many stamps lie on each place. It takes some jitter to tell them apart.", Unit::Count, 1, 16, 1, always),
@@ -143,6 +146,7 @@ std::vector<Setting> all_settings() {
         sway<&R::grain_brightness>("grain_brightness", "Brightness", "A brighter grain lets more paint through.", grain),
         sway<&R::grain_contrast>("grain_contrast", "Contrast", "Drives its light and dark parts further apart.", grain),
         on<&R::grain_inverted>("grain_inverted", "Inverted", "Swaps light and dark.", grain),
+        part<&R::grain_light>("grain_light", "Light and shade", "Bright places of the grain make the paint lighter and dark ones darker, as on a real surface.", lit_grain),
         on<&R::grain_offset>("grain_offset", "Offset jitter", "Each stroke begins on another place of the grain, so that strokes do not repeat each other.", moving),
     });
     add(Section::Grain, "Movement", {
@@ -293,10 +297,10 @@ bool counts_in_second(const Setting& s) {
     switch (s.section) {
         case Section::Stroke: return key != "sprays";
         case Section::Taper:
-        case Section::Shape:
         case Section::Dynamics: return true;
+        case Section::Shape: return key != "tip_light";
         case Section::Pen: return key != "mouse_pressure";
-        case Section::Grain: return key != "paper";
+        case Section::Grain: return key != "paper" && key != "grain_light";
         case Section::Paint: return key == "glaze" || key == "flow";
         case Section::Limits: return key == "upright";
         case Section::Wet: return key == "attack";

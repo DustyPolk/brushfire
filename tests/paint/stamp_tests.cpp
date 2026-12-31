@@ -91,8 +91,10 @@ TEST_CASE("a stamp leaves on each pixel what the formulas say") {
     const std::vector<float> parts = any.parts(6 * AREA);
     for (int turn = 0; turn < 90; turn++) {
         const int dx = any.whole(-60, 60), dy = any.whole(-60, 60), gx = any.whole(0, 255), gy = any.whole(0, 255);
-        const bool colors = any.one_in(2), rims = any.one_in(2), grainy = any.one_in(2);
+        const bool colors = any.one_in(2), rims = any.one_in(2), grainy = any.one_in(2), lit = any.one_in(2);
         Kit kit{GLAZES[turn % 6], &tip->tip(), rims ? &tip->depth() : nullptr, grainy ? &grain->grain() : nullptr, Cut(turn % 15)};
+        if (lit) kit.tip = &tip->lit().solid, kit.light = &tip->lit().light, kit.tip_light = any.part();
+        if (any.one_in(2)) kit.grain_light = any.part();
         kit.grain_gain = any.one_in(2) ? 1 : any.real(0.5f, 3), kit.grain_lift = any.one_in(2) ? 0 : any.real(-1, 0.5f);
         Stamp s = picture_at(128 + dx, 128 + dy, 256, 256);
         s.flow = any.one_in(3) ? 1 : any.real(0.01f, 1), s.opacity = any.one_in(3) ? 1 : any.real(0.01f, 1), s.halvings = any.whole(-3, 3);
@@ -114,8 +116,11 @@ TEST_CASE("a stamp leaves on each pixel what the formulas say") {
                 double t = at(tip->tip(), u, v);
                 const double deep = t > 0 && rims ? at(tip->depth(), u, v) : 0;
                 const double m = at(grain->grain(), (u + 128 + gx) & 255, (v + 128 + gy) & 255) * double(kit.grain_gain) + double(kit.grain_lift);
+                double shade = grainy ? plain::shade(m, double(kit.grain_light)) : 0;
+                if (lit) shade = clamp(shade + plain::shade((t - 0.25) / 0.75, double(kit.tip_light)), -1.0, 1.0);
+                if (lit) t += (std::min(4 * t, 1.0) - t) * std::min(4 * double(kit.tip_light), 1.0);
                 if (grainy) t = plain::cut(kit.cut, t, plain::part(m), double(s.depth));
-                plain::lay(want, kit.glaze, s, t, deep);
+                plain::lay(want, kit.glaze, s, t, deep, shade);
             }
             worst = std::max(worst, std::abs(want.amount - double(tile.amount[i])));
             if (rims) worst = std::max(worst, std::abs(want.rim - double(tile.rim[i])));
@@ -123,7 +128,7 @@ TEST_CASE("a stamp leaves on each pixel what the formulas say") {
                 worst = std::max(worst, std::abs(want.color[k] - double(tile.color[i + k * AREA])) / (k < 3 ? 255 : 1));
         }
         CAPTURE(turn);
-        CHECK(worst < 2e-5);
+        CHECK(worst < (lit ? 4e-5 : 2e-5));  // the parts of `Gray::Lit` are rounded once more
     }
 }
 

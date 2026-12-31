@@ -218,7 +218,7 @@ float Walker::extent_of(double w, double h) const {
 }
 
 void Walker::take_grain() {
-    if (!is_.grain || is_.grain_depth <= 0) return;
+    if (!is_.grain || (is_.grain_depth <= 0 && is_.grain_light <= 0)) return;
     weave_.grain = &is_.grain->grain();
     const float rise = (1 + is_.grain_contrast) / (1.02f - is_.grain_contrast);
     weave_.gain = is_.grain_inverted ? -rise : rise;
@@ -234,7 +234,8 @@ void Walker::take_colors(Colors colors) {
     for (int i = 0; i < 3; i++) ink_[i] = float(colors.first >> (8 * i) & 0xff), other_[i] = float(colors.second >> (8 * i) & 0xff);
     inks_ = any({is_.stamp_hue, is_.stamp_saturation, is_.stamp_lightness, is_.stamp_darkness, is_.stamp_second}) ||
             any({is_.pressure_hue, is_.pressure_saturation, is_.pressure_brightness, is_.pressure_second}) ||
-            any({is_.tilt_hue, is_.tilt_saturation, is_.tilt_brightness, is_.tilt_second});
+            any({is_.tilt_hue, is_.tilt_saturation, is_.tilt_brightness, is_.tilt_second}) ||
+            is_.tip_light > 0 || (is_.grain_moves && is_.grain_light > 0);
     if (!any({is_.stroke_hue, is_.stroke_saturation, is_.stroke_lightness, is_.stroke_darkness, is_.stroke_second})) return;
     Change c;
     c.second = is_.stroke_second * chance(seed_, 0, Luck::StrokeSecond);
@@ -269,8 +270,10 @@ Kit Walker::kit() const {
     Kit k;
     k.glaze = is_.glaze;
     if (picture_) k.tip = &picture_->tip(), k.across = std::min(across_, float(far_)), k.down = std::min(down_, float(far_));
+    if (is_.tip_light > 0) k.tip = &picture_->lit().solid, k.light = &picture_->lit().light, k.tip_light = is_.tip_light;
     if (picture_ && has_rim()) k.depth = &picture_->depth();
-    if (is_.grain_moves) k.grain = weave_.grain, k.cut = is_.grain_cut, k.grain_gain = weave_.gain, k.grain_lift = weave_.lift;
+    if (!is_.grain_moves) return k;
+    k.grain = weave_.grain, k.cut = is_.grain_cut, k.grain_gain = weave_.gain, k.grain_lift = weave_.lift, k.grain_light = is_.grain_light;
     return k;
 }
 
@@ -284,13 +287,14 @@ Finish Walker::finish() const {
     f.second = is_.second_cut;
     if (!is_.grain_moves) {
         f.grain = weave_.grain, f.cut = is_.grain_cut, f.depth = is_.grain_depth, f.grain_gain = weave_.gain, f.grain_lift = weave_.lift;
+        f.light = is_.grain_light;
         f.lies = {float(weave_.x), 0, 0, float(weave_.y)};
     }
     if (is_.threshold <= 0) return f;
     // As steep as it takes to leave one smooth pixel of a soft edge.
     const Tip t = tip_of(size_ / 2, hard_);
     double sharp = picture_ ? softness(picture_->tip()) * double(size_ * sides_) : double(t.extent - t.core) / 2;
-    if (weave_.grain) sharp = clamp(softness(*weave_.grain) * weave_.grain->levels[0].w / weave_.x, sharp, 2 * sharp);
+    if (weave_.grain && is_.grain_depth > 0) sharp = clamp(softness(*weave_.grain) * weave_.grain->levels[0].w / weave_.x, sharp, 2 * sharp);
     f.level = is_.threshold, f.sharp = float(sharp);
     return f;
 }
@@ -349,8 +353,9 @@ void Walker::end(std::span<const Move> next, std::vector<Stamp>& out) {
     foot_.whole = whole;
     if (whole < start_ + end_) foot_.widest = start_ * (whole / (start_ + end_));
     go(next, next.size(), out);
-    // A last one at the very end, if the one before is not there already.
-    if ((is_.does != Does::Blend || smudges_) && is_.spacing <= DENSE && foot_.gone > 0.25) {
+    // A last one at the very end, if the one before is not there already. It is weaker, as it has less of the way to do. Things with light
+    // and shade are solid, so there is none for them.
+    if ((is_.does != Does::Blend || smudges_) && is_.spacing <= DENSE && is_.tip_light <= 0 && foot_.gone > 0.25) {
         int halvings = foot_.halvings;
         for (double part = foot_.gap; part > 1.4 * foot_.gone; part /= 2) halvings++;
         place(foot_.at, foot_.way, halvings, out);

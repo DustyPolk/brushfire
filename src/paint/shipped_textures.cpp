@@ -22,29 +22,22 @@ Ships texture_brushes() {
         }),
         ship("stucco-wall", SET, "Stucco wall", [](Recipe& r) {
             r.note = "A wall that a trowel has gone over.";
-            r.size = 180;
-            r.hard = 0.2f;
-            r.spacing = 0.12f;
-            r.flow = 0.5f;
-            r.glaze = Glaze::Intense;
+            r.size = 220;
+            r.hard = 0.75f;
+            r.spacing = 0.1f;
             r.grain = source_of("grain-plaster");
-            r.grain_cut = Cut::LinearBurn;
-            r.grain_brightness = 0.2f;
-            r.grain_contrast = 0.4f;
-            r.pressure_opacity = 0.5f;
-            r.mouse_pressure = 1;
+            r.grain_depth = 0;
+            r.grain_light = 0.4f;
+            r.grain_brightness = 0.1f;
         }),
         ship("cobblestones", SET, "Cobblestones", [](Recipe& r) {
             r.note = "Paves the ground with round stones.";
-            r.size = 180;
-            r.hard = 0.4f;
-            r.spacing = 0.12f;
-            r.flow = 0.6f;
+            r.size = 220;
+            r.hard = 0.8f;
+            r.spacing = 0.1f;
             r.grain = source_of("grain-cobblestones");
-            r.grain_cut = Cut::LinearBurn;
-            r.grain_scale = 0.8f;
-            r.grain_brightness = 0.15f;
-            r.grain_contrast = 0.2f;
+            r.grain_depth = 0;
+            r.grain_light = 0.6f;
         }),
         ship("wood-plank", SET, "Wood plank", [](Recipe& r) {
             r.note = "Each stroke is a plank, and its grain follows the stroke.";
@@ -62,8 +55,8 @@ Ships texture_brushes() {
             r.grain_rotation = 1;
             r.grain_scale = 1.5f;
             r.grain_zoom = 0.85f;
-            r.grain_inverted = true;
-            r.grain_depth = 0.45f;
+            r.grain_depth = 0;
+            r.grain_light = 0.5f;
             r.burnt_edges = 0.3f;
             r.stroke_darkness = 0.2f;
             r.stroke_lightness = 0.2f;

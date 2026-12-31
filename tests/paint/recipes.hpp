@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 
+#include "paint/brush.hpp"
 #include "paint/chance.hpp"
 #include "paint/recipe.hpp"
 

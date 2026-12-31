@@ -173,12 +173,16 @@ inline double cut(Cut cut, double a, double m, double depth) {
     return part(a + (r - a) * depth);
 }
 
+// Light and shade: a half leaves paint as it is, 1 makes it white and 0 black, `much` of the way.
+inline double shade(double m, double much) { return (2 * part(m) - 1) * much; }
+inline double shaded(double ink, double white, double shade) { return shade > 0 ? ink + (white - ink) * shade : ink * (1 + shade); }
+
 // What a pixel has gathered of a stroke.
 struct Gathered {
     double amount, color[4], rim;
 };
 // One more stamp on it, which is `t` strong here, grain and all, and `deep` inside.
-inline void lay(Gathered& to, Glaze glaze, const Stamp& stamp, double t, double deep) {
+inline void lay(Gathered& to, Glaze glaze, const Stamp& stamp, double t, double deep, double shade = 0) {
     const bool uniform = glaze == Glaze::Uniform || glaze == Glaze::UniformBlending;
     const double f = double(stamp.flow), o = double(stamp.opacity);
     t = std::min(t * double(stamp.gain), 1.0);
@@ -191,7 +195,7 @@ inline void lay(Gathered& to, Glaze glaze, const Stamp& stamp, double t, double 
         if (to.amount < goal) to.amount += v * (goal - to.amount);
     }
     if (uniform) v *= o;
-    for (int i = 0; i < 4; i++) to.color[i] = to.color[i] * (1 - v) + (i < 3 ? double(stamp.ink[i]) : 1) * v;
+    for (int i = 0; i < 4; i++) to.color[i] = to.color[i] * (1 - v) + (i < 3 ? shaded(double(stamp.ink[i]), 255, shade) : 1) * v;
     to.rim = std::max(to.rim, deep);
 }
 
@@ -279,6 +283,8 @@ inline uint32_t finish(uint32_t before, const Gathered& gathered, bool colors, c
             ink.c[i] = part((colors ? (gathered.color[3] > 0 ? gathered.color[i] / gathered.color[3] : 0) : double(channel(how.paint, i * 8))) / 255);
             below.c[i] = old[3] > 0 ? old[i] / old[3] : 0;
         }
+        const double lit = grain ? shade(*grain * double(how.grain_gain) + double(how.grain_lift), double(how.light)) : 0;
+        for (double& v : ink.c) v = shaded(v, 1, lit);
         if (burnt > 0) {
             const double k = burnt * (1 - smoothstep(0, 0.1 + 0.4 * burnt, e));
             const Color twice = mixed(how.burnt_tone, ink, ink);

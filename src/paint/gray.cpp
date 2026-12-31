@@ -165,6 +165,15 @@ Copies depth_of(const Copies& all) {
     return out;
 }
 
+// The same picture with other numbers in it.
+template <class F> Copies changed(const Copies& all, F f) {
+    const Copies::Level& from = all.levels.front();
+    Copies out;
+    out.levels.push_back(level(from.w, from.h, [&](int x, int y) { return uint16_t(f(uint32_t(from.first()[y * from.stride + x]))); }));
+    while (out.levels.back().w > 1) out.levels.push_back(half_of(out.levels.back()));
+    return out;
+}
+
 float reach_of(const Gray& g) {
     // The faint rim of a soft picture does not count.
     const int w = g.w(), h = g.h();
@@ -205,6 +214,13 @@ const Copies& Gray::grain() const {
 const Copies& Gray::depth() const {
     std::call_once(has_depth_, [&] { depth_ = depth_of(tip()); });
     return depth_;
+}
+const Gray::Lit& Gray::lit() const {
+    std::call_once(has_lit_, [&] {
+        lit_.solid = changed(tip(), [](uint32_t p) { return std::min(4 * p, FULL); });
+        lit_.light = changed(tip(), [](uint32_t p) { return 4 * p > FULL ? (4 * p - FULL + 1) / 3 : 0; });
+    });
+    return lit_;
 }
 float Gray::reach() const {
     std::call_once(has_reach_, [&] { reach_ = reach_of(*this); });

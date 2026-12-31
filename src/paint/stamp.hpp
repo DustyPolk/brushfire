@@ -60,6 +60,8 @@ struct Kit {
     Cut cut = Cut::Multiply;       // what that does to them
     float grain_gain = 1, grain_lift = 0;  // its brightness and contrast: each of its numbers times this, and so much more
     float across = 1, down = 1;    // how far from its middle the tip has anything to the sides and up and down. The sides of its picture are at 1
+    const Copies* light = nullptr; // for a tip that is light and shade. That one and `tip` are the two parts of `Gray::Lit` then
+    float tip_light = 0, grain_light = 0;  // how much lighter and darker the tip and the grain make the paint
 };
 
 // The planes that a brush needs of a tile, AREA numbers each.

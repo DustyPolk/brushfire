@@ -21,6 +21,7 @@ constexpr auto SPEND = std::chrono::milliseconds(4);  // on one picture of the w
 constexpr size_t AT_ONCE = 4;                         // strokes, so that the cores can share them
 constexpr size_t MOST = 32'000'000;                   // bytes to keep. Past that, the strokes that are out of sight go
 constexpr uint32_t LIGHT = 0xececec, BLUE = 0xe09f3f;  // the way the engine writes them. The first one is that of the text
+constexpr uint32_t GRAY = 0xa0a0a0;                   // leaves room for lighter and for darker paint
 
 // Another number for every recipe that paints in another way, whatever they are called. It does not look into the pictures, as those
 // of the app are only made when somebody does.
@@ -96,7 +97,10 @@ Preview stroke_of(const Previews::Want& want) {
         full.charge = full.attack = 1, full.dilution = 0;
         sweep(full, BLUE, 0.3, 0.42);
     }
-    sweep(r, LIGHT, 0, 1);
+    const bool lit = r.does == Does::Paint && !is_wet(r.glaze) && ((r.tip && r.tip_light > 0) || (r.grain && r.grain_light > 0));
+    // The stroke is much smaller here than on the canvas. A grain that goes half of the way with it shows what it is, and is not too fine.
+    if (lit) r.grain_scale *= std::sqrt(float(shown_size(r, row.h) * row.scale) / r.size);
+    sweep(r, lit ? GRAY : LIGHT, 0, 1);
 
     Preview out{pixels_of(want.w, want.scale), pixels_of(want.h, want.scale), {}};
     out.pixels.resize(size_t(out.w) * size_t(out.h));

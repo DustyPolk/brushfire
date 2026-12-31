@@ -100,11 +100,20 @@ inline F8 mean(const Tip& tip, F8 ux, float uy) {
     return sum * (1.0f / 16.0f);
 }
 
+// Light and shade from a picture whose numbers are `m`: 0 where it is half white, up to `much` of the way to white, and as far down to
+// black. And what that makes of paint whose channels go from 0 to 255.
+inline F8 shade_of(F8 m, float much) { return (2.0f * within(m, all(0.0f), all(1.0f)) - 1.0f) * much; }
+inline F8 shaded(F8 ink, F8 shade) { return shade > 0.0f ? ink + (255.0f - ink) * shade : ink + ink * shade; }
+
 // How strong a stamp is at the pixels of a tile: its tip, cut by the grain that goes along with it, times `Stamp::gain`.
 class Strength {
 public:
     // With `rim` it also tells how deep inside of the stamp each pixel is.
     Strength(Patch on, const Kit& kit, const Stamp& stamp, double ox, double oy, bool rim = false);
+
+    // Whether the tip or its grain is light and shade on the paint. `shade` has it for the row that `each` is in.
+    bool shades() const { return tip_light_ > 0 || grain_light_ > 0; }
+    F8 shade(int x) const { return load(shade_ + x); }
 
     // Goes through the pixels that the stamp is on, eight at a time and row by row. `f(at, much, deep)` gets where the first of them
     // is on the tile, and two numbers from 0 to 1 for each: how strong the stamp is, and how deep. Says whether there were any.
@@ -125,18 +134,19 @@ private:
     bool row(int y);
     void round(int y, int from, int to);
     void rim_of_round();
+    void light_up(int y);
 
     Patch on_;
-    std::optional<Reader> tip_, depth_, grain_;
+    std::optional<Reader> tip_, light_, depth_, grain_;
     Tip round_;
     float x_, y_;                              // the middle of a round tip
     float touch_ = 0, line_ = 1, deepest_ = 0;  // and how deep its places are, see `rim_of_round`
     Disc done_;
     Cutter cut_;
-    float grain_depth_, grain_gain_, grain_lift_, gain_;
+    float grain_depth_, grain_gain_, grain_lift_, gain_, tip_light_, grain_light_;
     bool rim_;
     int from_ = 0, to_ = 0;                  // the part of the row that the stamp is on
-    alignas(32) float much_[SIDE], deep_[SIDE] = {};
+    alignas(32) float much_[SIDE], deep_[SIDE] = {}, shade_[SIDE];
 };
 
 }  // namespace paint

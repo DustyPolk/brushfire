@@ -114,6 +114,22 @@ TEST_CASE("a wet brush is shown with some paint that it takes along, also if it 
     }
 }
 
+TEST_CASE("a brush with light and shade is shown in gray, with places that are lighter and places that are darker") {
+    // Its left half is black and the other one white.
+    const auto halves = std::make_shared<const paint::Gray>(2, 1, std::vector<uint8_t>{0, 255});
+    auto grays = [&](const Make& make) {
+        const auto shown = stroke_of(make);
+        int least = 255, most = 0;
+        for (uint32_t p : shown->pixels)
+            if (p >> 24 == 255) least = std::min(least, int(p & 255)), most = std::max(most, int(p & 255));
+        return std::pair{least, most};
+    };
+    const auto lit = grays(brush([&](Recipe& r) { r.size = 200, r.grain = halves, r.grain_depth = 0, r.grain_light = 0.5f, r.grain_scale = 8; }));
+    CHECK(lit.first < 100);
+    CHECK(lit.second > 190);
+    CHECK(grays(brush([&](Recipe& r) { r.size = 200, r.grain_light = 1; })).first > 230);  // without a grain that does nothing
+}
+
 TEST_CASE("many strokes are painted bit by bit, so that nobody has to wait for all of them") {
     std::vector<Previews::Want> many;
     for (int i = 0; i < 60; i++) many.push_back({round(float(20 + i)), WIDE, HIGH, 4});

@@ -61,6 +61,14 @@ public:
     // paint a place has, the nearer it is to none, so this goes evenly down to the end of a soft tip as well. For the edges
     // of wet and burnt strokes. It lies like `tip()`, but has fewer texels.
     const Copies& depth() const;
+    // For a tip that is light and shade on the paint. The lowest quarter of its numbers is the edge of the thing in the picture, and
+    // from there on it is solid. Both lie like `tip()`, which is a quarter of `solid` and three of `light`. In that one alone a light
+    // thing would have a dark rim, as its smaller copies mix it with the nothing beside it.
+    struct Lit {
+        Copies solid;  // how solid each place is
+        Copies light;  // how light it is, times how solid
+    };
+    const Lit& lit() const;
     // How far the picture reaches from its middle, as a part of half its longer side: 1 for a disc that touches the
     // sides. The ring around the pointer goes by this.
     float reach() const;
@@ -69,10 +77,11 @@ private:
     int w_, h_;
     std::string name_;
     mutable std::function<std::vector<uint8_t>()> make_;
-    mutable std::once_flag has_pixels_, has_tip_, has_grain_, has_depth_, has_reach_;
+    mutable std::once_flag has_pixels_, has_tip_, has_grain_, has_depth_, has_lit_, has_reach_;
     mutable std::vector<uint8_t> pixels_;
     mutable uint64_t print_ = 0;
     mutable Copies tip_, grain_, depth_;
+    mutable Lit lit_;
     mutable float reach_ = 0;
 };
 using Picture = Shared<Gray>;

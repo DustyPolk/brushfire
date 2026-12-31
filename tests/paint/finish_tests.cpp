@@ -85,7 +85,7 @@ TEST_CASE("each pixel becomes what the formulas say, whatever is turned on") {
         how.second = Cut(any.whole(0, CUTS - 1)), how.cut = Cut(any.whole(0, CUTS - 1));
         // Each pixel sees one texel of the grain.
         if (grainy) how.grain = &grain, how.lies = {1, 0, 0, 1}, how.grain_x = u, how.grain_y = v;
-        how.depth = any.part(), how.grain_gain = any.real(-2, 2), how.grain_lift = any.real(-1, 1);
+        how.depth = any.part(), how.light = any.part(), how.grain_gain = any.real(-2, 2), how.grain_lift = any.real(-1, 1);
         if (rough) how.paper = {paper.data(), any.real(0.3f, 2)};
         how.level = any.one_in(2) ? 0 : any.real(0, 0.99f), how.sharp = any.real(0, 20);
         const Patch on = any.one_in(2) ? ALL : any_patch(any);

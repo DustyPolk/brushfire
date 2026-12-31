@@ -20,6 +20,7 @@ struct Finish {
     const Copies* grain = nullptr;  // only one that lies still on the canvas
     Cut cut = Cut::Multiply;
     float depth = 1, grain_gain = 1, grain_lift = 0;
+    float light = 0;              // how much lighter and darker the grain makes the paint, see `shade_of`
     Turned lies;                  // from the canvas to pixels of the grain, those of the first of its copies
     double grain_x = 0, grain_y = 0;  // the pixel of the grain at the corner of the tile
     // What is covered less than the level is cut away, 0 for none. The edge is as steep as that, and at least so steep that bare
