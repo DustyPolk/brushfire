@@ -232,7 +232,7 @@ Box unpack_brushes(std::span<const uint8_t> data) {
 
 Box open_brushes(std::span<const uint8_t> data, const std::string& name) {
     if (is_ours(data)) return unpack_brushes(data);
-    if (is_procreate(data)) return for_a_mouse(from_procreate(data));
+    if (is_procreate(data)) return for_a_mouse(from_procreate(data, name));
     if (is_photoshop(data)) return for_a_mouse(from_photoshop(data, name));
     if (is_gimp(data)) return for_a_mouse(from_gimp(data, name));
     Decoded picture;

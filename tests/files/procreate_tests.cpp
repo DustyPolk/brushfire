@@ -57,12 +57,13 @@ std::vector<Part> parts(const std::string& folder, Values values, std::vector<Pa
 }
 Bytes brush(Values values, std::vector<Part> pictures = {}) { return zip(parts("", std::move(values), std::move(pictures))); }
 
+Box opened(std::span<const uint8_t> file) { return from_procreate(file, "My file"); }
 Recipe read(Values values, std::vector<Part> pictures = {}) {
-    Box box = from_procreate(brush(std::move(values), std::move(pictures)));
+    Box box = opened(brush(std::move(values), std::move(pictures)));
     REQUIRE(box.brushes.size() == 1);
     return box.brushes[0].recipe;
 }
-Lines lost(Values values, std::vector<Part> pictures = {}) { return from_procreate(brush(std::move(values), std::move(pictures))).left_out; }
+Lines lost(Values values, std::vector<Part> pictures = {}) { return opened(brush(std::move(values), std::move(pictures))).left_out; }
 
 Lines names_in(const Box& box) {
     Lines out;
@@ -84,7 +85,7 @@ TEST_CASE("a brush of Procreate keeps its name, its maker and what means the sam
                               {"dynamicsPressureOpacityTransfer", {0.6}}, {"dynamicsPressureOpacity", {0.7}}, {"shapeFlipXJitter", {true}},
                               {"oriented", {true}}});
     CHECK(is_procreate(file));
-    const Box box = from_procreate(file);
+    const Box box = opened(file);
     CHECK(box.name == "");
     CHECK(box.left_out.empty());
     REQUIRE(box.brushes.size() == 1);
@@ -395,7 +396,7 @@ TEST_CASE("a second brush comes along, with its own tip and at its own size") {
     const Values two{{"name", {"Grit"}}, {"maxSize", {1.5}}, {"plotSpacing", {0.6}}, {"plotSpacingVersion", {1.0}}};
     std::vector<Part> all = parts("", one, {{"Shape.png", png(2, 2, {1, 2, 3, 4})}});
     for (Part& p : parts("Sub01/", two, {TIP})) all.push_back(std::move(p));
-    const Box box = from_procreate(zip(all));
+    const Box box = opened(zip(all));
     REQUIRE(names_in(box) == Lines{"Rough edge"});
     CHECK(box.left_out.empty());
     const Recipe& r = box.brushes[0].recipe;
@@ -407,7 +408,7 @@ TEST_CASE("a second brush comes along, with its own tip and at its own size") {
     CHECK(r.second_cut == paint::Cut::HardMix);
     // Two brushes that lie on each other like layers cannot do so here where only the second one paints.
     all[0].data = settings({{"name", {"Rough edge"}}});
-    const Box normal = from_procreate(zip(all));
+    const Box normal = opened(zip(all));
     CHECK(normal.brushes[0].recipe.second_cut == paint::Cut::Screen);
     CHECK(normal.left_out == Lines{"Rough edge: its second brush only shows where the first one paints"});
 }
@@ -416,7 +417,7 @@ TEST_CASE("how a brush was when it was last reset does not count") {
     std::vector<Part> all = parts("Reset/", {{"name", {"Old"}}}, {TIP});
     for (Part& p : parts("", {{"name", {"New"}}})) all.push_back(std::move(p));
     for (Part& p : parts("Reset/Sub01/", {{"name", {"Older"}}})) all.push_back(std::move(p));
-    const Box box = from_procreate(zip(all));
+    const Box box = opened(zip(all));
     CHECK(names_in(box) == Lines{"New"});
     CHECK(!box.brushes[0].recipe.tip);
     CHECK(!box.brushes[0].recipe.second);
@@ -432,7 +433,7 @@ TEST_CASE("a set comes with its name and in its order, and tells which of its br
     all.push_back({"brushset.plist", samples::written({Values{{"name", {"My inks"}}, {"brushes", {order}}}})});
     const Bytes file = zip(all);
     CHECK(is_procreate(file));
-    const Box box = from_procreate(file);
+    const Box box = opened(file);
     CHECK(box.name == "My inks");
     CHECK(names_in(box) == Lines{"Ink C", "Ink A", "Ink E"});  // one that the list does not know comes last
     REQUIRE(box.left_out.size() == 2);
@@ -448,13 +449,13 @@ TEST_CASE("the list of a set may be in XML, and the brushes come without it too"
                             "<array><string>B</string><string>A</string></array>"
                             "<key>name</key><string>Ink &amp; Wash</string></dict></plist>";
     all.push_back({"Set/brushset.plist", {xml.begin(), xml.end()}});
-    Box box = from_procreate(zip(all));
+    Box box = opened(zip(all));
     CHECK(box.name == "Ink & Wash");
     CHECK(names_in(box) == Lines{"B", "A"});
     CHECK(box.left_out.empty());
     all.back().data.resize(100);
-    box = from_procreate(zip(all));
-    CHECK(box.name == "");
+    box = opened(zip(all));
+    CHECK(box.name == "My file");
     CHECK(names_in(box) == Lines{"A", "B"});
     CHECK(box.left_out == Lines{"The name of the set and the order of its brushes could not be read"});
 }
@@ -471,25 +472,26 @@ TEST_CASE("a set may be a file full of brush files, and what macOS puts into it 
                            {"Pack/Cut.brush", cut},
                            {"Pack/Empty.brush", zip({})}});
     CHECK(is_procreate(set));
-    const Box box = from_procreate(set);
+    const Box box = opened(set);
+    CHECK(box.name == "My file");
     CHECK(names_in(box) == Lines{"Second", "One"});  // one without a name of its own is called like its file
     CHECK(box.left_out == Lines{"Cut.brush could not be read: it is damaged", "Empty.brush could not be read: there is no brush in it"});
     // Files in files, but not without end.
     Bytes deep = brush({{"name", {"Deep"}}});
-    CHECK(names_in(from_procreate(zip({{"a.brushset", zip({{"b.brush", deep}})}}))) == Lines{"Deep"});
+    CHECK(names_in(opened(zip({{"a.brushset", zip({{"b.brush", deep}})}}))) == Lines{"Deep"});
     for (int i = 0; i < 10; i++) deep = zip({{"x.brush", deep}});
-    CHECK(fault([&] { from_procreate(deep); }) == "it is nested too deeply");
+    CHECK(fault([&] { opened(deep); }) == "it is nested too deeply");
 }
 
 TEST_CASE("the first 512 brushes of a file are read, and it is told if there are more") {
     // Broken ones count too.
     std::vector<Part> all{{"A/Brush.archive", {1, 2, 3}}};
     for (int i = 1; i < 512; i++) all.push_back(parts("B" + std::to_string(i) + "/", {})[0]);
-    CHECK(from_procreate(zip(all)).brushes.size() == 511);
-    CHECK(from_procreate(zip(all)).left_out.size() == 1);
+    CHECK(opened(zip(all)).brushes.size() == 511);
+    CHECK(opened(zip(all)).left_out.size() == 1);
     all.push_back(parts("C/", {})[0]);
     all.push_back({"D.brush", brush({})});
-    const Box box = from_procreate(zip(all));
+    const Box box = opened(zip(all));
     CHECK(box.brushes.size() == 511);
     CHECK(box.left_out == Lines{"Brush 1 could not be read: it is damaged", "Only the first 512 brushes were read"});
 }
@@ -498,7 +500,7 @@ TEST_CASE("brushes of a set that have the same grain share one picture") {
     std::vector<Part> all;
     for (const char* name : {"A", "B"})
         for (Part& p : parts(std::string(name) + "/", {{"name", {name}}}, {GRAIN})) all.push_back(std::move(p));
-    const Box box = from_procreate(zip(all));
+    const Box box = opened(zip(all));
     CHECK(box.brushes[0].recipe.grain.get() == box.brushes[1].recipe.grain.get());
 }
 
@@ -526,7 +528,7 @@ TEST_CASE("what does nothing in Procreate either is not told") {
 TEST_CASE("names of folders and brushes may be odd") {
     const Lines folders{"../../etc/", "/", "a//b/", "C:\\Brushes/", "\xff\xfe/", std::string(300, 'x') + "/"};
     for (const std::string& folder : folders) {
-        const Box box = from_procreate(zip(parts(folder, {{"name", {"Ink"}}}, {TIP})));
+        const Box box = opened(zip(parts(folder, {{"name", {"Ink"}}}, {TIP})));
         CHECK(names_in(box) == Lines{"Ink"});
         CHECK(box.brushes[0].recipe.tip);
     }
@@ -545,17 +547,17 @@ TEST_CASE("only files with brushes of Procreate in them are taken for such") {
     CHECK(!is_procreate(TIP.data));
     CHECK(!is_procreate(zip({{"brushes.json", {'{', '}'}}, {"pictures/0.png", TIP.data}})));
     CHECK(!is_procreate(zip({{"__MACOSX/._Brush.archive", {1}}})));
-    CHECK(fault([] { from_procreate(TIP.data); }) == "it is damaged");
-    CHECK(fault([] { from_procreate(zip({{"notes.txt", {'x'}}})); }) == "there is no brush in it");
+    CHECK(fault([] { opened(TIP.data); }) == "it is damaged");
+    CHECK(fault([] { opened(zip({{"notes.txt", {'x'}}})); }) == "there is no brush in it");
     const Bytes other = samples::written({Values{{"$objects", {Plist::List{{"$null"}}}}}});
-    CHECK(fault([&] { from_procreate(zip({{"Brush.archive", other}})); }) == "there is no brush in it");
+    CHECK(fault([&] { opened(zip({{"Brush.archive", other}})); }) == "there is no brush in it");
 }
 
 TEST_CASE("a picture that says it is bigger than any brush needs is refused before room is taken for it") {
     Bytes liar = png(4, 4, std::vector<uint8_t>(16, 255));
     for (size_t at : {18, 22}) liar[at] = 0xea, liar[at + 1] = 0x60;  // 60000 by 60000 pixels
-    CHECK(!fault([&] { from_procreate(brush({}, {{"Shape.png", liar}})); }).empty());
-    CHECK(!fault([&] { from_procreate(brush({}, {{"Grain.png", liar}})); }).empty());
+    CHECK(!fault([&] { opened(brush({}, {{"Shape.png", liar}})); }).empty());
+    CHECK(!fault([&] { opened(brush({}, {{"Grain.png", liar}})); }).empty());
 }
 
 TEST_CASE("numbers beyond all reason are kept within the limits") {
@@ -584,7 +586,7 @@ TEST_CASE("numbers beyond all reason are kept within the limits") {
 TEST_CASE("a brush that was cut off or changed is read or refused, and nothing worse") {
     const Values values{{"name", {"Dry ink"}}, {"dynamicsPressureSize", {0.5}}, {"dynamicsPressureSizeCurve", curve({"{0, 0}", "{1, 1}"})}};
     const Bytes inner = settings(values), whole = brush(values, {TIP, GRAIN});
-    for (size_t n = 0; n < whole.size(); n++) CHECK(!fault([&] { from_procreate({whole.data(), n}); }).empty());
+    for (size_t n = 0; n < whole.size(); n++) CHECK(!fault([&] { opened({whole.data(), n}); }).empty());
     // A ZIP file knows when a part was changed. So the settings and the pictures are changed before they get into one.
     std::mt19937 random(13);
     auto harmed = [&](Bytes data) {
@@ -593,8 +595,8 @@ TEST_CASE("a brush that was cut off or changed is read or refused, and nothing w
     };
     size_t fine = 0;
     for (int i = 0; i < 3000; i++) {
-        fine += fault([&] { from_procreate(harmed(whole)); }).empty();
-        fine += fault([&] { from_procreate(zip({{"Brush.archive", harmed(inner)}, {"Shape.png", harmed(TIP.data)}})); }).empty();
+        fine += fault([&] { opened(harmed(whole)); }).empty();
+        fine += fault([&] { opened(zip({{"Brush.archive", harmed(inner)}, {"Shape.png", harmed(TIP.data)}})); }).empty();
     }
     CHECK(fine > 0);
 }

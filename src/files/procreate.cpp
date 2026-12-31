@@ -345,10 +345,11 @@ bool is_brush_file(std::string_view part) { return part.ends_with(".brush") || p
 
 class Reader {
 public:
-    Box all(std::span<const uint8_t> data) {
+    Box all(std::span<const uint8_t> data, const std::string& name) {
         take(data, "", 0);
         if (box_.brushes.empty()) throw BadFile(why_);
         if (sets_.size() == 1) box_.name = sets_[0];
+        if (box_.name.empty() && box_.brushes.size() > 1) box_.name = name;  // files that were packed together by hand have no list
         return std::move(box_);
     }
 
@@ -795,6 +796,6 @@ bool is_procreate(std::span<const uint8_t> data) {
     }
 }
 
-Box from_procreate(std::span<const uint8_t> data) { return Reader().all(data); }
+Box from_procreate(std::span<const uint8_t> data, const std::string& name) { return Reader().all(data, name); }
 
 }  // namespace files

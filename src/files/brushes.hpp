@@ -36,7 +36,7 @@ Box load_brushes(const std::string& path);
 
 // The parts of that, each with a file of its own.
 bool is_procreate(std::span<const uint8_t> data);
-Box from_procreate(std::span<const uint8_t> data);  // a brush or a set
+Box from_procreate(std::span<const uint8_t> data, const std::string& name);  // a brush or a set
 bool is_photoshop(std::span<const uint8_t> data);
 Box from_photoshop(std::span<const uint8_t> data, const std::string& name);
 bool is_gimp(std::span<const uint8_t> data);
