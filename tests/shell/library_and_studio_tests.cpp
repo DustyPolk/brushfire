@@ -141,7 +141,9 @@ TEST_CASE("whoever is cut off while a brush is changed in the studio finds it in
     Hidden d;
     d.open_library(folder / "brushes");
     CHECK(d.app.library.search("Half done").size() == 1);
-    CHECK(d.app.library.search("Ink").size() == 1);
+    REQUIRE(d.app.library.find("ink"));
+    CHECK(d.app.library.find("ink")->brush.make->name == "Ink");
+    CHECK(d.app.library.count() == paint::shipped_brushes().size() + 1);
 }
 
 TEST_CASE("a picture that is dropped on the studio is for its brush, and brushes go into the library") {
