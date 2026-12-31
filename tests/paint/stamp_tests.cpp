@@ -38,10 +38,10 @@ struct Gathered {
     bool operator==(const Gathered&) const = default;
 };
 // What one stamp covers of a tile that was empty.
-std::vector<float> covered(const Kit& kit, const Stamp& s, double ox = 0, double oy = 0) {
-    Gathered t;
-    lay_stamp(t.planes(), ALL, kit, s, ox, oy);
-    return t.amount;
+std::vector<float> covered(const Kit& kit, const Stamp& s) {
+    std::vector<float> amount(AREA);
+    lay_stamp({amount.data()}, ALL, kit, s, 0, 0);
+    return amount;
 }
 double sum(const std::vector<float>& all) {
     double out = 0;
@@ -69,11 +69,12 @@ double cloud(double x, double y) {
 
 TEST_CASE("a round stamp covers what a dab does, bit for bit") {
     Any any;
+    const std::vector<float> parts = any.parts(2 * AREA);
     for (int turn = 0; turn < 200; turn++) {
         const Tip tip = any.one_in(10) ? PIXEL : tip_of(any.real(0.1f, turn % 2 ? 250.0f : 8.0f), any.one_in(3) ? 1 : any.real(0, 1));
         Stamp s = round_at(any.real(-80, 336), any.real(-80, 336), tip);
         s.flow = any.one_in(3) ? 1 : any.real(0.01f, 1), s.opacity = any.one_in(3) ? 1 : any.real(0.01f, 1), s.halvings = any.whole(0, 3);
-        std::vector<float> here = any.parts(), there = here;
+        std::vector<float> here = any.some(parts), there = here;
         lay_stamp({here.data()}, ALL, {}, s, 0, 0);
         lay_dab(there.data(), ALL, {float(s.x), float(s.y), tip, s.flow, s.opacity, s.halvings}, {});
         CHECK((here == there));
@@ -84,6 +85,7 @@ TEST_CASE("a stamp leaves on each pixel what the formulas say") {
     Any any;
     // Each pixel sees one texel of both pictures, so nothing is lost between them.
     const Picture tip = any.picture(256, 256), grain = any.picture(256, 256);
+    const std::vector<float> parts = any.parts(6 * AREA);
     for (int turn = 0; turn < 90; turn++) {
         const int dx = any.whole(-60, 60), dy = any.whole(-60, 60), gx = any.whole(0, 255), gy = any.whole(0, 255);
         const bool colors = any.one_in(2), rims = any.one_in(2), grainy = any.one_in(2);
@@ -94,7 +96,7 @@ TEST_CASE("a stamp leaves on each pixel what the formulas say") {
         s.gain = any.one_in(2) ? 1 : any.real(1, 20), s.depth = any.part();
         for (float& v : s.ink) v = any.real(0, 255);
         s.grain = {1, 0, 0, 1}, s.grain_x = float(gx), s.grain_y = float(gy);
-        Gathered tile{any.parts(), any.parts(4 * AREA), any.parts()};
+        Gathered tile{any.some(parts), any.some(parts, 4 * AREA), any.some(parts)};
         const Gathered before = tile;
         lay_stamp(tile.planes(colors, rims), ALL, kit, s, 0, 0);
 
@@ -241,6 +243,7 @@ TEST_CASE("it does not matter how the canvas is cut into tiles") {
 TEST_CASE("only the patch is changed, and there it is the same as without one") {
     Any any;
     const Picture tip = any.picture(90, 90);
+    const std::vector<float> parts = any.parts(6 * AREA);
     const Kit kit{Glaze::Uniform, &tip->tip(), &tip->depth()};
     for (int turn = 0; turn < 40; turn++) {
         const int x0 = any.whole(0, 255), y0 = any.whole(0, 255), x1 = any.whole(x0 + 1, 256), y1 = any.whole(y0 + 1, 256);
@@ -248,7 +251,7 @@ TEST_CASE("only the patch is changed, and there it is the same as without one") 
         s.round = tip_of(80, 0.4f);
         Kit with = kit;
         if (turn % 2) with.tip = with.depth = nullptr;
-        const Gathered before{any.parts(), any.parts(4 * AREA), any.parts()};
+        const Gathered before{any.some(parts), any.some(parts, 4 * AREA), any.some(parts)};
         Gathered part = before, all = before;
         lay_stamp(part.planes(true, true), {x0, y0, x1, y1}, with, s, 0, 0);
         lay_stamp(all.planes(true, true), ALL, with, s, 0, 0);

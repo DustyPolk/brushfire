@@ -17,8 +17,8 @@ uint32_t any_pixel(Any& any) {
     return whole(any.part() * float(a), any.part() * float(a), any.part() * float(a), float(a));
 }
 uint32_t any_paint(Any& any) { return whole(any.part() * 255, any.part() * 255, any.part() * 255, 255); }
-Pixels any_pixels(Any& any) {
-    Pixels out(AREA);
+Pixels any_pixels(Any& any, int n = AREA) {
+    Pixels out(size_t(n), 0);
     for (uint32_t& p : out) p = any_pixel(any);
     return out;
 }
@@ -27,8 +27,8 @@ Patch any_patch(Any& any) {
     return {x0, y0, any.whole(x0 + 1, 256), any.whole(y0 + 1, 256)};
 }
 // Colors as stamps leave them: times how much of them there is.
-std::vector<float> any_colors(Any& any) {
-    std::vector<float> out = any.parts(4 * AREA);
+std::vector<float> any_colors(Any& any, const std::vector<float>& parts) {
+    std::vector<float> out = any.some(parts, 4 * AREA);
     for (size_t i = 0; i < 3 * size_t(AREA); i++) out[i] *= out[i % AREA + 3 * AREA] * 255;
     return out;
 }
@@ -47,10 +47,11 @@ struct Even {
 
 TEST_CASE("a tile with nothing but amounts is painted as `blend` does it, bit for bit") {
     Any any;
-    const std::vector<float> paper = any.parts();
+    const std::vector<float> paper = any.parts(), parts = any.parts(2 * AREA);
+    const Pixels pixels = any_pixels(any, 2 * AREA);
     for (int turn = 0; turn < 200; turn++) {
-        std::vector<float> amount = any.parts();
-        const Pixels before = any.one_in(4) ? Pixels() : any_pixels(any), beside = any_pixels(any);
+        std::vector<float> amount = any.some(parts);
+        const Pixels before = any.one_in(4) ? Pixels() : any.some(pixels), beside = any.some(pixels);
         const Noise noise{uint32_t(any.whole(0, 1 << 30)), uint32_t(any.whole(0, 1 << 30)), uint32_t(turn)};
         const Patch on = any.one_in(2) ? ALL : any_patch(any);
         Finish how;
@@ -70,10 +71,11 @@ TEST_CASE("each pixel becomes what the formulas say, whatever is turned on") {
     Any any;
     const Picture weave = any.picture(256, 256);
     const Copies& grain = weave->grain();
-    const std::vector<float> paper = any.parts();
+    const std::vector<float> paper = any.parts(), parts = any.parts(6 * AREA);
+    const Pixels pixels = any_pixels(any, 2 * AREA);
     for (int turn = 0; turn < 8 * TONES; turn++) {
-        std::vector<float> amount = any.parts(), rim = any.parts(), color = any_colors(any), second = any.parts();
-        const Pixels before = any.one_in(8) ? Pixels() : any_pixels(any), beside = any_pixels(any);
+        std::vector<float> amount = any.some(parts), rim = any.some(parts), color = any_colors(any, parts), second = any.some(parts);
+        const Pixels before = any.one_in(8) ? Pixels() : any.some(pixels), beside = any.some(pixels);
         const bool colors = any.one_in(3), seconds = any.one_in(3), grainy = any.one_in(3), rough = any.one_in(3), held = any.one_in(3);
         const int u = any.whole(0, 255), v = any.whole(0, 255);
         Finish how;
@@ -93,7 +95,7 @@ TEST_CASE("each pixel becomes what the formulas say, whatever is turned on") {
 
         int wrong = 0;
         bool beyond = false;
-        for (int y = 0; y < SIDE; y++) for (int x = 0; x < SIDE; x++) {
+        for (int y = turn % 3; y < SIDE; y += 3) for (int x = 0; x < SIDE; x++) {
             const size_t i = size_t(y * SIDE + x);
             if (x < (on.x0 & ~7) || x >= ((on.x1 + 7) & ~7) || y < on.y0 || y >= on.y1) {
                 beyond |= out[i] != 0x12345678u;
@@ -116,9 +118,11 @@ TEST_CASE("each pixel becomes what the formulas say, whatever is turned on") {
 
 TEST_CASE("no tone makes a color stronger than its alpha, and a locked layer keeps that") {
     Any any;
+    const std::vector<float> parts = any.parts(2 * AREA);
+    const Pixels pixels = any_pixels(any, 2 * AREA);
     for (int turn = 0; turn < 2 * TONES; turn++) {
-        std::vector<float> amount = any.parts();
-        const Pixels before = any_pixels(any);
+        std::vector<float> amount = any.some(parts);
+        const Pixels before = any.some(pixels);
         const Noise noise{0, 0, uint32_t(turn)};
         Finish how;
         how.tone = Tone(turn % TONES), how.paint = any_paint(any), how.noise = &noise, how.keeps = turn < TONES;

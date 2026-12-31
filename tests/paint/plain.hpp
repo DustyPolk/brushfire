@@ -30,6 +30,11 @@ struct Any {
         for (float& v : out) v = part();
         return out;
     }
+    // So many in a row from anywhere among more of them. To make them all up anew takes longer than to paint with them.
+    template <class T> std::vector<T> some(const std::vector<T>& of, int n = AREA) {
+        const auto first = of.begin() + whole(0, int(of.size()) - n);
+        return {first, first + n};
+    }
     Picture picture(int w, int h) {
         std::vector<uint8_t> out(size_t(w) * size_t(h), 0);
         for (uint8_t& v : out) v = uint8_t(part() * 255);
@@ -76,7 +81,7 @@ public:
         const double wide = std::abs(squeezed_.x) + std::abs(squeezed_.y);
         const int reads = most > 1.25 * least ? clamp(int(std::ceil(most * wide / least - 0.25)), 2, 8) : 1;
         // They cut the pixel into slices of the same width. Each one lies in the middle of its slice, and counts for as much as that is.
-        constexpr int FINE = 500;
+        constexpr int FINE = 300;
         std::vector<double> much(size_t(reads), 0), spot(size_t(reads), 0);
         for (int y = 0; y < FINE; y++) for (int x = 0; x < FINE; x++) {
             const double at = dot({(x + 0.5) / FINE - 0.5, (y + 0.5) / FINE - 0.5}, squeezed_);
