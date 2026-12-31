@@ -17,6 +17,20 @@ namespace {
 
 Mods mods_of(SDL_Keymod bits) { return {(bits & SDL_KMOD_CTRL) != 0, (bits & SDL_KMOD_SHIFT) != 0, (bits & SDL_KMOD_ALT) != 0}; }
 
+// What a key of the number pad means, if it does not write anything. Without Num Lock most of them move the caret.
+uint32_t key_of(const SDL_KeyboardEvent& e) {
+    if (e.key == SDLK_KP_ENTER) return KEY_ENTER;
+    if (e.mod & SDL_KMOD_NUM) return e.key;
+    switch (e.key) {
+        case SDLK_KP_1: return KEY_END;
+        case SDLK_KP_4: return KEY_LEFT;
+        case SDLK_KP_6: return KEY_RIGHT;
+        case SDLK_KP_7: return KEY_HOME;
+        case SDLK_KP_PERIOD: return KEY_DELETE;
+        default: return e.key;
+    }
+}
+
 std::optional<Button> button_of(Uint8 n) {
     switch (n) {
         case SDL_BUTTON_LEFT: return Button::Left;
@@ -133,7 +147,7 @@ void Input::pass(App& a, const SDL_Event& e) {
             // It goes to where the pointer was last. The place that the event tells is not always right.
             if (const auto p = a.pointer) a.wheel(double(e.wheel.x), double(e.wheel.y), {.x = p->x, .y = p->y, .at_ns = e.wheel.timestamp});
             break;
-        case SDL_EVENT_KEY_DOWN: a.key(e.key.key == SDLK_KP_ENTER ? KEY_ENTER : e.key.key, mods_of(e.key.mod), e.key.repeat); break;
+        case SDL_EVENT_KEY_DOWN: a.key(key_of(e.key), mods_of(e.key.mod), e.key.repeat); break;
         case SDL_EVENT_KEY_UP: a.key_up(e.key.key, mods_of(e.key.mod)); break;
         case SDL_EVENT_TEXT_INPUT:
             if (e.text.text) a.write(e.text.text);

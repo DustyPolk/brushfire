@@ -352,6 +352,28 @@ TEST_CASE("enter on the number pad does what the other one does") {
     CHECK(t.a.wish == Wish::Save);
 }
 
+TEST_CASE("without Num Lock the number pad moves in what is typed") {
+    Tester t;
+    t.a.open_library();
+    click_on(t.a, Panel::Library, {What::Search});
+    t.a.write("nd");
+    auto types_after = [&](SDL_Keycode key, const char* text) {
+        t.key_down(key, 0);
+        t.a.write(text);
+        return t.a.browse.search.text;
+    };
+    CHECK(types_after(SDLK_KP_7, "a") == "and");
+    CHECK(types_after(SDLK_KP_1, "y") == "andy");
+    CHECK(types_after(SDLK_KP_4, "r") == "andry");
+    CHECK(types_after(SDLK_KP_6, "!") == "andry!");
+    t.key_down(SDLK_KP_7, 0);
+    CHECK(types_after(SDLK_KP_PERIOD, "l") == "lndry!");
+    // With it they write digits, which come by themselves.
+    t.key_down(SDLK_KP_7, SDL_KMOD_NUM);
+    t.a.write("7");
+    CHECK(t.a.browse.search.text == "l7ndry!");
+}
+
 TEST_CASE("brackets with alt or shift come through") {
     Tester t;
     paint::Brush& ink = set(t.a, Tool::Ink);
