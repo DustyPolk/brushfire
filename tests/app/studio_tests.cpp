@@ -322,6 +322,19 @@ TEST_CASE("what is typed is no command") {
     CHECK(b.s().typing->line.text == "[]+- 5");
 }
 
+TEST_CASE("keys with Ctrl are for what is typed, and not for the brush") {
+    Bench b;
+    b.click(b.on_slider(b.find("fall_off"), 1));
+    b.click(On{W::Title});
+    b.type("Wet sotf");
+    b.key(KEY_BACKSPACE, {.ctrl = true});
+    b.type("ink");
+    for (const char key : std::string("zyxc0")) b.key(uint8_t(key), {.ctrl = true});
+    CHECK(b.value("fall_off") == 1);
+    b.key(KEY_ENTER);
+    CHECK(b.recipe().name == "Wet ink");
+}
+
 TEST_CASE("few choices are buttons, and many are in a list that opens") {
     Bench b("ink");
     const size_t few = b.find("glaze"), many = b.find("blend_mode");

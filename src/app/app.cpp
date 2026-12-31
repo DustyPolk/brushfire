@@ -543,20 +543,24 @@ void App::key(uint32_t key, Mods mods, bool again) {
         if (key == KEY_ESCAPE) answer(2);
         return;
     }
+    // Only the desk knows what is in the clipboard. It writes that into the line, which may be one of the studio.
+    if (is_writing() && !away && mods.ctrl && key == 'v') {
+        wish = Wish::Paste;
+        return;
+    }
     if (to_studio([&] { studio->key(key, mods, again); })) return;
     if (away) {
         if (key == KEY_ESCAPE) wish = Wish::StopPicking;
         return;
     }
     if (is_writing()) {
-        const bool is_command = mods.ctrl && key < KEY_NAMELESS && key != 'a';
         if (key == KEY_ENTER) take_found();
-        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE || is_command) end_naming(key != KEY_ESCAPE);
+        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE) end_naming(key != KEY_ESCAPE);
         else {
             typed().key(key, mods);
             has_typed();
         }
-        if (!is_command) return;
+        return;
     }
     const Point m = middle();
     if (key == '=' || key == '+' || key == KEY_PAD_PLUS) return zoom_by(1.25, m.x, m.y);

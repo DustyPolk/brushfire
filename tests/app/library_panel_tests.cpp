@@ -290,6 +290,28 @@ TEST_CASE("the search looks through all sets, and what is typed there is no comm
     CHECK_FALSE(s.is_open());
 }
 
+TEST_CASE("keys with Ctrl are for the line that is typed, and not for the drawing or the brush") {
+    Somebody s;
+    App& a = s.app;
+    drag(a, 100, 300, 200, 300);
+    const uint64_t drawn = state(a);
+    s.click(SEARCH);
+    s.type("set sotf");
+    a.key(KEY_BACKSPACE, {.ctrl = true}, false);
+    s.type("b");
+    for (const char key : std::string("zyxcsdnqb0-")) with_ctrl(a, uint8_t(key));
+    CHECK(a.browse.search.text == "set b");
+    CHECK(a.is_writing());
+    CHECK_FALSE(a.studio);
+    CHECK(state(a) == drawn);
+    CHECK(a.wish == Wish::Nothing);
+    CHECK(a.camera == paint::Camera{});
+    // All of it is marked, and the next letter takes its place.
+    with_ctrl(a, 'a');
+    s.type("c1");
+    CHECK(a.shown_brushes() == Ids{"c1"});
+}
+
 TEST_CASE("whoever clicks on a brush that was found takes it, and finds it in its set after the search") {
     Somebody s;
     s.click(SEARCH);

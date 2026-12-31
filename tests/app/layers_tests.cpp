@@ -261,13 +261,8 @@ TEST_CASE("a name that is being typed can be kept in many ways, or given up") {
     CHECK(!a.naming);
     press_twice(a, id);
     a.write("ink");
-    // The key that commands are held with is no command yet.
-    a.key(KEY_CTRL, {.ctrl = true}, false);
-    CHECK(a.naming);
-    with_ctrl(a, 's');
+    plain(a, KEY_TAB);
     CHECK(all_names(a) == "Layer 1;ink;");
-    CHECK(a.wish == Wish::Save);
-    a.wish = Wish::Nothing;
     a.has_saved("/tmp/x.brushfire");
     press_twice(a, id);
     a.write("last");
@@ -346,6 +341,29 @@ TEST_CASE("a line of text is written and changed letter by letter") {
     CHECK(l.caret == 0);
     for (int i = 0; i < 200; i++) l.write("é");
     CHECK(l.text.size() == 2 * 80);
+}
+
+TEST_CASE("with Ctrl, a line of text is changed word by word") {
+    constexpr Mods CTRL{.ctrl = true};
+    Line l = Line::of("soft  über brush");
+    l.key(KEY_HOME, {});
+    l.key(KEY_RIGHT, CTRL);
+    CHECK(l.caret == 4);
+    l.key(KEY_RIGHT, CTRL);
+    l.key(KEY_BACKSPACE, CTRL);
+    CHECK(l.text == "soft   brush");
+    l.key(KEY_BACKSPACE, CTRL);
+    CHECK(l.text == " brush");
+    l.key(KEY_BACKSPACE, CTRL);
+    l.key(KEY_DELETE, CTRL);
+    CHECK(l.text.empty());
+}
+
+TEST_CASE("a line that is marked stays if nothing is written that can be in it") {
+    Line l = Line::of("soft");
+    l.write("");
+    l.write("\n");
+    CHECK(l == Line::of("soft"));
 }
 
 TEST_CASE("K and the button lock the layer, and the app says why nothing can be erased there") {

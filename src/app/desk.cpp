@@ -15,6 +15,7 @@
 #include "files/brushes.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
+#include "files/letters.hpp"
 #include "files/picture.hpp"
 
 namespace app {
@@ -167,8 +168,12 @@ std::string Desk::suggestion(Picking what) const {
     return pictures() + (what == Picking::Save ? "Untitled" + files::ENDING : "");
 }
 
-// Puts what the clipboard has onto the canvas, as a reference image.
+// Puts what the clipboard has onto the canvas, as a reference image, or its text into the line that is being typed.
 void Desk::paste() {
+    if (app.is_writing()) {
+        const std::unique_ptr<char, Drop<SDL_free>> text(SDL_GetClipboardText());
+        return app.write(text ? files::as_utf8(files::bytes_of(text.get())) : "");
+    }
     for (const char* type : {"image/png", "image/jpeg", "image/jpg", "image/webp", "image/bmp", "image/x-bmp", "image/gif", "image/qoi",
                              "image/x-portable-pixmap"}) {
         const auto bytes = clipboard(type, 64'000'000);

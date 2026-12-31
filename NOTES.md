@@ -104,6 +104,9 @@ elsewhere:
   first picture of the window can be without some of them.
 - **19.7, keys.** `1` to `9` take the pinned brushes, and `Shift+B` and `Ctrl+B` are new. Escape closes the report first and the library last,
   unless the pointer is on it. Tab closes both and does not open them.
+- **19.7, typing.** Only Enter, Tab and Escape end it, and all other keys are for the line. With Ctrl, Backspace, Delete, Left and Right go word
+  by word, `Ctrl+V` puts in the text of the clipboard, and what a line does not know does nothing. In the old app such a key ends the typing and is
+  carried out: a word could not be taken out with `Ctrl+Backspace`, and `Ctrl+Z` undid the last stroke.
 - **21.4, dropped files.** Those with brushes come in wherever they are dropped, and pictures become brushes on the library.
 - **22.1, the start.** More than one file can be given: brushes, and one drawing.
 - **22.2, the loop.** Before each picture it looks whether the brushes have to be saved, or were changed by another window of the app.

@@ -583,10 +583,9 @@ void Studio::key(uint32_t key, Mods mods, bool again) {
         return;
     }
     if (typing) {
-        const bool is_command = mods.ctrl && key < KEY_NAMELESS && key != 'a';
-        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE || is_command) end_typing(key != KEY_ESCAPE);
+        if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE) end_typing(key != KEY_ESCAPE);
         else typing->line.key(key, mods);
-        if (!is_command) return;
+        return;
     }
     const Frame p = paper();
     if (mods.ctrl) {
