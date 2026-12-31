@@ -11,6 +11,7 @@
 
 #include "files/brushes.hpp"
 #include "files/format.hpp"
+#include "files/lost.hpp"
 #include "files/plist.hpp"
 #include "files/zip.hpp"
 #include "paint/sources.hpp"
@@ -181,47 +182,47 @@ constexpr Same SAME_IF_WET[] = {
 // Settings that something of the pen may drive in Procreate, one by one, which it cannot do here.
 struct Driven { const char *theirs, *ours, *by; };
 constexpr Driven DRIVEN[] = {
-    {"dynamicsPressurePlotSpacingJitter", "spacing_jitter", "pressure"},
-    {"dynamicsPressurePlotJitterCurve", "lateral_jitter", "pressure"},
-    {"dynamicsPressurePlotJitterLongitudinalCurve", "linear_jitter", "pressure"},
-    {"dynamicsPressureShapeScatterCurve", "angle_jitter", "pressure"},
-    {"dynamicsPressureStampCountCurve", "count", "pressure"},
-    {"dynamicsPressureStampCountJitterCurve", "count_jitter", "pressure"},
-    {"dynamicsPressureShapeRoundessVerticalJitterCurve", "roundness_jitter", "pressure"},  // they are spelled like that
-    {"dynamicsPressureShapeRoundessHorizontalJitterCurve", "width_jitter", "pressure"},
-    {"dynamicsPressureGrainMovementCurve", "grain_movement", "pressure"},
-    {"dynamicsPressureGrainScaleCurve", "grain_scale", "pressure"},
-    {"dynamicsPressureGrainZoomCurve", "grain_zoom", "pressure"},
-    {"dynamicsPressureGrainDepthJitterCurve", "grain_depth_jitter", "pressure"},
-    {"dynamicsPressureDilutionCurve", "dilution", "pressure"},
-    {"dynamicsPressureCharge", "charge", "pressure"},
-    {"dynamicsPressureAttackCurve", "attack", "pressure"},
-    {"dynamicsPressureWetPullCurve", "pull", "pressure"},
-    {"dynamicsPressureGradeCurve", "grade", "pressure"},
-    {"dynamicsPressureBlurCurve", "blur", "pressure"},
-    {"dynamicsPressureBlurJitterCurve", "blur_jitter", "pressure"},
-    {"dynamicsPressureWetnessCurve", "wetness_jitter", "pressure"},
-    {"dynamicsPressureHueJitterCurve", "stamp_hue", "pressure"},
-    {"dynamicsPressureSaturationJitterCurve", "stamp_saturation", "pressure"},
-    {"dynamicsPressureLightnessJitterCurve", "stamp_lightness", "pressure"},
-    {"dynamicsPressureDarknessJitterCurve", "stamp_darkness", "pressure"},
-    {"dynamicsPressureSecondaryColorJitterCurve", "stamp_second", "pressure"},
-    {"dynamicsPressureSizeJitterCurve", "size_jitter", "pressure"},
-    {"dynamicsPressureOpacityJitterCurve", "opacity_jitter", "pressure"},
-    {"plotJitterTilt", "lateral_jitter", "the tilt"},
-    {"plotJitterLongitudinalTilt", "linear_jitter", "the tilt"},
-    {"shapeCountTilt", "count", "the tilt"},
-    {"attackTilt", "attack", "the tilt"},
-    {"hueJitterTilt", "stamp_hue", "the tilt"},
-    {"saturationJitterTilt", "stamp_saturation", "the tilt"},
-    {"lightnessJitterTilt", "stamp_lightness", "the tilt"},
-    {"darknessJitterTilt", "stamp_darkness", "the tilt"},
-    {"secondaryColorJitterTilt", "stamp_second", "the tilt"},
-    {"plotJitterRoll", "lateral_jitter", "the twist of the pen"},
-    {"plotJitterLongitudinalRoll", "linear_jitter", "the twist of the pen"},
-    {"shapeScatterRoll", "angle_jitter", "the twist of the pen"},
-    {"shapeCountRoll", "count", "the twist of the pen"},
-    {"attackRoll", "attack", "the twist of the pen"},
+    {"dynamicsPressurePlotSpacingJitter", "spacing_jitter", "Pressure"},
+    {"dynamicsPressurePlotJitterCurve", "lateral_jitter", "Pressure"},
+    {"dynamicsPressurePlotJitterLongitudinalCurve", "linear_jitter", "Pressure"},
+    {"dynamicsPressureShapeScatterCurve", "angle_jitter", "Pressure"},
+    {"dynamicsPressureStampCountCurve", "count", "Pressure"},
+    {"dynamicsPressureStampCountJitterCurve", "count_jitter", "Pressure"},
+    {"dynamicsPressureShapeRoundessVerticalJitterCurve", "roundness_jitter", "Pressure"},  // they are spelled like that
+    {"dynamicsPressureShapeRoundessHorizontalJitterCurve", "width_jitter", "Pressure"},
+    {"dynamicsPressureGrainMovementCurve", "grain_movement", "Pressure"},
+    {"dynamicsPressureGrainScaleCurve", "grain_scale", "Pressure"},
+    {"dynamicsPressureGrainZoomCurve", "grain_zoom", "Pressure"},
+    {"dynamicsPressureGrainDepthJitterCurve", "grain_depth_jitter", "Pressure"},
+    {"dynamicsPressureDilutionCurve", "dilution", "Pressure"},
+    {"dynamicsPressureCharge", "charge", "Pressure"},
+    {"dynamicsPressureAttackCurve", "attack", "Pressure"},
+    {"dynamicsPressureWetPullCurve", "pull", "Pressure"},
+    {"dynamicsPressureGradeCurve", "grade", "Pressure"},
+    {"dynamicsPressureBlurCurve", "blur", "Pressure"},
+    {"dynamicsPressureBlurJitterCurve", "blur_jitter", "Pressure"},
+    {"dynamicsPressureWetnessCurve", "wetness_jitter", "Pressure"},
+    {"dynamicsPressureHueJitterCurve", "stamp_hue", "Pressure"},
+    {"dynamicsPressureSaturationJitterCurve", "stamp_saturation", "Pressure"},
+    {"dynamicsPressureLightnessJitterCurve", "stamp_lightness", "Pressure"},
+    {"dynamicsPressureDarknessJitterCurve", "stamp_darkness", "Pressure"},
+    {"dynamicsPressureSecondaryColorJitterCurve", "stamp_second", "Pressure"},
+    {"dynamicsPressureSizeJitterCurve", "size_jitter", "Pressure"},
+    {"dynamicsPressureOpacityJitterCurve", "opacity_jitter", "Pressure"},
+    {"plotJitterTilt", "lateral_jitter", "The tilt"},
+    {"plotJitterLongitudinalTilt", "linear_jitter", "The tilt"},
+    {"shapeCountTilt", "count", "The tilt"},
+    {"attackTilt", "attack", "The tilt"},
+    {"hueJitterTilt", "stamp_hue", "The tilt"},
+    {"saturationJitterTilt", "stamp_saturation", "The tilt"},
+    {"lightnessJitterTilt", "stamp_lightness", "The tilt"},
+    {"darknessJitterTilt", "stamp_darkness", "The tilt"},
+    {"secondaryColorJitterTilt", "stamp_second", "The tilt"},
+    {"plotJitterRoll", "lateral_jitter", "The twist of the pen"},
+    {"plotJitterLongitudinalRoll", "linear_jitter", "The twist of the pen"},
+    {"shapeScatterRoll", "angle_jitter", "The twist of the pen"},
+    {"shapeCountRoll", "count", "The twist of the pen"},
+    {"attackRoll", "attack", "The twist of the pen"},
 };
 
 // Our own pictures for those that only Procreate has, by a word in the name of theirs. The first one that fits counts.
@@ -350,7 +351,9 @@ public:
         take(data, "", 0);
         if (box_.brushes.empty()) throw BadFile(why_);
         if (sets_.size() == 1) box_.name = sets_[0];
-        if (box_.name.empty() && box_.brushes.size() > 1) box_.name = name;  // files that were packed together by hand have no list
+        const bool several = box_.brushes.size() > 1;
+        if (box_.name.empty() && several) box_.name = name;  // files that were packed together by hand have no list
+        for (const std::string& line : lost_.lines(several)) say(line);
         return std::move(box_);
     }
 
@@ -432,13 +435,11 @@ private:
 
     void take_brush(const Zip& zip, const std::string& folder, const std::string& called) {
         count_++;
-        name_ = called.empty() ? "Brush " + std::to_string(count_) : called;  // until it says its own
-        missed_.clear();
+        lost_.brush = called.empty() ? "Brush " + std::to_string(count_) : called;  // until it says its own
         try {
             box_.brushes.push_back({brush(zip, folder), {}});
-            for (const std::string& what : missed_) say(name_ + ": " + what);
         } catch (const BadFile& bad) {
-            lose(name_, bad.what());
+            lose(lost_.brush, bad.what());
         }
     }
     void say(const std::string& line) {
@@ -448,20 +449,17 @@ private:
         if (why_.empty()) why_ = why;
         say(name + " could not be read: " + why);
     }
-    void miss(const std::string& what) {
-        if (std::find(missed_.begin(), missed_.end(), what) == missed_.end()) missed_.push_back(what);
-    }
 
     Recipe brush(const Zip& zip, const std::string& folder) {
         const Settings s(unpack(zip, folder + SETTINGS, MOST_SETTINGS));
-        if (const std::string name = tidy(s.text("name")); !name.empty()) name_ = name;
+        if (const std::string name = tidy(s.text("name")); !name.empty()) lost_.brush = name;
         Recipe r = recipe(s, zip, folder);
-        r.name = name_;
+        r.name = lost_.brush;
         r.maker = tidy(s.text("authorName"));
         blend(s, r);
         if (zip.has(folder + SECOND + SETTINGS)) add_second(s, zip, folder + SECOND, r);
         const bool is_metal = s.number("metallicAmount", 0) > 0 || !s.text("bundledMetallicPath").empty() || !s.text("bundledRoughnessPath").empty();
-        if (is_metal || zip.has(folder + "Metallic.png") || zip.has(folder + "Roughness.png")) miss("3D materials were left out");
+        if (is_metal || zip.has(folder + "Metallic.png") || zip.has(folder + "Roughness.png")) lost_.add("3D materials were left out");
         return r;
     }
 
@@ -529,7 +527,7 @@ private:
         const float across = 0.707f * s.number("plotJitter", 0);
         put(r, "lateral_jitter", across);
         put(r, "linear_jitter", 0.707f * s.number("plotJitterLongitudinal", s.number("plotJitter", 0)));
-        if (across > 1.1f * r.lateral_jitter) miss("its stamps are not thrown as far to the sides");
+        if (across > 1.1f * r.lateral_jitter) lost_.add("Its stamps are not thrown as far to the sides");
     }
 
     // There is a taper for the pen and one for a finger. A mouse gets the one for the pen as well.
@@ -552,7 +550,7 @@ private:
     void read_shape(const Settings& s, const Zip& zip, const std::string& folder, Recipe& r) {
         const std::string named = s.text("bundledShapePath"), part = part_of(zip, folder, named, "Shape.png");
         const bool is_sharp = !s.on("shapeFilter", true);
-        if (is_sharp) miss("its hard pixel edges come out smooth");
+        if (is_sharp) lost_.add("Its hard pixel edges come out smooth");
         constexpr std::pair<std::string_view, float> CIRCLES[] = {{"", 1.0f}, {"Brush-Preset-Hard.png", 1.0f},
                                                                   {"Brush-Preset-Medium-Hard.png", 0.7f}, {"Brush-Preset-Medium.png", 0.4f},
                                                                   {"Brush-Preset-Soft.png", 0.0f}};
@@ -563,7 +561,7 @@ private:
             put(r, "hardness", circle->second);
         } else {
             r.tip = stand_in(named, &Likeness::tip);
-            miss(std::string("its tip is a picture that only Procreate has. ") + (r.tip ? "One like it stands in" : "It has a round tip now"));
+            lost_.add(std::string("Its tip is a picture that only Procreate has. ") + (r.tip ? "One like it stands in" : "It has a round tip now"));
         }
         put(r, "count", 16 * s.number("shapeCount", 0));
         // In radians, and by their limits as if they grew to the left, where ours grow to the right.
@@ -578,7 +576,7 @@ private:
             r.grain_inverted = s.on("textureInverted");
         } else if (!named.empty() && named != "Brush-Preset-Blank.png") {
             r.grain = stand_in(named, &Likeness::grain);
-            miss(std::string("its grain is a picture that only Procreate has. ") + (r.grain ? "One like it stands in" : "It has no grain now"));
+            lost_.add(std::string("Its grain is a picture that only Procreate has. ") + (r.grain ? "One like it stands in" : "It has no grain now"));
         }
         if (!r.grain) return;
         take_over(SAME_OF_GRAIN, s, r);
@@ -629,7 +627,7 @@ private:
         } else if (water > 0) {
             // Stamps that lie over each other would undo a part of that if the water went into each of them.
             start_at(r.opacity * clearness, r);
-            miss("it does not mix with the paint on the canvas");
+            lost_.add("It does not mix with the paint on the canvas");
         }
         // The rims in previews are about as soft as ours with half of it. Wet paint has none there.
         if (!is_wet(r.glaze)) put(r, "wet_edges", shown(s.number("wetEdgesAmount", 0)) / 2);
@@ -640,12 +638,12 @@ private:
     void blend(const Settings& s, Recipe& r) {
         const int stroke = mode(s, {"extendedBlend2", "extendedBlend", "blendMode"}, 0);
         r.tone = tone_of(stroke);
-        if (stroke == BEHIND) miss("painting behind what is there was left out");
+        if (stroke == BEHIND) lost_.add("Painting behind what is there was left out");
         if (r.burnt_edges > 0) r.burnt_tone = tone_of(mode(s, {"burntEdgesBlendModeExtended", "burntEdgesBlendMode"}, 1));
-        if (s.on("blendGammaCorrect")) miss("blending by luminance was left out");
+        if (s.on("blendGammaCorrect")) lost_.add("Blending by luminance was left out");
         for (const char* key : {"burnt_edges", "blend_mode", "threshold"}) {
             const paint::Setting& ours = *paint::setting(key);
-            if (ours.get(r) != 0 && ours.idle(r)) miss(std::string("“") + ours.name + "” does nothing in wet paint");
+            if (ours.get(r) != 0 && ours.idle(r)) lost_.add(std::string("“") + ours.name + "” does nothing in wet paint");
         }
     }
 
@@ -669,12 +667,12 @@ private:
 
     // What the pen does there and not here.
     void miss_pen(const Settings& s, const Recipe& r) {
-        if (s.number("dynamicsTiltGradation", 0) > 0) miss("the softer edge of a tilted pen was left out");
+        if (s.number("dynamicsTiltGradation", 0) > 0) lost_.add("The softer edge of a tilted pen was left out");
         for (const char* key : {"dynamicsRollSize", "dynamicsRollOpacity", "dynamicsRollBleed", "dynamicsRollHue", "dynamicsRollSaturation",
                                 "dynamicsRollBrightness", "dynamicsRollSecondaryColor"})
-            if (s.on(key)) miss("what the twist of the pen does was left out");
-        if (r.turned_by == paint::Turner::Lean && s.on("shapeRoll")) miss("what the twist of the pen does was left out");
-        for (const char* by_what : {"pressure", "the tilt", "the twist of the pen"}) {
+            if (s.on(key)) lost_.add("What the twist of the pen does was left out");
+        if (r.turned_by == paint::Turner::Lean && s.on("shapeRoll")) lost_.add("What the twist of the pen does was left out");
+        for (const char* by_what : {"Pressure", "The tilt", "The twist of the pen"}) {
             std::string names;
             for (const Driven& d : DRIVEN) {
                 const paint::Setting& ours = *paint::setting(d.ours);
@@ -682,7 +680,7 @@ private:
                 if (std::string_view(d.by) != by_what || ours.get(r) == least || ours.idle(r)) continue;
                 if (s.curve(d.theirs) || s.on(d.theirs)) names += (names.empty() ? "“" : ", “") + std::string(ours.name) + "”";
             }
-            if (!names.empty()) miss(std::string(by_what) + " does not change " + names);
+            if (!names.empty()) lost_.add(std::string(by_what) + " does not change " + names);
         }
     }
 
@@ -709,7 +707,7 @@ private:
             if (!s.on(amount)) continue;
             const Bend its = s.curve(curve).value_or(Bend{});
             if (!own) own = its;
-            else if (!(*own == its)) miss("its curves for the pressure were made into one");
+            else if (!(*own == its)) lost_.add("Its curves for the pressure were made into one");
         }
         if (!own || own->is_straight()) {
             r.pressure = whole;
@@ -735,7 +733,7 @@ private:
         const auto cut = how == 0 ? Cut::Screen : cut_of(how);
         if (cut) r.second_cut = *cut;
         for (Cut adds : {Cut::Screen, Cut::Lighten, Cut::Difference})
-            if (r.second_cut == adds) miss("its second brush only shows where the first one paints");
+            if (r.second_cut == adds) lost_.add("Its second brush only shows where the first one paints");
     }
 
     // Parts that brushes share
@@ -757,7 +755,7 @@ private:
             pixels_ -= BIGGEST;
             const Image image = decode_image(file).image;
             pixels_ += BIGGEST - size_t(image.w) * image.h;
-            made = seen(image, look, name_);
+            made = seen(image, look, lost_.brush);
         }
         return made;
     }
@@ -765,13 +763,13 @@ private:
     Tone tone_of(int number) {
         if (number == 34) return Tone::Darken;
         if (number >= 0 && size_t(number) < std::size(TONES)) return TONES[number];
-        miss("a blend mode that is not known here was left out");
+        lost_.add("A blend mode that is not known here was left out");
         return Tone::Normal;
     }
     std::optional<Cut> cut_of(int number) {
         for (const auto& [theirs, ours] : CUTS)
             if (theirs == number) return ours;
-        miss("a blend mode that is not known here was left out");
+        lost_.add("A blend mode that is not known here was left out");
         return {};
     }
 
@@ -781,8 +779,7 @@ private:
     size_t count_ = 0;                  // of brushes, with those that could not be read
     size_t room_ = MOST_UNPACKED;       // bytes that may still be unpacked
     size_t pixels_ = MOST_PIXELS;       // and pixels that may still come
-    std::string name_;                  // of the brush that is being read
-    std::vector<std::string> missed_;   // what could not be taken over of it
+    Lost lost_;                         // what could not be taken over, and the name of the brush that is being read
     std::map<std::pair<size_t, Look>, paint::Picture> made_;
 };
 

@@ -135,7 +135,7 @@ TEST_CASE("older files have one number for the jitter to all sides") {
     const Recipe both = read({{"plotJitter", {1.0}}, {"plotJitterLongitudinal", {0.0}}});
     CHECK(both.lateral_jitter == old.lateral_jitter);
     CHECK(both.linear_jitter == 0);
-    CHECK(lost({{"name", {"Spray"}}, {"plotJitter", {7.9}}}) == Lines{"Spray: its stamps are not thrown as far to the sides"});
+    CHECK(lost({{"name", {"Spray"}}, {"plotJitter", {7.9}}}) == Lines{"Its stamps are not thrown as far to the sides"});
 }
 
 TEST_CASE("the sliders of a brush go as far as in Procreate, and start where it can be used") {
@@ -198,7 +198,7 @@ TEST_CASE("a tip whose pixels are to stay sharp is made of big squares") {
     const size_t w = size_t(tip->w());
     for (size_t y = 0; y < w; y++)
         for (size_t x = 0; x < w; x++) REQUIRE(tip->pixels()[y * w + x] == std::array{255, 0, 0, 128}[(y * 2 / w) * 2 + x * 2 / w]);
-    CHECK(lost(pixel, {TIP}) == Lines{"Pixel: its hard pixel edges come out smooth"});
+    CHECK(lost(pixel, {TIP}) == Lines{"Its hard pixel edges come out smooth"});
 }
 
 TEST_CASE("the circles that Procreate has itself are round tips, from hard to soft") {
@@ -214,8 +214,8 @@ TEST_CASE("a picture that only Procreate has is told, unless the file brings it 
     const Values values{{"name", {"Old rock"}}, {"bundledShapePath", {"Rock-1.png"}}, {"bundledGrainPath", {"Paper-3.png"}}};
     const Lines left = lost(values);
     REQUIRE(left.size() == 2);
-    CHECK(left[0].starts_with("Old rock: its tip is a picture that only Procreate has"));
-    CHECK(left[1].starts_with("Old rock: its grain is a picture that only Procreate has"));
+    CHECK(left[0].starts_with("Its tip is a picture that only Procreate has"));
+    CHECK(left[1].starts_with("Its grain is a picture that only Procreate has"));
     const std::vector<Part> pictures{{"Rock-1.png", TIP.data}, {"Paper-3.png", GRAIN.data}};
     CHECK(lost(values, pictures).empty());
     CHECK(read(values, pictures).tip->w() == 2);
@@ -287,7 +287,7 @@ TEST_CASE("a brush that blends covers like a dry one as long as there is no wate
     CHECK(r.attack == 1);  // a new brush of Procreate has 0 there, and covers all the same
     CHECK(lost(wet).empty());
     wet.insert(wet.end(), {{"burntEdgesAmount", {0.5}}, {"blendMode", {2.0}}});
-    CHECK(lost(wet) == Lines{"Oil: “Blend mode” does nothing in wet paint"});
+    CHECK(lost(wet) == Lines{"“Blend mode” does nothing in wet paint"});
 }
 
 TEST_CASE("water in a glaze makes the stroke clearer, however much its stamps add up") {
@@ -298,7 +298,7 @@ TEST_CASE("water in a glaze makes the stroke clearer, however much its stamps ad
     CHECK(r.flow == 1);
     CHECK(read({{"renderingMaxTransfer", {true}}, {"dynamicsMix", {1.0}}}).opacity >= 0.1f);
     CHECK(lost({{"name", {"Wash"}}, {"renderingMaxTransfer", {true}}, {"dynamicsMix", {0.4}}}) ==
-          Lines{"Wash: it does not mix with the paint on the canvas"});
+          Lines{"It does not mix with the paint on the canvas"});
 }
 
 TEST_CASE("wet edges take as much off the rim of a stroke as in the previews") {
@@ -330,8 +330,8 @@ TEST_CASE("the newest name of a blend mode counts") {
     CHECK(read({{"blendMode", {2.0}}, {"extendedBlend", {8.0}}, {"extendedBlend2", {34.0}}}).tone == paint::Tone::Darken);
     CHECK(read({{"burntEdgesAmount", {0.5}}}).burnt_tone == paint::Tone::Multiply);
     CHECK(read({{"burntEdgesAmount", {0.5}}, {"burntEdgesBlendMode", {11.0}}}).burnt_tone == paint::Tone::Overlay);
-    CHECK(lost({{"name", {"Ghost"}}, {"extendedBlend2", {18.0}}}) == Lines{"Ghost: painting behind what is there was left out"});
-    CHECK(lost({{"name", {"New"}}, {"extendedBlend2", {77.0}}}) == Lines{"New: a blend mode that is not known here was left out"});
+    CHECK(lost({{"name", {"Ghost"}}, {"extendedBlend2", {18.0}}}) == Lines{"Painting behind what is there was left out"});
+    CHECK(lost({{"name", {"New"}}, {"extendedBlend2", {77.0}}}) == Lines{"A blend mode that is not known here was left out"});
 }
 
 TEST_CASE("the taper for the pen counts before the one for a finger") {
@@ -388,7 +388,7 @@ TEST_CASE("flat tips stand as in Procreate, and pressure and tilt flatten them a
     CHECK(read({{"dynamicsPressureShapeRoundness", {0.4}}}).pressure_roundness == doctest::Approx(-0.6));        // and under a heavy one
     CHECK(read({{"dynamicsTiltShapeRoundness", {0.4}}}).tilt_roundness == doctest::Approx(0.6));                 // flat if the pen is tilted
     CHECK(read({{"shapeAzimuth", {true}}}).turned_by == paint::Turner::Lean);
-    CHECK(lost({{"name", {"Nib"}}, {"shapeAzimuth", {true}}, {"shapeRoll", {true}}}) == Lines{"Nib: what the twist of the pen does was left out"});
+    CHECK(lost({{"name", {"Nib"}}, {"shapeAzimuth", {true}}, {"shapeRoll", {true}}}) == Lines{"What the twist of the pen does was left out"});
 }
 
 TEST_CASE("the tilt counts from the angle that the brush says") {
@@ -418,7 +418,7 @@ TEST_CASE("a second brush comes along, with its own tip and at its own size") {
     all[0].data = settings({{"name", {"Rough edge"}}});
     const Box normal = opened(zip(all));
     CHECK(normal.brushes[0].recipe.second_cut == paint::Cut::Screen);
-    CHECK(normal.left_out == Lines{"Rough edge: its second brush only shows where the first one paints"});
+    CHECK(normal.left_out == Lines{"Its second brush only shows where the first one paints"});
 }
 
 TEST_CASE("how a brush was when it was last reset does not count") {
@@ -520,9 +520,18 @@ TEST_CASE("what a brush loses is told in words, each thing once") {
                         {"dynamicsRollOpacity", {0.3}}, {"dynamicsPressureSize", {0.5}}, {"dynamicsPressureOpacity", {0.5}},
                         {"dynamicsPressureOpacityCurve", curve({"{0, 0}", "{0.5, 0.2}", "{1, 1}"})}};
     CHECK(lost(values, {TIP, {"Metallic.png", GRAIN.data}}) ==
-          Lines{"Pencil: the softer edge of a tilted pen was left out", "Pencil: what the twist of the pen does was left out",
-                "Pencil: pressure does not change “Angle jitter”, “Count”", "Pencil: its curves for the pressure were made into one",
-                "Pencil: blending by luminance was left out", "Pencil: 3D materials were left out"});
+          Lines{"The softer edge of a tilted pen was left out", "What the twist of the pen does was left out",
+                "Pressure does not change “Angle jitter”, “Count”", "Its curves for the pressure were made into one",
+                "Blending by luminance was left out", "3D materials were left out"});
+}
+
+TEST_CASE("what several brushes of a set lack is told once, with the names of the first ones") {
+    std::vector<Part> all;
+    for (const char* name : {"A", "B", "C", "D", "E"})
+        for (Part& p : parts(std::string(name) + "/", {{"name", {std::string("Wash ") + name}}, {"dynamicsMix", {0.4}}, {"blendGammaCorrect", {name[0] == 'C'}}}))
+            all.push_back(std::move(p));
+    CHECK(opened(zip(all)).left_out == Lines{"It does not mix with the paint on the canvas (“Wash A”, “Wash B”, “Wash C” and 2 more)",
+                                             "Blending by luminance was left out (“Wash C”)"});
 }
 
 TEST_CASE("what does nothing in Procreate either is not told") {
