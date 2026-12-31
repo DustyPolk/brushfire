@@ -89,7 +89,9 @@ TEST_CASE("whatever tip it has, a brush that blends adds no color and leaves as 
     Recipe r = blend(BLOT);
     r.angle_jitter = 1, r.lateral_jitter = 0.4f, r.count = 2, r.size_jitter = 0.5f, r.pressure_size = 1, r.taper_end = 2;
     SUBCASE("in one color") {}
-    SUBCASE("though it would vary its color if it painted") { r.stamp_hue = 1, r.stamp_darkness = 1, r.wet_edges = 1, r.burnt_edges = 1, r.tone = Tone::Multiply; }
+    SUBCASE("though it would vary its color if it painted") {
+        r.stamp_hue = r.stamp_darkness = r.wet_edges = r.burnt_edges = 1, r.tone = Tone::Multiply;
+    }
     Drawing d = red_and_blue();
     // The tip gets larger under way, and there it has something with it, too.
     drag(d, r, 80, {120, 150}, {500, 150}, [](double t) { return 0.1 + 0.9 * std::abs(std::sin(t * 9)); });
