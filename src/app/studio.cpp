@@ -61,8 +61,9 @@ float size_on(const Recipe& r, double t) {
 }
 
 double place_on(const Recipe& r, float size) {
-    if (r.most_size <= r.least_size) return 1;
-    return std::log(std::clamp(double(size), double(r.least_size), double(r.most_size)) / double(r.least_size)) / std::log(double(r.most_size) / double(r.least_size));
+    const double least = double(r.least_size), most = double(r.most_size);
+    if (most <= least) return 1;
+    return std::log(std::clamp(double(size), least, most) / least) / std::log(most / least);
 }
 
 Studio::Studio(Subject subject, Colors colors, double w_, double h_, double scale_)
@@ -138,6 +139,7 @@ std::vector<Studio::Part> Studio::parts(Panel p) const {
         case Panel::Settings: return setting_parts();
         case Panel::Words: break;
         case Panel::Foot: {
+            constexpr What BUTTONS[] = {What::Clear, What::Examples, What::Paper};
             const double wide = frame(p).w, button = 50;
             // What there is no room for is left out, the last things first.
             const double slider = std::clamp((wide - 3 * button - 16) / 3, 74.0, 120.0);
@@ -146,107 +148,130 @@ std::vector<Studio::Part> Studio::parts(Panel p) const {
                 if (x + slider <= wide) out.push_back({{what}, {x, 0, slider, BAR_H}}), x += slider;
             const int buttons = std::min(int((wide - 6 - x) / button), 3);
             x = wide - 6 - buttons * button;
-            for (int i = 0; i < buttons; i++) out.push_back({{i == 0 ? What::Clear : i == 1 ? What::Examples : What::Paper}, {x, 0, button, BAR_H}}), x += button;
+            for (int i = 0; i < buttons; i++) out.push_back({{BUTTONS[i]}, {x, 0, button, BAR_H}}), x += button;
             break;
         }
     }
     return out;
 }
 
-// All that stands in the middle, from the top down. What is smaller comes before the row that it is on.
-std::vector<Studio::Part> Studio::setting_parts() const {
-    const Recipe& r = shown();
-    const double wide = frame(Panel::Settings).w, inside = wide - 2 * EDGE;
-    std::vector<Part> out;
-    double y = 8;
+// What stands in the middle, from the top down. What is smaller comes before the row that it is on.
+struct Studio::Rows {
+    double wide;
+    double y = 8;  // where the next one begins
+    std::vector<Part> out = {};
+
+    double inside() const { return wide - 2 * EDGE; }
+
+    void row(Spot spot, double high) {
+        out.push_back({spot, {0, y, wide, high}});
+        y += high;
+    }
+
     // Cells that fill the width, some in a row.
-    auto cells = [&](size_t many, size_t across, double high, auto spot) {
-        const double cell = (inside - GAP_W * double(across - 1)) / double(across);
+    void cells(size_t many, size_t across, double high, auto spot) {
+        const double cell = (inside() - GAP_W * double(across - 1)) / double(across);
         for (size_t i = 0; i < many; i++)
             out.push_back({spot(i), {EDGE + double(i % across) * (cell + GAP_W), y + double(i / across) * (high + GAP_W), cell, high}});
         y += double((many + across - 1) / across) * (high + GAP_W);
-    };
-    if (section == Section::Shape || section == Section::Grain) {
-        const bool grain = section == Section::Grain;
-        const Spot block{What::Picture, size_t(grain)};
-        out.push_back({block, {0, y, wide, PICTURE_H}});
-        y += PICTURE_H;
-        if (open == block) {
-            cells(2, 2, BUTTON_H, [](size_t i) { return Spot{i == 0 ? What::FromFile : What::FromCanvas}; });
-            const size_t own = sources(grain).size() + 1, across = size_t(std::max(std::floor((inside + GAP_W) / (46 + GAP_W)), 1.0));
-            cells(own + found_[grain].size(), across, (inside - GAP_W * double(across - 1)) / double(across),
-                  [&](size_t i) { return i < own ? Spot{What::Source, i} : Spot{What::Found, i - own}; });
-            y += 6;
-        }
     }
-    if (section == Section::Pen) {
-        const double side = std::min(inside, 200.0);
-        const Frame square{EDGE, y + 24, side, side};
-        const std::vector<Bend::Knot>& knots = r.pressure.knots();
-        for (size_t i = 0; i < knots.size(); i++)
-            out.push_back({{What::Knot, i}, {square.x + double(knots[i].x) * side - KNOT, square.y + double(1 - knots[i].y) * side - KNOT, 2 * KNOT, 2 * KNOT}});
-        if (inside - side >= 90) out.push_back({{What::Straight}, {EDGE + side + 14, square.y + side - BUTTON_H, inside - side - 14, BUTTON_H}});
-        out.push_back({{What::Square}, square});
-        y += side + 46;
-    }
-    if (section == Section::Second) {
-        if (r.second) {
-            // Beside its name, if there is room for both.
-            const bool beside = wide >= 300;
-            out.push_back({{What::DropSecond}, {wide - EDGE - 84, y + (beside ? (PICTURE_H - BUTTON_H) / 2 : PICTURE_H), 84, BUTTON_H}});
-            out.push_back({{What::ToSecond}, {0, y, wide, PICTURE_H}});
-            y += PICTURE_H + (beside ? 0 : BUTTON_H);
-        } else {
-            cells(1, 1, BUTTON_H, [](size_t) { return Spot{What::AddSecond}; });
-            if (open == Spot{What::AddSecond}) cells(subject_.others.size() + 1, 2, BUTTON_H - 2, [](size_t i) { return Spot{What::Other, i}; });
-        }
-        y += 6;
-    }
-    const std::span<const Setting> all = settings();
+};
+
+std::vector<Studio::Part> Studio::setting_parts() const {
+    Rows rows{frame(Panel::Settings).w};
+    if (section == Section::Shape || section == Section::Grain) add_picture(rows);
+    if (section == Section::Pen) add_pressure(rows);
+    if (section == Section::Second) add_second(rows);
     std::string_view group;
-    for (size_t i = 0; i < all.size(); i++) {
-        const Setting& s = all[i];
+    for (size_t i = 0; i < settings().size(); i++) {
+        const Setting& s = settings()[i];
         if (s.section != section || (second && !counts_in_second(s))) continue;
         if (group != s.group) {
             group = s.group;
             // Above the first one there is nothing to be apart from.
-            const double high = out.empty() ? HEADING_H - 8 : HEADING_H + 4;
-            out.push_back({{What::Heading, i}, {0, y, wide, high}});
-            y += high;
+            rows.row({What::Heading, i}, rows.out.empty() ? HEADING_H - 8 : HEADING_H + 4);
         }
-        const double top = y;
-        if (s.unit == Unit::Switch) {
-            y += LINE_H;
-            out.push_back({{What::Switch, i}, {0, top, wide, y - top}});
-            continue;
-        }
-        if (s.unit == Unit::Choice) {
-            const size_t many = s.choices.size();
-            size_t letters = 0;
-            for (const char* c : s.choices) letters = std::max(letters, std::string_view(c).size());
-            const double cell = double(letters) * LETTER_W + 14, half = std::round(inside * 0.58);
-            auto choice = [&](size_t k) { return Spot{What::Choice, i, k}; };
-            if (many > FEW) {
-                out.push_back({{What::List, i}, {wide - EDGE - half, y + 4, half, BUTTON_H}});
-                y += LINE_H;
-                if (open == Spot{What::List, i}) cells(many, 3, BUTTON_H - 2, choice);
-            } else if (double(many) * (cell + 2) <= half + 2) {
-                const double each = (half + 2) / double(many);
-                for (size_t k = 0; k < many; k++) out.push_back({choice(k), {wide - EDGE - half + double(k) * each, y + 4, each - 2, BUTTON_H}});
-                y += LINE_H;
-            } else {
-                y += 30;
-                cells(many, size_t(std::clamp(std::floor((inside + GAP_W) / (cell + GAP_W)), 1.0, double(many))), BUTTON_H, choice);
-            }
-            y += 2;
-        } else {
-            y += SLIDER_H;
-            out.push_back({{What::Number, i}, {wide - EDGE - 62, top + 3, 66, 20}});
-            out.push_back({{What::Slider, i}, {EDGE - SLIDER_PAD, top + 23, inside + 2 * SLIDER_PAD, 20}});
-        }
-        out.push_back({{What::Name, i}, {0, top, wide, y - top}});
+        add_setting(rows, i);
     }
-    return out;
+    return std::move(rows.out);
+}
+
+// The tip or the grain, and below it what there is to choose from.
+void Studio::add_picture(Rows& rows) const {
+    const bool grain = wants_grain();
+    const Spot block{What::Picture, size_t(grain)};
+    rows.row(block, PICTURE_H);
+    if (open != block) return;
+    rows.cells(2, 2, BUTTON_H, [](size_t i) { return Spot{i == 0 ? What::FromFile : What::FromCanvas}; });
+    const size_t own = sources(grain).size() + 1, across = size_t(std::max(std::floor((rows.inside() + GAP_W) / (46 + GAP_W)), 1.0));
+    const double side = (rows.inside() - GAP_W * double(across - 1)) / double(across);
+    rows.cells(own + found_[grain].size(), across, side, [&](size_t i) { return i < own ? Spot{What::Source, i} : Spot{What::Found, i - own}; });
+    rows.y += 6;
+}
+
+// The line for the pressure.
+void Studio::add_pressure(Rows& rows) const {
+    const double inside = rows.inside(), side = std::min(inside, 200.0);
+    const Frame square{EDGE, rows.y + 24, side, side};
+    const std::vector<Bend::Knot>& knots = shown().pressure.knots();
+    for (size_t i = 0; i < knots.size(); i++) {
+        const double x = square.x + double(knots[i].x) * side, y = square.y + double(1 - knots[i].y) * side;
+        rows.out.push_back({{What::Knot, i}, {x - KNOT, y - KNOT, 2 * KNOT, 2 * KNOT}});
+    }
+    if (inside - side >= 90) rows.out.push_back({{What::Straight}, {EDGE + side + 14, square.y + side - BUTTON_H, inside - side - 14, BUTTON_H}});
+    rows.out.push_back({{What::Square}, square});
+    rows.y += side + 46;
+}
+
+void Studio::add_second(Rows& rows) const {
+    if (make_->second) {
+        // The button is beside the name, if there is room for both.
+        const bool beside = rows.wide >= 300;
+        const double y = rows.y + (beside ? (PICTURE_H - BUTTON_H) / 2 : PICTURE_H);
+        rows.out.push_back({{What::DropSecond}, {rows.wide - EDGE - 84, y, 84, BUTTON_H}});
+        rows.row({What::ToSecond}, PICTURE_H);
+        if (!beside) rows.y += BUTTON_H;
+    } else {
+        rows.cells(1, 1, BUTTON_H, [](size_t) { return Spot{What::AddSecond}; });
+        if (open == Spot{What::AddSecond}) rows.cells(subject_.others.size() + 1, 2, BUTTON_H - 2, [](size_t i) { return Spot{What::Other, i}; });
+    }
+    rows.y += 6;
+}
+
+void Studio::add_setting(Rows& rows, size_t i) const {
+    const Unit unit = settings()[i].unit;
+    if (unit == Unit::Switch) return rows.row({What::Switch, i}, LINE_H);
+    const double top = rows.y;
+    if (unit == Unit::Choice) add_choices(rows, i);
+    else {
+        rows.out.push_back({{What::Number, i}, {rows.wide - EDGE - 62, top + 3, 66, 20}});
+        rows.out.push_back({{What::Slider, i}, {EDGE - SLIDER_PAD, top + 23, rows.inside() + 2 * SLIDER_PAD, 20}});
+        rows.y += SLIDER_H;
+    }
+    rows.out.push_back({{What::Name, i}, {0, top, rows.wide, rows.y - top}});
+}
+
+// Many choices are in a list that opens. A few are buttons beside the name, or below it if they are too wide for that.
+void Studio::add_choices(Rows& rows, size_t i) const {
+    const auto& choices = settings()[i].choices;
+    const size_t many = choices.size();
+    size_t letters = 0;
+    for (const char* c : choices) letters = std::max(letters, std::string_view(c).size());
+    const double cell = double(letters) * LETTER_W + 14, half = std::round(rows.inside() * 0.58), left = rows.wide - EDGE - half;
+    auto choice = [&](size_t k) { return Spot{What::Choice, i, k}; };
+    if (many > FEW) {
+        rows.out.push_back({{What::List, i}, {left, rows.y + 4, half, BUTTON_H}});
+        rows.y += LINE_H;
+        if (open == Spot{What::List, i}) rows.cells(many, 3, BUTTON_H - 2, choice);
+    } else if (double(many) * (cell + 2) <= half + 2) {
+        const double each = (half + 2) / double(many);
+        for (size_t k = 0; k < many; k++) rows.out.push_back({choice(k), {left + double(k) * each, rows.y + 4, each - 2, BUTTON_H}});
+        rows.y += LINE_H;
+    } else {
+        rows.y += 30;
+        rows.cells(many, size_t(std::clamp(std::floor((rows.inside() + GAP_W) / (cell + GAP_W)), 1.0, double(many))), BUTTON_H, choice);
+    }
+    rows.y += 2;
 }
 
 double Studio::settings_h() const {
@@ -703,8 +728,13 @@ void Studio::size_by(int steps) {
 
 bool Studio::differs(Section s) const {
     const Recipe& r = shown();
-    if ((s == Section::Shape && r.tip) || (s == Section::Grain && r.grain) || (s == Section::Pen && !(r.pressure == Bend())) || (s == Section::Second && r.second)) return true;
-    return std::any_of(settings().begin(), settings().end(), [&](const Setting& t) { return t.section == s && (!second || counts_in_second(t)) && t.get(r) != t.get(plain()); });
+    if (s == Section::Shape && r.tip) return true;
+    if (s == Section::Grain && r.grain) return true;
+    if (s == Section::Pen && !(r.pressure == Bend())) return true;
+    if (s == Section::Second && r.second) return true;
+    return std::any_of(settings().begin(), settings().end(), [&](const Setting& t) {
+        return t.section == s && (!second || counts_in_second(t)) && t.get(r) != t.get(plain());
+    });
 }
 
 bool Studio::counts(Section s) const {
@@ -792,35 +822,46 @@ std::string Studio::words() const {
         case What::Copy: return "Saves this as another brush, beside the one you began with. That one stays as it was.";
         case What::Cancel: return "Closes the studio without saving the brush. Esc does that too.";
         case What::Done: return is_new() ? "Puts the new brush into the library and into your hand." : "Saves the brush and closes the studio.";
-        case What::Which: return on->n == 0 ? "Shows the settings of the brush itself." : "Shows the settings of the second brush, which cuts into the first one.";
+        case What::Which:
+            return on->n == 0 ? "Shows the settings of the brush itself." : "Shows the settings of the second brush, which cuts into the first one.";
         case What::Section:
             if (!counts(Section(on->n))) return "The second brush goes along with the first one, so it has none of these settings.";
-            return differs(Section(on->n)) ? "The dot says that something in here is not as in a new brush." : "Everything in here is as in a new brush.";
+            if (differs(Section(on->n))) return "The dot says that something in here is not as in a new brush.";
+            return "Everything in here is as in a new brush.";
         case What::Name:
         case What::Slider:
         case What::Number:
         case What::Switch:
         case What::List:
         case What::Choice: return settings()[on->n].says;
-        case What::Picture: return on->n == 0 ? "The tip is what the brush stamps along the stroke. Click it to choose another one." : "The grain is a texture that the brush paints with. Click it to choose another one.";
+        case What::Picture:
+            return on->n == 0 ? "The tip is what the brush stamps along the stroke. Click it to choose another one."
+                              : "The grain is a texture that the brush paints with. Click it to choose another one.";
         case What::Source: {
             const bool grain = wants_grain();
             if (on->n > 0) return sources(grain)[on->n - 1].name;
             return grain ? "No grain" : "Round. The settings below make it soft or flat.";
         }
         case What::Found: return found_[wants_grain()][on->n]->name();
-        case What::FromFile: return wants_grain() ? "Takes any picture. The brush paints where it is bright." : "Takes any picture. The brush paints where it is dark, or where it is not see-through.";
+        case What::FromFile:
+            return wants_grain() ? "Takes any picture. The brush paints where it is bright."
+                                 : "Takes any picture. The brush paints where it is dark, or where it is not see-through.";
         case What::FromCanvas: return "Takes what the marked layer has in the selected area, or all of the layer if no area is selected.";
         case What::Square:
-        case What::Knot: return "What the brush makes of the pressure of the pen, from light on the left to firm on the right. Click the line to add a knot. Drag one out to remove it.";
+        case What::Knot:
+            return "What the brush makes of the pressure of the pen, from light on the left to firm on the right. Click the line to add a knot. "
+                   "Drag one out to remove it.";
         case What::Straight: return "Makes the line straight again, so that the pressure counts as it is.";
-        case What::AddSecond: return "The second brush goes the same way as this one and cuts into its paint. It can begin as any brush of the library.";
+        case What::AddSecond:
+            return "The second brush goes the same way as this one and cuts into its paint. It can begin as any brush of the library.";
         case What::Other: return on->n == 0 ? "A new round brush" : subject_.others[on->n - 1]->name;
         case What::ToSecond: return "Shows the settings of the second brush. The buttons at the top left lead back.";
         case What::DropSecond: return "Goes on without the second brush. You can undo this.";
         case What::Size: return "How big the brush is. It stays that way when you are done.";
         case What::Opacity: return "How strong the brush is. It stays that way when you are done.";
-        case What::Pressure: return pen_ ? "This is only for a mouse. Your pen tells by itself how hard it is pressed." : "How hard the mouse presses on this paper. Use it to see what a pen would do.";
+        case What::Pressure:
+            return pen_ ? "This is only for a mouse. Your pen tells by itself how hard it is pressed."
+                        : "How hard the mouse presses on this paper. Use it to see what a pen would do.";
         case What::Clear: return "Takes all strokes off the paper.";
         case What::Examples: return "Clears the paper and shows some strokes in a size that fits the brush.";
         case What::Paper: return dark ? "Changes to white paper." : "Changes to dark paper.";

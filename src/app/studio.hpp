@@ -148,7 +148,13 @@ private:
     };
 
     // Where things are.
+    struct Rows;
     std::vector<Part> setting_parts() const;
+    void add_picture(Rows& rows) const;
+    void add_pressure(Rows& rows) const;
+    void add_second(Rows& rows) const;
+    void add_setting(Rows& rows, size_t i) const;
+    void add_choices(Rows& rows, size_t i) const;
     std::optional<Spot> spot_at(double x, double y) const;
     void point(const Hand& hand);
     void point();
