@@ -23,12 +23,6 @@ constexpr double MUCH = 1'000'000;  // pixels to go over. With less it takes lon
 constexpr double MUCH_WET = 100'000, MUCH_RUBBED = 30'000;  // the same for a single stamp that has more to do for each of them
 constexpr float ROUNDED = 1.5f;     // places by which what a brush carries can be off, as it goes along by whole pixels
 
-uint32_t seed_of(const Touch& t) {
-    uint64_t h = t.at_ns;
-    for (double v : {t.x, t.y}) h = (h ^ uint64_t(whole_number<int64_t>(v * 256))) * 0x9e3779b97f4a7c15u;
-    return uint32_t(h >> 32);
-}
-
 Steady steady(const Brush& b, const Seen& seen) {
     const Recipe& r = *b.make;
     return {b.smooth, r.stabilization, r.motion_filtering, r.expression, r.pressure_smoothing, seen.zoom, r.mouse_pressure};
@@ -53,15 +47,22 @@ template <class Floats, class F> void each_row(Floats& planes, Patch p, F f) {
 
 }  // namespace
 
+uint32_t lot_of(const Touch& t) {
+    uint64_t h = t.at_ns;
+    for (double v : {t.x, t.y}) h = (h ^ uint64_t(whole_number<int64_t>(v * 256))) * 0x9e3779b97f4a7c15u;
+    return uint32_t(h >> 32);
+}
+
 // port: stroke
-Stroke::Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area)
-    : brush_(std::move(b)), colors_(colors), seen_(seen), seed_(seed_of(t)), trail_(steady(brush_, seen), t), down_(trail_.tip()), last_(down_),
-      sprays_ns_(t.at_ns + SPRAY_NS), trace_{down_}, sheet_(sheet), area_(area) {
-    const Walker first(brush_, colors, seen, seed_);
+Stroke::Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area,
+               std::optional<uint32_t> lot)
+    : brush_(std::move(b)), colors_(colors), seen_(seen), seed_(lot_of(t)), lot_(lot.value_or(seed_)), trail_(steady(brush_, seen), t),
+      down_(trail_.tip()), last_(down_), sprays_ns_(t.at_ns + SPRAY_NS), trace_{down_}, sheet_(sheet), area_(area) {
+    const Walker first(brush_, colors, seen, lot_);
     sides_.push_back({first, first.kit()});
     const Recipe& is = first.recipe();
     if (is.second) {
-        const Walker other(second_of(brush_), colors, seen, seed_ + SECOND_SEED);
+        const Walker other(second_of(brush_), colors, seen, lot_ + SECOND_SEED);
         sides_.push_back({other, other.kit()});
     }
     if (is.sprays) scout_ = first;

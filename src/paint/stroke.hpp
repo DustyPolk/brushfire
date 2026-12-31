@@ -42,6 +42,9 @@ struct Cover {  // a tile that the stroke is on
     void put_back(Patch p, const std::vector<float>& from);
 };
 
+// What all chance in a stroke comes from, so that each has its own: it is told by where and when it began.
+uint32_t lot_of(const Touch& t);
+
 struct Way {  // where a stroke went, and how the tool was held on the whole
     std::vector<Point> places;
     Held tool;
@@ -50,12 +53,14 @@ struct Way {  // where a stroke went, and how the tool was held on the whole
 class Stroke {
 public:
     // Nothing is painted before `touch_down`, `follow` or `redraw`. The sheet must stay where it is until the stroke
-    // is finished, and so must the area that paint may go on, if there is one.
-    Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area = nullptr);
+    // is finished, and so must the area that paint may go on, if there is one. A shape has a lot already.
+    Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area = nullptr,
+           std::optional<uint32_t> lot = {});
 
     const Brush& brush() const { return brush_; }
     Colors colors() const { return colors_; }
     Seen seen() const { return seen_; }
+    uint32_t lot() const { return lot_; }
     Point tip() const { return {trail_.tip().x, trail_.tip().y}; }  // where the smoothed line is
     Point reached() const;                                          // where the line ends that is shown up to the hand
     size_t tiles() const { return covers_.size(); }  // how many it takes up room for
@@ -117,7 +122,7 @@ private:
     Brush brush_;
     Colors colors_;
     Seen seen_;
-    uint32_t seed_;  // of its chance, and of the noise that rounds soft paint
+    uint32_t seed_, lot_;  // of the noise that rounds soft paint, and of all chance
     Trail trail_;
     Link down_, last_;         // where it began, and where the way ends that the walkers know
     std::vector<Link> way_;    // the pieces that are settled and that the walkers do not know yet

@@ -213,6 +213,8 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
   brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
 - Numbers of chance come from the stroke, the number of the stamp and what they are for. So a stamp keeps its jitter from one picture to the next.
+  Those of a stroke come from when and where it began. A shape has its own as well, by when the hand went down for it, and keeps them while it is
+  changed. One that `S` makes of a stroke keeps those of the stroke.
 - Stamps are gathered and laid tile by tile. No tile needs another one, so they are shared out to the cores of the processor as soon as there is more
   to do than waking them takes. That cannot change a pixel.
 - Wet paint and blending are not like that, as each stamp takes up what the one before has left, maybe on another tile. So these stamps are laid one

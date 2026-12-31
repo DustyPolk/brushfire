@@ -126,6 +126,45 @@ TEST_CASE("a line has thin ends with a brush that tapers, and a closed shape has
     CHECK(made_perfect(tapers) == made_perfect(even));
 }
 
+TEST_CASE("what comes by chance is another for each shape, and stays the same while one is changed") {
+    Recipe r;
+    r.lateral_jitter = r.size_jitter = r.stroke_lightness = 0.5f;
+    Drawing d;
+    auto drawn = [&](uint64_t at_ns) {
+        d.begin_shape(square(100, 100, 200), held(r, 20), RED, 1, at_ns);
+        d.tick(0);
+        return hash_of(d);
+    };
+    const uint64_t first = drawn(1'000'000'000);
+    d.reshape(square(400, 100, 300));
+    d.tick(0);
+    CHECK(hash_of(d) != first);
+    d.reshape(square(100, 100, 200));
+    d.tick(0);
+    CHECK(hash_of(d) == first);
+    // It is taken back, and drawn again a second later.
+    CHECK(d.undo());
+    CHECK(drawn(2'000'000'000) != first);
+}
+
+TEST_CASE("a stroke that has got its color by chance keeps it when it is made perfect") {
+    Recipe r;
+    r.stroke_hue = r.stroke_lightness = 0.5f;
+    Drawing d;
+    draw_circle(d, held(r, 20));
+    auto color = [&] {
+        for (const Key k : d.layer().sheet.sorted_keys())
+            for (const uint32_t p : d.layer().sheet.tile(0, k)->pixels)
+                if (p >> 24 == 255) return p;
+        return 0u;
+    };
+    const uint32_t by_hand = color();
+    CHECK(by_hand != 0);
+    CHECK(d.perfect());
+    d.tick(0);
+    CHECK(color() == by_hand);
+}
+
 TEST_CASE("a shape leaves nothing behind where it is pulled away from") {
     Drawing d;
     draw(d, INK, RED, 1.0f, {{0, 50}, {900, 60}});

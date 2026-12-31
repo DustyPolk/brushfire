@@ -102,7 +102,7 @@ void Drawing::end_stroke() {
     auto tiles = s->finish();
     if (tiles.empty()) return;
     add_tiles(std::move(tiles));
-    last_ = Last{history_.state(), layer().id, s->brush(), s->colors(), s->seen(), std::move(way)};
+    last_ = Last{history_.state(), layer().id, s->brush(), s->colors(), s->seen(), s->lot(), std::move(way)};
 }
 
 void Drawing::add_tiles(std::vector<Old> tiles) {
@@ -112,16 +112,17 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
 
 // Shapes
 
-void Drawing::go_live(Shape shape, Brush brush, Colors colors, Seen seen, Held tool, std::vector<Old> line) {
+void Drawing::go_live(Shape shape, Brush brush, Colors colors, Seen seen, uint32_t lot, Held tool, std::vector<Old> line) {
     if (shape.is_closed()) brush.make = without_tapers(brush.make);
     // Where it goes is told by the shape alone. The state stands in for a time, so that each gets noise of its own.
-    Stroke stroke(std::move(brush), colors, layer().locked, seen, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet, area_.get());
+    const Touch nowhere{.pressure = {}, .at_ns = history_.state()};
+    Stroke stroke(std::move(brush), colors, layer().locked, seen, nowhere, paper_grain(), layers_[at_].sheet, area_.get(), lot);
     live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});
 }
 
-void Drawing::begin_shape(Shape shape, Brush brush, Colors colors, Seen seen) {
+void Drawing::begin_shape(Shape shape, Brush brush, Colors colors, Seen seen, uint64_t at_ns) {
     settle();
-    go_live(std::move(shape), std::move(brush), colors, seen, {1.0f}, {});
+    go_live(std::move(shape), std::move(brush), colors, seen, lot_of({.pressure = {}, .at_ns = at_ns}), {1.0f}, {});
 }
 
 void Drawing::reshape(Shape shape) {
@@ -169,7 +170,7 @@ bool Drawing::perfect() {
     auto shape = Shape::meant(last_->way.places, 1 / last_->seen.zoom);
     if (!shape) return false;
     auto line = history_.lift_last(layers_);
-    go_live(std::move(*shape), last_->brush, last_->colors, last_->seen, last_->way.tool, std::move(line));
+    go_live(std::move(*shape), last_->brush, last_->colors, last_->seen, last_->lot, last_->way.tool, std::move(line));
     return true;
 }
 

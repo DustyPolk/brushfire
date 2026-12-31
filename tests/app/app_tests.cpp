@@ -721,6 +721,22 @@ TEST_CASE("enter and escape are done with a shape, and escape then with drawing 
     CHECK(a.draws == Draws::Free);
 }
 
+TEST_CASE("a line that is taken back and drawn again is another plank") {
+    App a = small();
+    a.take("wood-plank");
+    plain(a, 'n');
+    auto drawn = [&](uint64_t ms) {
+        a.press(Button::Left, hand(200, 300, ms));
+        a.follow(hand(700, 320, ms + 10));
+        a.release(Button::Left, hand(700, 320, ms + 20));
+        a.tick(0);
+        return a.drawing.layer().sheet.tile(0, {1, 1})->pixels;
+    };
+    const auto first = drawn(0);
+    with_ctrl(a, 'z');
+    CHECK(drawn(1000) != first);
+}
+
 TEST_CASE("a shape that is saved halfway is not begun a second time") {
     App a = small();
     plain(a, 'r');

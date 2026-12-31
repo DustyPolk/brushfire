@@ -137,7 +137,7 @@ void App::press(Button button, const Hand& hand) {
     if (!layer_takes_paint()) return;
     if (now == Draws::Fill) return fill_at(hand);
     if (now != Draws::Free) {
-        hold_ = Shaping{at, false};
+        hold_ = Shaping{at, hand.at_ns, false};
         return;
     }
     // With Shift a straight line leads here from where the last one ended.
@@ -328,7 +328,7 @@ void App::stretch() {
     if (s->begun) return drawing.reshape(shape->turned(lean));
     s->begun = true;
     library.use(in_hand);
-    drawing.begin_shape(shape->turned(lean), wielded(), use_color(), seen());
+    drawing.begin_shape(shape->turned(lean), wielded(), use_color(), seen(), s->at_ns);
 }
 
 // Makes the last line into the shape it was meant to be, or a shape into a more regular one. The hand need not let go
