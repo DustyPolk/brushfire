@@ -21,6 +21,7 @@ constexpr size_t MANY = 20'000;   // stamps that wait for the next picture. More
 constexpr int PILE = 300;         // stamps of a resting airbrush that wait for the end of the stroke
 constexpr double MUCH = 1'000'000;  // pixels to go over. With less it takes longer to wake the other threads
 constexpr double MUCH_WET = 100'000, MUCH_RUBBED = 30'000;  // the same for a single stamp that has more to do for each of them
+constexpr float ROUNDED = 1.5f;     // places by which what a brush carries can be off, as it goes along by whole pixels
 
 uint32_t seed_of(const Touch& t) {
     uint64_t h = t.at_ns;
@@ -37,8 +38,12 @@ Steady steady(const Brush& b, const Seen& seen) {
 Patch box_of(const Stamp& s, Key k) {
     const double r = double(s.extent) + 1, x = s.x - double(k.x) * SIDE, y = s.y - double(k.y) * SIDE;
     auto on = [](double v) { return int(clamp(v, 0.0, double(SIDE))); };
-    return {on(std::floor(x - r)), on(std::floor(y - r)), on(std::ceil(x + r)), on(std::ceil(y + r))};
+    const Patch box{on(std::floor(x - r)), on(std::floor(y - r)), on(std::ceil(x + r)), on(std::ceil(y + r))};
+    return box.x0 < box.x1 && box.y0 < box.y1 ? box : NOTHING;
 }
+
+// How far from its middle a stamp has anything to do.
+double reach_of(const Stamp& s) { return double(std::max(s.extent, s.takes)) + 1; }
 
 // Calls f with the part of each row of all planes that is in a patch.
 template <class Floats, class F> void each_row(Floats& planes, Patch p, F f) {
@@ -244,7 +249,8 @@ void Stroke::wipe() {
     for (Side& s : sides_) s.walker.restart(), s.stamps.clear();
     if (scout_) scout_->restart();
     rest_.clear();
-    load_ = {}, carried_ = {};
+    load_ = {}, holds_ = kept_ = 0;
+    for (Carried& c : carried_) c.down = false;  // whatever is in there does not count any more
 }
 
 void Stroke::redraw(const std::vector<Point>& way, Held h) {
@@ -297,7 +303,7 @@ void Stroke::mix(const Stamp& s) {
 
 // Calls f with each tile that the circle around a stamp is on.
 template <class F> void Stroke::each_tile(const Stamp& s, F f) {
-    const double r = double(s.extent) + 1;
+    const double r = reach_of(s);
     const int64_t x0 = whole_number<int64_t>(std::floor(s.x - r)), y0 = whole_number<int64_t>(std::floor(s.y - r));
     const int64_t x1 = whole_number<int64_t>(std::ceil(s.x + r)), y1 = whole_number<int64_t>(std::ceil(s.y + r));
     for (int64_t ty = y0 >> 8; ty <= (y1 - 1) >> 8; ty++) for (int64_t tx = x0 >> 8; tx <= (x1 - 1) >> 8; tx++) {
@@ -383,10 +389,8 @@ void Stroke::work_off(bool paints) {
         each_job([&](Job& job) { lay_waiting(job); });
         if (const size_t ahead = sides_[0].settled, all = sides_[0].stamps.size(); ahead < all) {
             const Load kept = load_;
-            kept_ = carried_;
             lay_in_turn(ahead, all);
-            load_ = kept;
-            std::swap(kept_, carried_);
+            load_ = kept, holds_ = kept_;
         }
         each_job([&](Job& job) { paint_tile(job); });
     } else each_job([&](Job& job) { lay_waiting(job), paint_tile(job); });
@@ -427,20 +431,28 @@ void Stroke::paint_tile(Job& job) const {
 void Stroke::lay_in_turn(size_t from, size_t to) {
     Side& side = sides_[0];
     if (walker().smudges()) {
-        if (carried_.side == 0) carried_ = carry(walker().reach());
         // What lies beside the tip is taken up as well, for larger stamps that may come. After those ahead of the hand none do.
         float most = from < side.settled ? walker().reach() : 0;
-        for (size_t i = to; i-- > from;) most = side.stamps[i].extent = std::max(side.stamps[i].extent, most);
+        for (size_t i = to; i-- > from;) most = std::max(side.stamps[i].extent, most), side.stamps[i].takes = most + ROUNDED;
     }
     for (size_t i = from; i < to; i++) walker().smudges() ? rub(i) : soak(i);
 }
 
+// Each stamp makes a new square out of the last one. The one that is left when all is settled stays as it is while more is painted ahead.
 void Stroke::rub(size_t i) {
+    size_t free = 0;
+    while (free == holds_ || free == kept_) free++;
+    for (size_t n : {holds_, free}) if (carried_[n].side == 0) carried_[n] = carry(walker().reach() + ROUNDED);
+    const Stamp& s = sides_[0].stamps[i];
+    const Carried& has = carried_[holds_];
+    Carried& next = carried_[free];
     change(i, MUCH_RUBBED, [&](Cover& c, const Planes& planes, Patch on, double ox, double oy) {
-        smudge(planes, c.before, on, sides_[0].kit, sides_[0].stamps[i], carried_, ox, oy);
-        return carried_.down;
+        smudge(planes, c.before, on, sides_[0].kit, s, has, next, ox, oy);
+        return has.down;
     });
-    carried_.down = true;
+    next.at = {s.x, s.y}, next.extent = s.takes, next.down = true;
+    holds_ = free;
+    if (i < sides_[0].settled) kept_ = free;
 }
 
 void Stroke::soak(size_t i) {
@@ -453,7 +465,8 @@ void Stroke::soak(size_t i) {
     change(i, MUCH_WET, [&](Cover&, const Planes& planes, Patch on, double ox, double oy) { return blur(planes, on, kit, s, afar, ox, oy); });
 }
 
-// Calls f with each tile that a stamp is on, and shares them out if it covers more than so many pixels. f says whether anything changed.
+// Calls f with each tile that a stamp has to do with, and shares them out if that is more than so many pixels. f says whether it has
+// laid anything, which it only does in the box around the stamp.
 template <class F> void Stroke::change(size_t i, double many, F f) {
     const Stamp& s = sides_[0].stamps[i];
     std::vector<std::pair<Key, Cover*>> on;
@@ -462,11 +475,11 @@ template <class F> void Stroke::change(size_t i, double many, F f) {
         const auto& [k, c] = on[n];
         const Patch patch = box_of(s, k);
         if (c->planes.empty()) c->planes.assign(planes_ * AREA, 0);
-        if (!f(*c, planes_of(*c, 0), patch, double(k.x) * SIDE, double(k.y) * SIDE)) return;
+        if (!f(*c, planes_of(*c, 0), patch, double(k.x) * SIDE, double(k.y) * SIDE) || patch == NOTHING) return;
         c->dirty = joined(c->dirty, patch);
         if (i < sides_[0].settled) c->touched = joined(c->touched, patch), c->hit = true;
     };
-    if (4 * double(s.extent) * double(s.extent) > many) share_out(on.size(), one);
+    if (4 * reach_of(s) * reach_of(s) > many) share_out(on.size(), one);
     else for (size_t n = 0; n < on.size(); n++) one(n);
 }
 

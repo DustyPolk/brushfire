@@ -324,7 +324,7 @@ bool Strength::row(int y) {
 }
 
 const float* Strength::all_of(int y) {
-    if (!row(y)) from_ = to_ = SIDE;
+    if (y < on_.y0 || y >= on_.y1 || !row(y)) from_ = to_ = SIDE;
     std::fill(much_, much_ + from_, 0.0f), std::fill(much_ + to_, much_ + SIDE, 0.0f);
     return much_;
 }

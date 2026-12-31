@@ -7,6 +7,7 @@
 // laid anew for each picture and taken back after it, until the walkers have settled them.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -138,7 +139,8 @@ private:
     Finish how_;      // for all tiles, but for where the grain and the noise are there
     std::vector<std::vector<float>> spare_;  // room to set tiles aside, to use again
     Load load_;       // what a brush with wet paint carries
-    Carried carried_, kept_;  // and one that blends, and that as it was before it was painted ahead
+    std::array<Carried, 3> carried_;  // and one that blends, see `rub`
+    size_t holds_ = 0, kept_ = 0;     // which of them it has now, and which one before it was painted ahead
     std::optional<Finger> finger_;
     std::vector<Rub> rubs_;  // what it still has to do before anything is shown
     bool loaded_ = false;    // the finger has come by paint

@@ -46,11 +46,15 @@ void smear(Finger& finger, const std::vector<Rub>& rubs);
 struct Carried {
     int64_t side = 0;
     std::vector<float> colors;  // red, green and blue times alpha, up to 255, and alpha, up to 1. Planar, with some room beside each row
+    Point at;                   // the middle of the stamp that has left it like this
+    float extent = 0;           // and how far that went. Farther out there is nothing
     bool down = false;          // it has touched the canvas
 };
 Carried carry(float extent);  // for stamps that go no farther from their middle than this
-// What one stamp does on a tile whose corner is at `ox`, `oy`. Each pixel goes toward what lies on it by how strong the stamp is
-// there, and the brush keeps some of that and takes up the pixel for the rest. The first stamp only takes up.
-void smudge(const Planes& to, const Pixels& before, Patch on, const Kit& kit, const Stamp& stamp, Carried& carried, double ox, double oy);
+// What one stamp does on a tile whose corner is at `ox`, `oy`. Each pixel in the patch goes toward what the brush brings there, by how
+// strong the stamp is. The brush keeps some of what it `has` and takes up the pixel for the rest, also beside the patch: that is what it
+// has `next`. The first stamp only takes up.
+void smudge(const Planes& to, const Pixels& before, Patch on, const Kit& kit, const Stamp& stamp, const Carried& has, Carried& next, double ox,
+            double oy);
 
 }  // namespace paint

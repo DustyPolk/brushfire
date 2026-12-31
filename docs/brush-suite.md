@@ -176,10 +176,13 @@ or cuts something away. Any other brush rubs with its own tip:
 
 - `s` is the opacity slider times `o`. The round brush rubs that strongly with gaps of 5 % of the width, so for others it is
   `u = 1 - (1 - s)^(step / 0.05)`, with the `step` of wet paint. The slider does not count again for the stroke as a whole.
-- Each pixel `P` of the canvas goes `v = t f u` of the way to what the brush has on it, `C`. So the canvas under the stroke is as with wet paint,
-  with `c += (1 - c) v` and `S += (C - S) v`.
-- `C` goes `u · max((1 - s) / s, 0.1)` of the way to what `P` was before. So for all that the brush lays it loses a part that does not depend on the
-  gaps, and drags the paint as far with any of them. As it always loses some, not even the strongest one drags the same paint for ever.
+- Each pixel `P` of the canvas goes `v = t f u` of the way to `D`, the mean of what the brush carries on some places along its way: from half a gap
+  before the pixel to half a gap behind it, about 2 px apart, and at most 33. The square jumps on by a whole gap with each stamp, so a single place
+  would leave a copy of every edge in the square at each of them. The canvas under the stroke is as with wet paint, with `c += (1 - c) v` and
+  `S += (D - S) v`.
+- What the brush carries on the place of the pixel goes `u · max((1 - s) / s, 0.1)` of the way to what `P` was before. So for all that it lays it
+  loses a part that does not depend on the gaps, and drags the paint about as far with any of them. As it always loses some, not even the strongest
+  one drags the same paint for ever.
 - The first stamp only takes up. Paint is taken up beside the selected area, too, and carried into it.
 - If all stamps are alike and their gaps are not meant to be seen, up to 25 %, the gaps are at most 5 %, or their outlines would show in what they
   drag. Stamps that differ by chance keep their gaps. So chalk leaves a rough mix, and a dry brush leaves streaks.

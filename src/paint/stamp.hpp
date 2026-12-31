@@ -48,6 +48,7 @@ struct Stamp {
     struct Core { double x = 0, y = 0, radius = 0; } done;
     Wet wet;
     float keeps = 0;       // of a brush that blends: how much of what it carries stays in it, see smear.hpp
+    float takes = 0;       // and how far from its middle it takes up what is there. That can be farther than it lays anything
 };
 
 // What the stamps of a stroke have in common.

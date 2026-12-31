@@ -36,14 +36,14 @@ Recipe blend(Picture tip, float opacity = 0.8f) {
 }
 
 // A straight line with a pen, from the red into the blue. It is pressed as hard as `press` says for the parts of its way.
-template <class F> void drag(Drawing& d, const Recipe& r, float size, Point from, Point to, F press) {
+template <class F> void drag(Drawing& d, const Recipe& r, float size, Point from, Point to, F press, bool shown = true) {
     constexpr int PIECES = 100;
     for (int i = 0; i <= PIECES; i++) {
         const double t = double(i) / PIECES;
         const Touch touch{lerp(from.x, to.x, t), lerp(from.y, to.y, t), float(press(t)), 0, START + uint64_t(i) * 8 * MS};
         if (i == 0) d.press(held(r, size), 0x00ff00, 1, touch);
         else d.follow(touch);
-        d.tick(touch.at_ns + 4 * MS);
+        if (shown) d.tick(touch.at_ns + 4 * MS);
     }
     d.lift();
 }
@@ -130,6 +130,20 @@ TEST_CASE("a brush drags as much paint along with any spacing") {
     }
 }
 
+TEST_CASE("a brush leaves no copies of an edge in what it drags, however wide its gaps are") {
+    const Picture soft = picture(64, 64, [](double x, double y) { return std::max(1 - std::hypot(x, y), 0.0); });
+    for (float spacing : {0.05f, 0.1f, 0.25f}) {
+        CAPTURE(spacing);
+        Recipe r = blend(soft);
+        r.angle_jitter = 1, r.spacing = spacing;
+        Drawing d = red_and_blue();
+        drag(d, r, 160, {120, 150}, {700, 150});
+        int jump = 0;
+        for (int64_t x = 206; x < 600; x++) jump = std::max(jump, std::abs(red(d, x, 150) - red(d, x - 1, 150)));
+        CHECK(jump < 4);
+    }
+}
+
 TEST_CASE("the stronger a brush blends, the farther it drags the paint, but not for ever") {
     double last = 0;
     for (float opacity : {0.2f, 0.4f, 0.6f, 0.8f, 1.0f}) {
@@ -175,6 +189,18 @@ TEST_CASE("blending with a tip of its own is shown up to the hand") {
     d.lift();
 }
 
+TEST_CASE("a large tip that blends leaves nothing where it was only shown") {
+    auto pixels = [](float angle, float grows, bool shown) {
+        Recipe r = blend(SQUARE);
+        r.angle = angle, r.pressure_size = grows;
+        Drawing d = red_and_blue();
+        drag(d, r, 300, {100, 100}, {400, 100}, [](double t) { return 0.2 + 0.8 * t; }, shown);
+        return hash_of(d);
+    };
+    CHECK(pixels(0, 0, true) == pixels(0, 0, false));
+    CHECK(pixels(45, 1, true) == pixels(45, 1, false));
+}
+
 TEST_CASE("each setting of a brush that blends does something, or the table says why it does not") {
     auto pixels = [](const Recipe& r) {
         Drawing d = red_and_blue();
@@ -206,5 +232,5 @@ TEST_CASE("each setting of a brush that blends does something, or the table says
 TEST_CASE("a stroke that blends is the same with every compiler") {
     Drawing d = red_and_blue();
     drag(d, blended(), 40, {150, 120}, {340, 170});
-    CHECK(hash_of(d) == 15012858617920349338u);
+    CHECK(hash_of(d) == 14403473559485316964u);
 }
