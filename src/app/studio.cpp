@@ -843,9 +843,13 @@ std::string Studio::words() const {
         }
         case What::Found: return found_[wants_grain()][on->n]->name();
         case What::FromFile:
-            return wants_grain() ? "Takes any picture. The brush paints where it is bright."
-                                 : "Takes any picture. The brush paints where it is dark, or where it is not see-through.";
-        case What::FromCanvas: return "Takes what the marked layer has in the selected area, or all of the layer if no area is selected.";
+            return wants_grain() ? "Takes any picture. The brush paints where it is bright. If parts of it are see-through, the brush paints where "
+                                   "the rest is, whatever color that has."
+                                 : "Takes any picture. The brush paints what stands out from its edge, dark or bright. If parts of it are "
+                                   "see-through, the brush paints the rest, whatever color that has.";
+        case What::FromCanvas:
+            return "Takes what the marked layer has in the selected area, or all of the layer if no area is selected. The brush paints where "
+                   "there is paint, whatever color that has. If it is everywhere, light and dark count.";
         case What::Square:
         case What::Knot:
             return "How the pressure counts, from light on the left to firm on the right. Click the line to add a knot. Drag one out to remove it.";
