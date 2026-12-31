@@ -796,6 +796,20 @@ TEST_CASE("Cancel closes the studio, but asks first if something was changed") {
     }
 }
 
+TEST_CASE("the hand lets go of everything when the question comes") {
+    Bench b("ink");
+    const size_t n = b.find("spacing");
+    b.press(b.on_slider(n, 0.2));
+    b.move(b.on_slider(n, 0.2), b.on_slider(n, 0.6));
+    b.key(KEY_ESCAPE);
+    CHECK(b.s().asks);
+    const float then = b.value("spacing");
+    b.move(b.on_slider(n, 0.6), b.on_slider(n, 0.9));
+    b.release(b.on_slider(n, 0.9));
+    CHECK(b.value("spacing") == then);
+    CHECK(b.s().asks);
+}
+
 TEST_CASE("the question can also save the brush") {
     Bench b("ink");
     b.click(b.on_slider(b.find("fall_off"), 1));

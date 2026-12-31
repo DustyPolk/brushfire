@@ -734,6 +734,7 @@ void Studio::take_picture(Picture p) {
 // The end
 
 void Studio::close() {
+    lose_hand();
     end_typing(true);
     if (is_changed()) asks = true;
     else wants = Wants::Close;
