@@ -47,6 +47,7 @@ Panel Spot::panel() const {
         case What::Draws:
         case What::Library:
         case What::Studio:
+        case What::Borrow:
         case What::Hard:
         case What::Flow: return Panel::Brushes;
         case What::Ring:
@@ -54,7 +55,8 @@ Panel Spot::panel() const {
         case What::Swatch:
         case What::Recent:
         case What::Eraser:
-        case What::Dropper: return Panel::Colors;
+        case What::Dropper:
+        case What::Swap: return Panel::Colors;
         case What::NewLayer:
         case What::Fade:
         case What::Lock:
@@ -126,6 +128,11 @@ Frame bar_middle(double w) {
 std::vector<Part> brush_parts(size_t rows) {
     constexpr double wide_icon = 24, left = PANEL_W - TITLE_H - 2 * wide_icon;
     std::vector<Part> out{{{What::Studio}, {left, 0, wide_icon, TITLE_H}}, {{What::Library}, {left + wide_icon, 0, wide_icon, TITLE_H}}};
+    // On the other side of the title: these are about how the brush is used, and those about what it is. They are a bit
+    // narrower, so that there is still enough of the title to move the panel by.
+    constexpr double narrow = 22;
+    out.push_back({Spot::borrow(paint::Does::Erase), {4, 0, narrow, TITLE_H}});
+    out.push_back({Spot::borrow(paint::Does::Blend), {4 + narrow, 0, narrow, TITLE_H}});
     add_title(out, Panel::Brushes);
     for (uint64_t i = 0; i < rows; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
     const double tips = TITLE_H + double(rows) * TOOL_H;
@@ -140,6 +147,8 @@ std::vector<Part> brush_parts(size_t rows) {
 std::vector<Part> color_parts() {
     std::vector<Part> out;
     add_title(out, Panel::Colors);
+    // In a corner that the ring of the wheel leaves free.
+    out.push_back({{What::Swap}, {3, 31, 30, 30}});
     out.push_back({{What::Eraser}, {4, 184, 26, 26}});
     out.push_back({{What::Dropper}, {PANEL_W - 30, 184, 26, 26}});
     for (uint64_t i = 0; i < SWATCHES.size(); i++) out.push_back({{What::Swatch, i}, cell(i, 217)});

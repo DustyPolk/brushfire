@@ -24,9 +24,9 @@ double far(Point a, Point b) { return length(minus(a, b)); }
 
 }  // namespace
 
-// The brush in the hand. The other end of the pen always rubs out.
+// The brush that the drawing gets from the hand. The other end of the pen always rubs out.
 Brush App::held_brush() const {
-    if (!turned_) return brush();
+    if (!turned_) return wielded();
     const Entry* e = library.find(rubber());
     return e ? e->brush : fresh(basic(Tool::Eraser));
 }
@@ -56,11 +56,10 @@ Touch App::touch(const Hand& hand) const {
 // Which way the hand is from the middle of the window.
 double App::angle_of(const Hand& hand) const { return angle(minus({hand.x, hand.y}, middle())); }
 
-// The color to paint with, as the canvas has it.
-uint32_t App::use_color() {
-    const uint32_t rgb = color.rgb();
-    if (takes_color(*held_brush().make)) remember(rgb);
-    return swapped(rgb);
+// The colors to paint with. The first one is among the recent ones from now on.
+Colors App::use_color() {
+    if (takes_color(*held_brush().make)) remember(color.rgb());
+    return colors();
 }
 
 // Takes up the color under the pointer, the way it looks on the white paper, with the reference images.
@@ -152,7 +151,7 @@ void App::put_down(const Hand& hand, std::optional<Point> from) {
     hold_ = Stroking{};
     Brush b = held_brush();
     library.use(turned_ ? rubber() : in_hand);
-    const uint32_t c = use_color();
+    const Colors c = use_color();
     Touch t = touch(hand);
     if (from) {
         // Nothing is steadied, and no speed tells how hard a mouse presses.
@@ -200,7 +199,7 @@ bool App::layer_takes_paint() {
 void App::fill_at(const Hand& hand) {
     const Point p = place_at(hand.x, hand.y);
     const uint32_t rgb = color.rgb();
-    const bool clears = brush().make->does == Does::Erase;
+    const bool clears = held_brush().make->does == Does::Erase;
     const std::string name = "“" + drawing.layer().name + "”";
     const auto with = clears ? std::nullopt : std::optional(swapped(rgb));
     switch (drawing.fill(whole_number<int64_t>(std::floor(p.x)), whole_number<int64_t>(std::floor(p.y)), with, sight())) {
@@ -328,7 +327,7 @@ void App::stretch() {
     if (s->begun) return drawing.reshape(shape->turned(lean));
     s->begun = true;
     library.use(in_hand);
-    drawing.begin_shape(shape->turned(lean), brush(), use_color(), seen());
+    drawing.begin_shape(shape->turned(lean), wielded(), use_color(), seen());
 }
 
 // Makes the last line into the shape it was meant to be, or a shape into a more regular one. The hand need not let go

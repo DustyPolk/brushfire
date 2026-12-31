@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "look/color.hpp"
+#include "paint/recipe.hpp"
 
 namespace app {
 
@@ -34,10 +35,11 @@ enum class What {
     Title, Close, Blank,
     // A tool, a draw mode.
     Row, Draws,
-    // On the Brushes panel: what opens the library and the studio, and the tip of the tool in the hand.
-    Library, Studio, Hard, Flow,
-    // On the Color panel. The little squares are counted.
-    Ring, Triangle, Swatch, Recent, Eraser, Dropper,
+    // On the Brushes panel: what opens the library and the studio, what makes the brush do something else for now, by the
+    // number of that, and the tip of the tool in the hand.
+    Library, Studio, Borrow, Hard, Flow,
+    // On the Color panel. The little squares are counted, and `Swap` is the pair of the two colors.
+    Ring, Triangle, Swatch, Recent, Eraser, Dropper, Swap,
     // On the Layers panel. `Fade` is how well a layer hides what is under it. The last three are parts of a layer's row, by
     // its id.
     NewLayer, Fade, Lock, Clip, Multiply, Merge, Layer, Eye, Delete,
@@ -64,6 +66,7 @@ struct Spot {
     static Spot close(Panel p) { return {What::Close, uint64_t(p)}; }
     static Spot blank(Panel p) { return {What::Blank, uint64_t(p)}; }
     static Spot draws(Draws d) { return {What::Draws, uint64_t(d)}; }
+    static Spot borrow(paint::Does d) { return {What::Borrow, uint64_t(d)}; }
     Panel panel() const;  // that it is on
     bool slides() const;  // goes along with the hand that holds it
 };

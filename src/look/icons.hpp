@@ -13,6 +13,10 @@ constexpr const char* HAIRS =
 constexpr const char* ERASER =
     "M8.6 19.6 L3.9 14.9 A1.6 1.6 0 0 1 3.9 12.6 L12.9 3.6 A1.6 1.6 0 0 1 15.2 3.6 L20.4 8.8 A1.6 1.6 0 0 1 20.4 "
     "11.1 L11.9 19.6 Z M8.3 8.2 L15.8 15.7 M8.6 19.6 H20.4";
+// A finger that smears paint.
+constexpr const char* SMUDGE =
+    "M8.6 13.6 V5.4 A1.9 1.9 0 0 1 12.4 5.4 V11 L17.2 12 C18.8 12.4 19.6 13.6 19.3 15.2 L18.4 20.4 H10.8 L5.6 15.2 "
+    "C4.6 14 5.8 12.4 7.2 13.2 L8.6 14.2";
 constexpr const char* DROPPER =
     "M13.6 7.2 L5.2 15.6 L4.2 19.8 L8.4 18.8 L16.8 10.4 M11.6 5.4 L18.6 12.4 M15.2 8.8 L17.6 6.4";
 // Filled, on Dropper.

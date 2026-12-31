@@ -38,6 +38,8 @@ A file can be a drawing, or one with brushes, which are put into the library.
 | Shift + `B`, Ctrl + `B` | the library with all brushes; the studio, to change the brush in the hand |
 | `[` and `]` | size; with Shift the hardness, with Alt the smoothing |
 | `E` | to the eraser and back |
+| Shift + `E`, `U` | erase or blend with the brush in the hand, and stop |
+| `X` | swap the two colors |
 | `I` | pick a color from the canvas |
 | Shift + click | a straight line from where the last stroke ended |
 | `S` | turn the last stroke into a clean shape |

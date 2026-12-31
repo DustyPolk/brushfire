@@ -52,6 +52,8 @@ struct BrushesFace {
     std::vector<Row> rows;
     size_t chosen;  // the row of the brush in the hand
     bool flows;     // and whether it has a flow
+    std::optional<paint::Does> borrowed;  // what it does for now
+    bool rubs, smears;                    // or what it does by itself, so that there is nothing to borrow
     Draws draws;
     float hard, flow;
     bool library_open;
@@ -60,11 +62,13 @@ struct BrushesFace {
 
     static BrushesFace of(const App& a);
     look::Board draw(const look::Font& font) const;
+    const char* words_for_title() const;
 };
 
 struct ColorsFace {
     double scale;
     look::Hsv color;
+    uint32_t second;  // 0xRRGGBB
     std::vector<uint32_t> recent;
     std::optional<Spot> hover;
     bool erasing, picking;

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "app/values.hpp"
+#include "paint/crew.hpp"
 #include "paint/numbers.hpp"
 #include "paint/sources.hpp"
 
@@ -15,6 +16,7 @@ using namespace paint;
 namespace {
 
 constexpr auto SLICE = std::chrono::milliseconds(8);  // of making pictures to choose from, for one picture of the window
+constexpr size_t AT_ONCE = 4;                         // of those are shared out to the cores together
 constexpr double EDGE = 16;         // units beside what stands in the middle
 constexpr double SLIDER_H = 44, LINE_H = 34, HEADING_H = 30, PICTURE_H = 80, BUTTON_H = 26;
 constexpr double GAP_W = 6;         // between things that belong together
@@ -779,11 +781,16 @@ void Studio::answer(size_t i) {
 
 void Studio::tick(uint64_t now_ns) {
     pad.tick(now_ns);
-    // The app's own pictures are only made when somebody looks for one. That takes a moment, so it is done bit by bit.
+    // The app's own pictures are only made when somebody looks for one. That takes a moment, so it is done a few at a time.
     for (const auto end = std::chrono::steady_clock::now() + SLICE; lacks_source();) {
         const bool grain = open->n == 1;
-        const Picture p = source_of(sources(grain)[made_[grain]++].key);
-        if (p) grain ? p->grain() : p->tip();
+        const std::span<const Source> all = sources(grain);
+        const size_t from = made_[grain], many = std::min(AT_ONCE, all.size() - from);
+        share_out(many, [&](size_t i) {
+            const Picture p = source_of(all[from + i].key);
+            grain ? p->grain() : p->tip();
+        });
+        made_[grain] += many;
         if (std::chrono::steady_clock::now() >= end) break;
     }
 }
@@ -896,7 +903,8 @@ void App::open_studio(const std::string& id, const std::string& set) {
     end_naming(true);
     lose_hand();
     space_ = false;
-    studio = std::make_unique<Studio>(std::move(subject), swapped(color.rgb()), w, h, scale);
+    borrowed.reset();
+    studio = std::make_unique<Studio>(std::move(subject), colors(), w, h, scale);
     point();
 }
 
