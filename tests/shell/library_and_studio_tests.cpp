@@ -210,6 +210,7 @@ TEST_CASE("the copy of a brush in the studio is gone once the brush is saved or 
         d.app.key(KEY_ESCAPE, {}, false);
         click_in_studio(d.app, {W::Answer, answer}, 1000);
         REQUIRE_FALSE(d.app.studio);
+        while (d.app.is_busy()) d.app.tick(1);  // a slow computer still paints the strokes on the panels
         d.keep_brushes(2);
         // Until the library is saved, there is only the copy.
         CHECK(copies_in(folder) == (answer == 0 ? 1 : 0));
