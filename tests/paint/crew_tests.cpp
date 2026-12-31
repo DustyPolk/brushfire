@@ -28,3 +28,11 @@ TEST_CASE("two who share out work at the same time do not get into each other's 
     for (size_t i = 0; i < here.size(); i++) each = each && here[i] == 200 && there[i] == 200;
     CHECK(each);
 }
+
+TEST_CASE("a part of the work may share out work itself") {
+    std::vector<std::atomic<int>> done(400);
+    share_out(20, [&](size_t part) { share_out(20, [&](size_t i) { done[20 * part + i]++; }); });
+    bool each = true;
+    for (const std::atomic<int>& times : done) each = each && times == 1;
+    CHECK(each);
+}

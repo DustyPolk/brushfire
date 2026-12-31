@@ -250,24 +250,25 @@ TEST_CASE("the app goes on while brushes are read, and all of them come in at on
     write(folder / "b.firebrush", box_of("", {"Three"}));
     Hidden d;
     App& a = d.app;
+    const size_t before = a.library.count();
     d.import_brushes({folder / "a.firebrush", folder / "b.firebrush"});
-    CHECK(a.library.count() == 6);
+    CHECK(a.library.count() == before);
     a.press(Button::Left, hand(100, 300, 0));
     a.follow(hand(200, 300, 10));
     d.importer.wait();
     d.take_brushes(SECOND);
-    CHECK(a.library.count() == 6);
+    CHECK(a.library.count() == before);
     CHECK_FALSE(a.frame(LIBRARY));
     a.release(Button::Left, hand(200, 300, 20));
     CHECK(paints_at(a, 150, 300));
     d.take_brushes(SECOND + 1);
-    CHECK(a.library.count() == 9);
+    CHECK(a.library.count() == before + 3);
     CHECK(a.frame(LIBRARY));
     CHECK(a.brush().make->name == "Three");
     CHECK(a.note == "Imported 3 brushes from 2 files");
     // That was all.
     d.take_brushes(SECOND + 2);
-    CHECK(a.library.count() == 9);
+    CHECK(a.library.count() == before + 3);
 }
 
 TEST_CASE("a note says that brushes are opened, once that takes longer than a moment and as long as it takes") {
@@ -308,17 +309,18 @@ TEST_CASE("files that are picked while others are read come in after them") {
     write(folder / "b.firebrush", box_of("Chalks", {"Two"}));
     Hidden d;
     App& a = d.app;
+    const size_t before = a.library.count();
     d.import_brushes({folder / "a.firebrush"});
     d.import_brushes({folder / "missing.brush", folder / "b.firebrush"});
     d.importer.wait();
     d.take_brushes(1);
     CHECK(a.library.sets()[0].name == "Inks");
-    CHECK(a.library.count() == 7);
+    CHECK(a.library.count() == before + 1);
     CHECK(a.note == "Imported “Inks” with 1 brush");
     d.importer.wait();
     d.take_brushes(2);
     CHECK(a.library.sets()[0].name == "Chalks");
-    CHECK(a.library.count() == 8);
+    CHECK(a.library.count() == before + 2);
     CHECK(says(a, "Imported “Chalks”"));
     CHECK(says(a, "Could not import missing.brush: "));
 }
@@ -328,38 +330,41 @@ TEST_CASE("brushes that are read do not come in between a question and its answe
     write(folder / "a.firebrush", box_of("Inks", {"One"}));
     Hidden d;
     App& a = d.app;
+    const size_t before = a.library.count();
     a.open_library();
     d.import_brushes({folder / "a.firebrush"});
     d.importer.wait();
     a.question = Question{};
     d.take_brushes(1);
-    CHECK(a.library.count() == 6);
+    CHECK(a.library.count() == before);
     a.question.reset();
     click_on(d, Act::NameSet);
     a.write("Mi");
     d.take_brushes(2);
-    CHECK(a.library.count() == 6);
+    CHECK(a.library.count() == before);
     a.write("ne");
     plain(a, KEY_ENTER);
     d.take_brushes(3);
-    CHECK(a.library.count() == 7);
+    CHECK(a.library.count() == before + 1);
     CHECK(a.library.sets()[1].name == "Mine");
 }
 
 TEST_CASE("the app may end while brushes are read, and has all others the next time") {
     const Folder folder;
     write(folder / "a.firebrush", box_of("Inks", {"One"}));
+    size_t before = 0;
     {
         Hidden d;
         d.open_library(folder / "brushes");
         d.app.library.rename(d.app.in_hand, "Quill");
+        before = d.app.library.count();
         d.import_brushes({folder / "a.firebrush"});
         d.import_brushes({folder / "a.firebrush"});
         d.finish(SECOND);
     }
     Hidden d;
     d.open_library(folder / "brushes");
-    CHECK(d.app.library.count() == 6);
+    CHECK(d.app.library.count() == before);
     CHECK(d.app.brush().make->name == "Quill");
 }
 

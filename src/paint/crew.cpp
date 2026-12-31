@@ -80,10 +80,12 @@ private:
 
 void share_out(size_t n, const std::function<void(size_t)>& f) {
     static Crew crew;
-    static std::mutex busy;
-    // Whoever comes while the crew works for somebody else does it alone.
-    if (const std::unique_lock lock(busy, std::try_to_lock); lock && n > 1) crew.share_out(n, f);
-    else for (size_t i = 0; i < n; i++) f(i);
+    static std::atomic_flag busy;
+    // Whoever comes while the crew works for somebody else does it alone. So does a part of the work that has parts itself.
+    if (n > 1 && !busy.test_and_set(std::memory_order_acquire)) {
+        crew.share_out(n, f);
+        busy.clear(std::memory_order_release);
+    } else for (size_t i = 0; i < n; i++) f(i);
 }
 
 }  // namespace paint
