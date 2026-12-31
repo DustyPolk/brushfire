@@ -72,6 +72,7 @@ TEST_CASE("a file with a set comes in as a new set, which is open then") {
     Hidden d;
     App& a = d.app;
     const std::string before = a.in_hand;
+    const size_t sets = a.library.sets().size(), brushes = a.library.count();
     d.picked(Picking::ImportBrushes, folder / "a.firebrush");
     CHECK(a.frame(LIBRARY));
     CHECK(a.open_set() == &a.library.sets()[0]);
@@ -86,8 +87,8 @@ TEST_CASE("a file with a set comes in as a new set, which is open then") {
     // The same once more is another one, and the first one stays as it is.
     d.picked(Picking::ImportBrushes, folder / "a.firebrush");
     CHECK(a.library.sets()[0].name == "Inks 2");
-    CHECK(a.library.sets().size() == 4);
-    CHECK(a.library.count() == 6 + 3 + 2 + 3);
+    CHECK(a.library.sets().size() == sets + 3);
+    CHECK(a.library.count() == brushes + 3 + 2 + 3);
 }
 
 TEST_CASE("a single brush comes into the set that is open, and into the hand") {
@@ -97,9 +98,10 @@ TEST_CASE("a single brush comes into the set that is open, and into the hand") {
     write(folder / "nameless.firebrush", box_of("", {""}));
     Hidden d;
     App& a = d.app;
+    const size_t sets = a.library.sets().size();
     a.open_library();
     d.picked(Picking::ImportBrushes, folder / "one.firebrush" + "\n" + folder / "two.firebrush");
-    REQUIRE(a.library.sets().size() == 1);
+    REQUIRE(a.library.sets().size() == sets);
     CHECK(names_in(a, a.library.sets()[0]).front() == "One");
     CHECK(names_in(a, a.library.sets()[0])[1] == "Two");
     CHECK(a.brush().make->name == "Two");
@@ -114,7 +116,7 @@ TEST_CASE("a single brush comes into the set that is open, and into the hand") {
     CHECK(a.library.sets()[0].name == "Imported");
     a.open_group({Group::Pinned});
     d.picked(Picking::ImportBrushes, folder / "two.firebrush");
-    CHECK(a.library.sets().size() == 2);
+    CHECK(a.library.sets().size() == sets + 1);
     CHECK(names_in(a, a.library.sets()[0]) == Names{"Two", "One"});
     CHECK(a.open_set() == &a.library.sets()[0]);
 }
@@ -206,13 +208,14 @@ TEST_CASE("files with brushes are dropped anywhere, and pictures on the library"
     write(folder / "notes.txt", "nothing");
     Hidden d;
     App& a = d.app;
+    const size_t brushes = a.library.count();
     drop(d, 100, 500, {folder / "Leaf.png"});
-    CHECK(a.library.count() == 6);
+    CHECK(a.library.count() == brushes);
     CHECK(says(a, "Drop pictures on the open library"));
     drop(d, 100, 500, {folder / "notes.txt"});
     CHECK(says(a, "Only files with brushes"));
     drop(d, 100, 500, {folder / "Leaf.png", folder / "Inks.FIREBRUSH"});
-    CHECK(a.library.count() == 7);
+    CHECK(a.library.count() == brushes + 1);
     CHECK(a.library.sets()[0].name == "Inks");
     const Frame f = *a.frame(LIBRARY);
     drop(d, (f.x + f.w / 2) * a.scale, (f.y + f.h / 2) * a.scale, {folder / "Leaf.png"});
@@ -221,7 +224,7 @@ TEST_CASE("files with brushes are dropped anywhere, and pictures on the library"
     // Nothing comes in behind the back of a question.
     a.question = Question{};
     drop(d, 100, 500, {folder / "Inks.FIREBRUSH"});
-    CHECK(a.library.count() == 8);
+    CHECK(a.library.count() == brushes + 2);
 }
 
 TEST_CASE("a name that is typed halfway is kept when brushes are dropped") {
