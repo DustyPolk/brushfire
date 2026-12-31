@@ -1,9 +1,14 @@
 // What the app does with files, in a window that nobody sees.
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 #include "app/acting.hpp"
 #include "app/studio.hpp"
@@ -11,6 +16,7 @@
 #include "hidden.hpp"
 
 using namespace app;
+using paint::Tool;
 using samples::Folder, samples::INK;
 
 namespace {
@@ -28,6 +34,40 @@ struct Scarce {
     }
     ~Scarce() { ::setrlimit(RLIMIT_AS, &was); }
 };
+
+constexpr uint64_t SECOND = 1'000'000'000;
+
+// While it lives, somebody else has the brushes of a folder locked, so saving them takes long.
+struct Locked {
+    int fd;
+    explicit Locked(const std::string& folder) : fd(::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) { REQUIRE(::flock(fd, LOCK_EX) == 0); }
+    ~Locked() { ::close(fd); }
+};
+
+// A window in which a brush was changed, and that is not saved yet.
+struct Painter : Hidden {
+    explicit Painter(const std::string& folder) {
+        open_library(folder);
+        set(app, Tool::Ink).size = 55;
+    }
+    // Closes the window, and waits for what comes of that as the app does.
+    void close(uint64_t now = SECOND) {
+        SDL_Event e = blank_event();
+        e.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        take(e);
+        wait(now);
+    }
+    void wait(uint64_t now = SECOND) {
+        attend();
+        keeper.wait();
+        keep_brushes(now);
+    }
+};
+float size_in(const std::string& folder) {
+    Hidden d;
+    d.open_library(folder);
+    return set(d.app, Tool::Ink).size;
+}
 
 }  // namespace
 
@@ -61,6 +101,98 @@ TEST_CASE("once it is saved, the app ends without waiting for the hand") {
     d.attend();
     CHECK(!d.app.is_unsaved());
     CHECK(d.over);
+}
+
+TEST_CASE("the app ends once the brushes are saved, and says that it saves them if that takes a while") {
+    const Folder folder;
+    Painter d(folder.path);
+    {
+        const Locked locked(folder.path);
+        SDL_Event e = blank_event();
+        e.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        d.take(e);
+        d.keep_brushes(SECOND);
+        CHECK(d.app.note.empty());
+        d.keep_brushes(SECOND + SECOND / 2);
+        CHECK(d.app.note == "Saving brushes…");
+        CHECK_FALSE(d.over);
+        // Nothing can be done with the window any more, and closing it once more changes nothing.
+        d.take(e);
+        SDL_Event down = blank_event();
+        down.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        down.button.button = SDL_BUTTON_LEFT;
+        down.button.x = 400, down.button.y = 300;
+        d.take(down);
+        d.presses(SDLK_ESCAPE);
+        CHECK(is_clean(d.app));
+        CHECK_FALSE(d.app.is_holding());
+        CHECK(d.app.note == "Saving brushes…");
+        CHECK_FALSE(d.app.question);
+    }
+    d.wait(2 * SECOND);
+    CHECK(d.over);
+    d.finish(3 * SECOND);
+    CHECK(size_in(folder.path) == 55);
+}
+
+TEST_CASE("when the brushes cannot be saved, the app asks before it ends") {
+    const Folder folder;
+    const std::string brushes = folder / "brushes";
+    std::ofstream(brushes) << "a file where the folder should be";
+    Painter d(brushes);
+    d.close();
+    REQUIRE(d.app.question);
+    CHECK(d.app.question->fault.starts_with("Could not save your brushes: "));
+    CHECK_FALSE(d.over);
+    // "Cancel": it goes on as if nothing had been.
+    d.app.key(KEY_ESCAPE, {}, false);
+    d.wait();
+    CHECK_FALSE(d.over);
+    CHECK_FALSE(d.app.is_waiting());
+    CHECK(d.app.brush().size == 55);
+    // "Close anyway"
+    d.close();
+    click_on(d.app, Panel::Question, {What::Answer, 1});
+    d.wait();
+    CHECK(d.over);
+    // "Try again"
+    d.over = false;
+    d.close();
+    REQUIRE(d.app.question);
+    std::filesystem::remove(brushes);
+    d.app.key(KEY_ENTER, {}, false);
+    d.wait();
+    CHECK(d.over);
+    CHECK(size_in(brushes) == 55);
+}
+
+TEST_CASE("when the session ends, a copy of the drawing is made before the brushes are saved") {
+    const Folder folder;
+    std::filesystem::create_directories(folder / "brushes");
+    Painter d(folder / "brushes");
+    d.rescue = files::Rescue(folder / "state", ::getpid());
+    samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
+    SDL_Event e = blank_event();
+    e.type = SDL_EVENT_QUIT;
+    d.take(e);
+    CHECK(d.over);
+    // Saving the brushes takes until the copy is there, or longer than anybody waits.
+    auto locked = std::make_unique<Locked>(folder / "brushes");
+    std::atomic<bool> has_copy = false;
+    std::thread other([&] {
+        for (int i = 0; i < 200 && !has_copy; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::error_code none;
+            for (const auto& file : std::filesystem::directory_iterator(folder / "state", none))
+                if (file.path().filename().string()[0] != '.') has_copy = true;
+        }
+        CHECK_FALSE(std::filesystem::exists(folder / "brushes/library.json"));
+        locked.reset();
+    });
+    d.finish(SECOND);
+    other.join();
+    CHECK(has_copy);
+    CHECK(size_in(folder / "brushes") == 55);
 }
 
 TEST_CASE("two things wished for before the next picture are both done") {

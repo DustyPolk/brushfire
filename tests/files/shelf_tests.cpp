@@ -1,13 +1,17 @@
-// The folder of the user's brushes: that the library comes back as it was, and that nothing gets lost.
+// The folder of the user's brushes: that the library comes back as it was, and that nothing gets lost, whatever several
+// windows of the app do with it.
 #include "files/shelf.hpp"
 
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <csignal>
 #include <fstream>
+#include <map>
 #include <random>
+#include <set>
 
 #include "brush_samples.hpp"
 #include "doctest.h"
@@ -57,7 +61,11 @@ struct Opened {
     Library& library = loaded.library;
     std::vector<std::string>& faults = loaded.faults;
     explicit Opened(const std::string& folder) : shelf(folder), loaded(shelf.load(shipped())) {}
-    void save() { shelf.save(library); }
+    void save() { CHECK(shelf.save(library).empty()); }
+    // Takes over what others have done, as the app does when it has nothing of its own to save.
+    void renew() {
+        if (auto other = shelf.renewed()) library = std::move(*other);
+    }
 };
 
 std::vector<std::string> files_in(const std::string& folder) {
@@ -79,6 +87,45 @@ std::string read(const std::string& path) {
 Bytes brush_file(const std::string& name) { return files::pack_brushes({"", {{named(name), {}}}, {}}); }
 
 std::string name_of(const Library& l, const std::string& id) { return l.find(id) ? l.find(id)->brush.make->name : "(none)"; }
+size_t count_of(const Library& l, const std::string& name) {
+    const std::vector<Entry> all = l.kept().entries;
+    return size_t(std::count_if(all.begin(), all.end(), [&](const Entry& e) { return e.brush.make->name == name; }));
+}
+bool is_pinned(const Library& l, const std::string& id) { return std::count(l.pins().begin(), l.pins().end(), id) > 0; }
+std::string set_name(const Library& l, const std::string& id) { return l.set_of(id) ? l.set_of(id)->name : "(none)"; }
+
+// While it lives, nobody can read what is at this path, not even root.
+class Barred {
+public:
+    explicit Barred(const std::string& path) : path_(path) {
+        fs::rename(path_, aside());
+        fs::create_symlink(path_, path_);
+    }
+    ~Barred() {
+        fs::remove(path_);
+        fs::rename(aside(), path_);
+    }
+
+private:
+    std::string aside() const { return path_ + ".aside"; }
+    std::string path_;
+};
+
+// While it lives, no file can be written that is longer than a few letters. Tests may run as root, who may write anywhere and
+// into the last bit of a disk, so this stands for a full one.
+class FullDisk {
+public:
+    FullDisk() {
+        std::signal(SIGXFSZ, SIG_IGN);
+        ::getrlimit(RLIMIT_FSIZE, &was_);
+        const rlimit small{100, was_.rlim_max};
+        ::setrlimit(RLIMIT_FSIZE, &small);
+    }
+    ~FullDisk() { ::setrlimit(RLIMIT_FSIZE, &was_); }
+
+private:
+    rlimit was_{};
+};
 
 }  // namespace
 
@@ -275,20 +322,295 @@ TEST_CASE("a brush whose picture is missing comes without it, and its file is ne
     CHECK(!Opened(temp.path).library.find("mine"));
 }
 
-TEST_CASE("what another app wrote is neither lost nor taken away") {
+TEST_CASE("what is made in two windows is all there, whichever of them saves last") {
     const Folder temp;
     Opened one(temp.path), two(temp.path);
-    const std::string id = one.library.add(named("From one"), "basics");
-    CHECK(two.library.add(named("From two"), "basics") == id);
+    const std::string comic = one.library.add_set("For the comic", 0), mine = one.library.add(named("From one"), comic);
+    one.library.pin(mine, true);
+    one.library.sliders(mine)->size = 64;
+    one.library.sliders("ink")->size = 33;
+    one.library.rename_set("basics", "Everyday");
+    one.library.move("marker", comic, 0);
+    // The other one is still as it was at the start.
+    const std::string theirs = two.library.add(named("From two"), two.library.add_set("Portraits"));
+    two.library.pin("ink", false);
+    two.library.sliders("ink")->opacity = 0.5f;
+    two.library.remove("pencil");
     one.save();
     two.save();
-    Opened three(temp.path);
-    CHECK(name_of(three.library, id) == "From two");
-    CHECK(name_of(three.library, id + "-kept") == "From one");
-    // The first one does not take away what is not its own any more.
-    one.library.remove(id);
+    const auto check = [&](const Library& l) {
+        CHECK(l.sets().front().name == "For the comic");
+        CHECK(l.set(comic)->brushes == std::vector<std::string>{"marker", mine});
+        CHECK(l.set("basics")->name == "Everyday");
+        CHECK(set_name(l, theirs) == "Portraits");
+        CHECK(is_pinned(l, mine));
+        CHECK_FALSE(is_pinned(l, "ink"));
+        CHECK(l.find(mine)->brush.size == 64);
+        CHECK(l.find("ink")->brush.size == 33);
+        CHECK(l.find("ink")->brush.opacity == 0.5f);
+        CHECK_FALSE(l.find("pencil"));
+    };
+    check(Opened(temp.path).library);
+    one.renew();
+    check(one.library);
+    two.renew();
+    check(two.library);
+    // What was removed in one of them is gone for both.
+    one.library.remove(theirs);
     one.save();
-    CHECK(name_of(Opened(temp.path).library, id) == "From two");
+    two.library.sliders("ink")->size = 20;
+    two.save();
+    CHECK_FALSE(Opened(temp.path).library.find(theirs));
+}
+
+TEST_CASE("when two windows change the same brush, there are both in the end") {
+    const Folder temp;
+    Opened first(temp.path);
+    const std::string mine = first.library.add(named("Mine"), "basics");
+    first.save();
+    Opened one(temp.path), two(temp.path);
+    for (const std::string& id : {mine, std::string("ink")}) {
+        one.library.change(id, named("One's " + id));
+        two.library.change(id, named("Two's " + id));
+    }
+    one.save();
+    two.save();
+    two.renew();
+    for (const Library& l : {two.library, Opened(temp.path).library})
+        for (const std::string& id : {mine, std::string("ink")}) {
+            CHECK(name_of(l, id) == "Two's " + id);
+            CHECK(name_of(l, id + "-kept") == "One's " + id);
+            CHECK(set_name(l, id + "-kept") == "Found");
+        }
+}
+
+TEST_CASE("a brush that is removed in one window and changed in the other one stays") {
+    for (const bool changed_first : {true, false}) {
+        CAPTURE(changed_first);
+        const Folder temp;
+        Opened first(temp.path);
+        const std::string set = first.library.add_set("Mine"), id = first.library.add(named("Old"), set);
+        first.save();
+        Opened one(temp.path), two(temp.path);
+        one.library.change(id, named("New"));
+        two.library.remove_set(set);
+        if (changed_first) one.save();
+        two.save();
+        one.save();
+        const Library after = Opened(temp.path).library;
+        CHECK(name_of(after, id) == "New");
+        CHECK(set_name(after, id) == "Found");
+    }
+}
+
+TEST_CASE("a window that has not taken over what another one did loses none of it when it saves again") {
+    const Folder temp;
+    Opened one(temp.path), two(temp.path);
+    const std::string theirs = two.library.add(named("Theirs"), two.library.add_set("Portraits"));
+    two.save();
+    for (int i = 0; i < 3; i++) {
+        one.library.sliders("ink")->size = float(20 + i);
+        one.save();
+        CHECK(set_name(Opened(temp.path).library, theirs) == "Portraits");
+    }
+    CHECK_FALSE(one.library.find(theirs));
+    one.renew();
+    CHECK(set_name(one.library, theirs) == "Portraits");
+    CHECK(one.library.find("ink")->brush.size == 22);
+}
+
+// Everything that people do with brushes, at random, in two windows that save whenever they like, also on a full disk, and that
+// sometimes take over what the other one did. Each thing that is made has a mark of its own.
+TEST_CASE("whatever two windows do and whichever saves first, in the end there is all that was made, but for what was removed") {
+    std::mt19937 random(11);
+    const auto some = [&](const auto& list) { return list[random() % list.size()]; };
+    for (int round = 0; round < 60; round++) {
+        CAPTURE(round);
+        const Folder temp;
+        Opened windows[] = {Opened(temp.path), Opened(temp.path)};
+        bool saved[] = {true, true};
+        std::set<std::string> brushes, sets, pins, gone_sets;  // brushes by their note, which is new after each change
+        std::map<std::string, std::string> place;              // the set of a brush that nobody has moved since
+        for (int step = 0; step < 40; step++) {
+            const size_t w = random() % 2;
+            Library& l = windows[w].library;
+            const std::string mark = "mark " + std::to_string(step), set = some(l.sets()).id;
+            Recipe r = named("Brush " + std::to_string(step));
+            r.note = mark;
+            const Library::Kept all = l.kept();
+            const Entry& e = some(all.entries);
+            const std::string id = e.id, note = e.brush.make->note, name = e.brush.make->name;
+            const size_t what = random() % 9;
+            saved[w] = what >= 7 && saved[w];
+            if (what <= 1) {
+                place[l.add(r, set)] = set;
+                brushes.insert(mark);
+            } else if (what == 2) {
+                r.name = name;
+                l.change(id, r);
+                brushes.erase(note);
+                brushes.insert(mark);
+            } else if (what == 3 && l.remove(id)) {
+                brushes.erase(note);
+                pins.erase(id);
+            } else if (what == 4) {
+                sets.insert(l.add_set(mark, random() % 4));
+            } else if (what == 5) {
+                const paint::Set was = *l.set(set);
+                if (!l.remove_set(set)) continue;
+                gone_sets.insert(set);
+                for (const Entry& one : all.entries)
+                    if (std::count(was.brushes.begin(), was.brushes.end(), one.id)) brushes.erase(one.brush.make->note), pins.erase(one.id);
+            } else if (what == 6 && place.contains(id) && pins.size() < 3) {
+                l.pin(id, true);
+                pins.insert(id);
+            } else if (what == 7 && random() % 3 == 0) {
+                const FullDisk full;
+                try { saved[w] = windows[w].shelf.save(l).empty(); } catch (const files::BadFile&) { saved[w] = false; }
+            } else if (what == 7) {
+                windows[w].save();
+                saved[w] = true;
+            } else if (what == 8 && saved[w]) {
+                windows[w].renew();
+            }
+        }
+        const size_t first = random() % 2;
+        windows[first].save();
+        windows[1 - first].save();
+
+        const Opened last(temp.path);
+        CHECK(last.loaded.faults.empty());
+        for (const Entry& e : last.loaded.library.kept().entries) {
+            const std::string& note = e.brush.make->note;
+            // The copy of a brush that both had changed may be made before one of them removes it.
+            if (!e.id.ends_with("-kept") && note.starts_with("mark ")) CHECK(brushes.contains(note));
+            brushes.erase(note);
+        }
+        CHECK(brushes == std::set<std::string>{});
+        for (const std::string& id : sets) CHECK((last.loaded.library.set(id) != nullptr) == !gone_sets.contains(id));
+        for (const std::string& id : pins)
+            if (last.loaded.library.find(id)) CHECK(is_pinned(last.loaded.library, id));
+        for (const auto& [id, set] : place)
+            if (last.loaded.library.find(id) && !gone_sets.contains(set)) CHECK(last.loaded.library.set_of(id)->id == set);
+    }
+}
+
+// The same in processes of their own, which save at the same time. Each one is `f` with its number.
+template <class F> void at_once(int n, F f) {
+    std::vector<pid_t> all;
+    for (int i = 0; i < n; i++) {
+        const pid_t child = ::fork();
+        REQUIRE(child >= 0);
+        if (child == 0) {
+            f(i);
+            ::_exit(0);
+        }
+        all.push_back(child);
+    }
+    for (const pid_t child : all) {
+        int status = -1;
+        REQUIRE(::waitpid(child, &status, 0) == child);
+        CHECK(status == 0);
+    }
+}
+
+TEST_CASE("several windows that save at the same time lose nothing of each other") {
+    const Folder temp;
+    at_once(4, [&](int i) {
+        Opened o(temp.path);
+        const std::string name = std::to_string(i), set = o.library.add_set("Set " + name);
+        for (int k = 0; k < 10; k++) {
+            o.library.add(named(name + "." + std::to_string(k)), set);
+            o.save();
+        }
+    });
+    const Opened last(temp.path);
+    CHECK(last.loaded.faults.empty());
+    const std::vector<paint::Set>& sets = last.loaded.library.sets();
+    for (int i = 0; i < 4; i++) {
+        const auto set = std::find_if(sets.begin(), sets.end(), [&](const paint::Set& s) { return s.name == "Set " + std::to_string(i); });
+        REQUIRE(set != sets.end());
+        CHECK(set->brushes.size() == 10);
+    }
+}
+
+TEST_CASE("an app that is killed while it saves leaves a folder that opens, with all that was saved before") {
+    const Folder temp;
+    Opened first(temp.path);
+    const std::string mine = first.library.add(named("Mine"), first.library.add_set("My set", 0));
+    first.library.pin(mine, true);
+    first.save();
+    std::mt19937 random(3);
+    for (int i = 0; i < 25; i++) {
+        const pid_t child = ::fork();
+        REQUIRE(child >= 0);
+        if (child == 0) {
+            Opened o(temp.path);
+            for (int k = 0;; k++) {
+                Recipe r = named("Mine");
+                r.note = std::to_string(k);
+                o.library.change(mine, r);
+                o.library.remove(o.library.add(r, "basics"));
+                o.library.add(r, o.library.add_set("Another", 1));
+                if (k > 5) o.library.remove_set(o.library.sets()[1].id);
+                o.shelf.save(o.library);
+            }
+        }
+        ::usleep(unsigned(random() % 30'000));
+        ::kill(child, SIGKILL);
+        REQUIRE(::waitpid(child, nullptr, 0) == child);
+        const Opened o(temp.path);
+        CHECK(o.loaded.faults.empty());
+        CHECK(name_of(o.loaded.library, mine) == "Mine");
+        CHECK(set_name(o.loaded.library, mine) == "My set");
+        CHECK(is_pinned(o.loaded.library, mine));
+    }
+}
+
+TEST_CASE("a brush that cannot be read for a while keeps its set, its pin and its sliders") {
+    const Folder temp;
+    Opened first(temp.path);
+    const std::string mine = first.library.add(named("Mine"), first.library.add_set("My set", 0));
+    first.library.pin(mine, true);
+    first.library.move_pin(mine, 0);
+    first.library.sliders(mine)->size = 64;
+    first.save();
+    {
+        const Barred barred(temp / (mine + ".firebrush"));
+        Opened second(temp.path);
+        CHECK(second.faults.size() == 1);
+        CHECK_FALSE(second.library.find(mine));
+        second.library.add(named("Other"), "basics");
+        second.library.sliders("ink")->size = 20;
+        second.save();
+    }
+    const Library after = Opened(temp.path).library;
+    CHECK(name_of(after, mine) == "Mine");
+    CHECK(set_name(after, mine) == "My set");
+    CHECK(after.pins().front() == mine);
+    CHECK(after.find(mine)->brush.size == 64);
+    CHECK(count_of(after, "Other") == 1);
+}
+
+TEST_CASE("a list that cannot be read for a while is not written over, and what was made meanwhile comes to it") {
+    const Folder temp;
+    Opened first(temp.path);
+    const std::string mine = first.library.add(named("Mine"), first.library.add_set("My set", 0));
+    first.save();
+    auto barred = std::make_unique<Barred>(temp / "library.json");
+    Opened second(temp.path);
+    CHECK(second.faults.size() == 1);
+    const std::string theirs = second.library.add(named("Theirs"), second.library.add_set("Their set", 0));
+    CHECK_THROWS_AS(second.shelf.save(second.library), files::BadFile);
+    CHECK_THROWS_AS(second.shelf.save(second.library), files::BadFile);
+    barred.reset();
+    second.save();
+    second.renew();
+    for (const Library& l : {second.library, Opened(temp.path).library}) {
+        CHECK(set_name(l, mine) == "My set");
+        CHECK(set_name(l, theirs) == "Their set");
+        CHECK_FALSE(l.set("found"));
+    }
 }
 
 TEST_CASE("files that somebody put into the folder come into the set Found, and stay once") {
@@ -387,20 +709,52 @@ TEST_CASE("a link in the folder is not followed to write or take away") {
     CHECK(fs::exists(temp / "outside.firebrush"));
 }
 
-TEST_CASE("when a brush cannot be written, that is said and what was there stays") {
+TEST_CASE("a brush that cannot be written is told about, and all the others are saved") {
     const Folder temp;
     Opened o(temp.path);
-    const std::string id = o.library.add(named("Mine"), "basics");
+    const std::string set = o.library.add_set("My set", 0), bad = o.library.add(named("Bad"), set);
+    fs::create_directory(temp / (bad + ".firebrush"));  // in the way
+    Recipe r = named("Good");
+    r.tip = dots(50, 50, "Noise");
+    const std::string good = o.library.add(r, set);
+    o.library.sliders("ink")->size = 33;
+    const std::vector<std::string> faults = o.shelf.save(o.library);
+    REQUIRE(faults.size() == 1);
+    CHECK(faults[0].starts_with("“Bad”: "));
+    Opened second(temp.path);
+    CHECK(set_name(second.library, good) == "My set");
+    CHECK(second.library.find("ink")->brush.size == 33);
+    // It is tried again, and then it is where it was.
+    fs::remove(temp / (bad + ".firebrush"));
     o.save();
-    const std::string list = read(temp / "library.json"), file = read(temp / (id + ".firebrush"));
-    const std::string other = o.library.add(named("Other"), "basics");
-    fs::create_directory(temp / (other + ".firebrush"));  // in the way
-    CHECK_THROWS_AS(o.save(), files::BadFile);
-    CHECK(read(temp / "library.json") == list);
-    CHECK(read(temp / (id + ".firebrush")) == file);
+    check_same(Opened(temp.path).library, o.library);
 }
 
-// Tests may run as root, who may write anywhere. A limit on the size of files stands for a full disk.
+TEST_CASE("a brush that could not be written is not lost when another window saves before it is tried again") {
+    const Folder temp;
+    Opened first(temp.path);
+    const std::string old = first.library.add(named("Old"), "basics");
+    first.save();
+    Opened one(temp.path), two(temp.path);
+    const std::string fresh = one.library.add(named("New"), one.library.add_set("My set"));
+    fs::create_directory(temp / (fresh + ".firebrush"));  // in the way
+    CHECK(one.shelf.save(one.library).size() == 1);
+    fs::remove(temp / (fresh + ".firebrush"));
+    one.library.change(old, named("Changed"));
+    {
+        const FullDisk full;
+        CHECK(one.shelf.save(one.library).size() == 2);
+    }
+    two.library.sliders("ink")->size = 33;
+    two.save();
+    one.save();
+    const Library after = Opened(temp.path).library;
+    CHECK(name_of(after, old) == "Changed");
+    CHECK(name_of(after, fresh) == "New");
+    CHECK(set_name(after, fresh) == "My set");
+    CHECK(after.find("ink")->brush.size == 33);
+}
+
 TEST_CASE("a full disk leaves what was there") {
     const Folder temp;
     Opened o(temp.path);
@@ -411,18 +765,12 @@ TEST_CASE("a full disk leaves what was there") {
     Recipe r = named("Mine");
     r.tip = dots(200, 200, "Noise");
     o.library.change(id, r);
-    const pid_t child = ::fork();
-    REQUIRE(child >= 0);
-    if (child == 0) {
-        std::signal(SIGXFSZ, SIG_IGN);
-        const rlimit small{100, 100};
-        ::setrlimit(RLIMIT_FSIZE, &small);
-        try { o.save(); } catch (const files::BadFile&) { ::_exit(0); }
-        ::_exit(1);
+    {
+        const FullDisk full;
+        CHECK(o.shelf.save(o.library).size() == 1);
+        o.library.pin(id, true);
+        CHECK_THROWS_AS(o.shelf.save(o.library), files::BadFile);
     }
-    int status = -1;
-    REQUIRE(::waitpid(child, &status, 0) == child);
-    CHECK(status == 0);
     CHECK(files_in(temp.path) == names);
     CHECK(read(temp / "library.json") == list);
     CHECK(read(temp / (id + ".firebrush")) == file);

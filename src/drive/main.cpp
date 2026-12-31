@@ -78,7 +78,7 @@ uint32_t key_of(const std::string& name) {
 
 const char* name_of(Wish w) {
     static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit",
-                                        "ImportBrushes", "ExportBrushes", "OpenPicture", "CutPicture"};
+                                        "QuitAnyway", "ImportBrushes", "ExportBrushes", "OpenPicture", "CutPicture"};
     return NAMES[size_t(w)];
 }
 
@@ -212,7 +212,8 @@ void Driver::act(const Words& words) {
         d_.take_copy(std::move(*job));
     }
     // And so are the brushes kept, if there is a folder for them.
-    d_.keeper.keep(d_.app, now_);
+    d_.keeper.wait();
+    d_.keep_brushes(now_);
     d_.keeper.wait();
 }
 

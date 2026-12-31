@@ -152,7 +152,7 @@ void run(std::vector<std::string> paths) {
         const bool noted = !d.app.note.empty(), away = d.app.away;
         d.attend();
         d.take_brushes(now);
-        d.keeper.keep(d.app, now);
+        d.keep_brushes(now);
         d.app.tick(known);  // whether the hand has moved on since then is not known yet
         // Nothing is drawn while nothing happens.
         if (stale || noted || !d.app.note.empty() || d.app.away != away) {

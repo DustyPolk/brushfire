@@ -3,7 +3,6 @@
 
 #include <atomic>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <thread>
@@ -31,24 +30,29 @@ public:
     std::optional<uint64_t> due() const;  // when it is time for that
     bool is_at_it() const { return works_; }
     void wait();  // until what is being saved is saved
-    // The app ends, so what is not saved yet cannot wait. Tells why it could not be saved, or nothing.
+
+    // The app is about to end, so what is not saved yet cannot wait. This saves it beside the app, and says true once there is
+    // nothing more to do. `fault` tells then what could not be saved and why, for people, or nothing.
+    bool has_finished(const App& app);
+    const std::string& fault() const { return fault_; }
+    // The same while the app waits. Tells the fault.
     std::string finish(const App& app);
 
 private:
     void renew(App& app);
+    void start(const App& app);
     void save();
     void take_outcome();
+    bool is_done() const { return seen_ == saved_ && fault_.empty(); }
 
-    std::string folder_;
-    std::optional<files::Shelf> shelf_;
-    uint64_t seen_ = 0, saved_ = 0;  // the state of the library when it was looked at last, and that of the one in the folder
-    uint64_t due_ns_ = 0;
-    bool told_ = false;              // that it cannot be saved
-    // These belong to the thread while it is at it.
+    std::optional<files::Shelf> shelf_;  // belongs to the thread while it is at it, like the next three
     std::optional<paint::Library> copy_;
-    uint64_t copied_ = 0;            // its state
-    std::string fault_;
-    std::optional<std::filesystem::file_time_type> changed_;  // when the folder was changed last, as far as this app knows
+    std::string outcome_;                // what could not be saved
+    bool listed_ = false;                // all but single brushes was saved
+    uint64_t seen_ = 0, saved_ = 0;  // the state of the library when it was looked at last, and that of the one in the folder
+    uint64_t copied_ = 0;            // that of the copy
+    uint64_t due_ns_ = 0;
+    std::string fault_, told_;       // of the last time, and what the user knows of
     std::atomic<bool> done_ = false;
     bool works_ = false;             // nobody has looked yet what came of the last time
     std::thread thread_;

@@ -362,6 +362,30 @@ TEST_CASE("brushes that are being exported are in their file when the app has en
     CHECK(files::load_brushes(folder / "Big.firebrush").brushes.size() == 8);
 }
 
+TEST_CASE("the window closes once brushes that are exported are in their file, and stays if they cannot be") {
+    const Folder folder;
+    Hidden d;
+    App& a = d.app;
+    choose_big_set(a);
+    SDL_Event close = blank_event();
+    close.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+    auto leave = [&](const std::string& path) {
+        d.Desk::picked(Picking::ExportBrushes, path);
+        d.take(close);
+        CHECK_FALSE(d.over);
+        d.exporter.wait();
+        d.take_brushes(SECOND);
+        d.keep_brushes(SECOND);
+    };
+    leave(folder / "missing/Big");
+    CHECK_FALSE(d.over);
+    CHECK_FALSE(a.is_waiting());
+    CHECK(a.note.starts_with("Could not export Big.firebrush: "));
+    leave(folder / "Big");
+    CHECK(d.over);
+    CHECK(files::load_brushes(folder / "Big.firebrush").brushes.size() == 8);
+}
+
 TEST_CASE("files that are picked while others are read come in after them") {
     const Folder folder;
     write(folder / "a.firebrush", box_of("Inks", {"One"}));

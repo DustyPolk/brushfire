@@ -119,7 +119,7 @@ struct RefsFace {
 struct QuestionFace {
     double scale;
     bool exports;
-    std::string name;
+    std::string name, fault;
     bool bare;
     std::optional<Spot> hover;
     bool operator==(const QuestionFace&) const = default;

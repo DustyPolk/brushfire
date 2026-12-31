@@ -84,6 +84,7 @@ public:
         std::vector<Set> sets;
         std::vector<std::string> pins, recent;
         std::vector<std::string> removed;          // of the brushes that came with the app, those that the user does not want
+        uint64_t next = 1;                         // new ids are numbered from here
     };
     Kept kept() const;
     // Whatever does not fit together is mended: brushes in no set go to one named "Found", unknown ids are dropped, and
