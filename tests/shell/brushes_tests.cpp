@@ -194,6 +194,8 @@ TEST_CASE("what of a brush could not be taken over is told together with what ca
     CHECK(in_short(both).empty());
     CHECK(summary_of(both) == "Imported 3 brushes from 2 files");
     CHECK(both.left_out == Names{"Nib: 3D materials were left out", "Quill: Scattering by pen tilt"});
+    // All of them are there, so the list must not say that something is missing.
+    CHECK(title_of(both) == "Imported, but not quite the same");
     CHECK(in_short(taken_in(box_of("", {"Quill"}), {std::string(200, 'x')})).empty());
 }
 

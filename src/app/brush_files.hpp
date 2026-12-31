@@ -30,6 +30,8 @@ void take_in(App& app, const files::Box& box, const std::string& file, Imported&
 std::string summary_of(const Imported& i);
 // The same with all that went wrong. Nothing if that is more than anybody reads in passing.
 std::string in_short(const Imported& i);
+// What stands above a list of all that.
+std::string title_of(const Imported& i);
 
 // What goes into a file for the brush or the set that is to be exported. Without a brush if there is no such one.
 files::Box box_for(const App& app, const App::Parcel& parcel);

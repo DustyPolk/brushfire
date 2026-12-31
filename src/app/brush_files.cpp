@@ -101,6 +101,11 @@ std::string in_short(const Imported& i) {
     return out.size() <= SHORT ? out : "";
 }
 
+std::string title_of(const Imported& i) {
+    if (i.files == 0) return "Nothing was imported";
+    return i.faults.empty() ? "Imported, but not quite the same" : "Not everything was imported";
+}
+
 files::Box box_for(const App& app, const App::Parcel& parcel) {
     files::Box out;
     auto put = [&](const std::string& id) {

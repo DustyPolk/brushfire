@@ -274,7 +274,7 @@ void Desk::import_brushes(const std::vector<std::string>& paths) {
     app.say(summary_of(i));
     std::vector<std::string> lines = i.faults;
     lines.insert(lines.end(), i.left_out.begin(), i.left_out.end());
-    app.tell(Report::of(i.files == 0 ? "Nothing was imported" : "Not everything was imported", lines, view.font()));
+    app.tell(Report::of(title_of(i), lines, view.font()));
 }
 
 void Desk::export_brushes(const std::string& path) {
