@@ -150,17 +150,24 @@ void hair(Field& f, Point at, double turns, float length, float wide, float stre
     line(f, {minus(at, way), wide, strength}, {plus(at, way), wide * 0.5f, strength * 0.7f}, 1.5f);
 }
 
+// How the hairs stand in a round brush: how long it is along the stroke as a part of its width, and times as many hairs.
+struct Hairs {
+    uint32_t seed;
+    float narrow, many, thinnest, thickest;
+};
+
 // Tufts of hairs one below the other. The gaps between them stay open along a whole stroke, so that it has streaks.
-Field bristles() {
-    Dice dice(201);
+Field tufts(Hairs h) {
+    Dice dice(h.seed);
     Field f;
     for (float y = 0.045f * WIDE; y < 0.95f * WIDE;) {
-        const float high = dice.roll(5, 17), full = dice.roll(1, 2.6f), strength = dice.roll(0.45f, 1), gap = dice.roll();
-        const float off = (y + high / 2) / HALF - 1, half = 0.95f * std::sqrt(std::max(1 - off * off, 0.02f)) * HALF;
+        const float high = dice.roll(5, 17), full = h.many * dice.roll(1, 2.6f), strength = dice.roll(0.45f, 1), gap = dice.roll();
+        const float off = (y + high / 2) / HALF - 1, half = h.narrow * 0.95f * std::sqrt(std::max(1 - off * off, 0.02f)) * HALF;
         const int hairs = int(high * full * half / HALF) + 2;
         for (int k = 0; k < hairs; k++) {
             const float length = std::min(dice.roll(26, 96), half * 1.6f), x = HALF + (half - length / 2) * dice.roll(-1, 1);
-            const float down = dice.roll(0, high), turns = 0.008f * dice.swing(), wide = dice.roll(2, 6.5f), part = dice.roll(0.5f, 1);
+            const float down = dice.roll(0, high), turns = 0.008f * dice.swing();
+            const float wide = dice.roll(h.thinnest, h.thickest), part = dice.roll(0.5f, 1);
             hair(f, {x, y + down}, turns, length, wide, strength * part);
         }
         y += high + 1 + 6 * gap * gap;
@@ -168,18 +175,26 @@ Field bristles() {
     return fitted(f);
 }
 
+Field bristles() { return tufts({201, 1, 1, 2, 6.5f}); }
+
+// Its hairs are close to the middle of the stroke, so they follow a tight turn. Those of a disc stand out there like fur.
+Field oval_bristles() { return tufts({210, 0.55f, 1.2f, 3, 9}); }
+
 Field flat_bristles() {
     Dice dice(211);
     Field f;
     for (float y = 0.02f * WIDE; y < 0.96f * WIDE;) {
         const float high = dice.roll(5, 20), full = dice.roll(0.7f, 1.6f), strength = dice.roll(0.45f, 1), gap = dice.roll();
-        const float middle = HALF + 12 * dice.swing();
+        const float middle = HALF + 12 * dice.swing(), film = 0.25f * strength;
+        // A film of paint between the hairs closes a tuft when the brush is pressed.
+        line(f, {{middle - 24, y + high / 2}, high, film}, {{middle + 24, y + high / 2}, high, 0.7f * film}, 1.5f);
         for (int k = 0; k <= int(high * full); k++) {
             const float x = middle + 26 * dice.swing(), down = dice.roll(0, high), turns = 0.005f * dice.swing();
             const float length = dice.roll(44, 120), wide = dice.roll(1.8f, 5.5f), part = dice.roll(0.55f, 1);
             hair(f, {x, y + down}, turns, length, wide, strength * part);
         }
-        y += high + 1 + 6 * gap * gap;
+        // A gap that is thinner than a pixel would show as a row of dots, so most tufts touch, and the other gaps are wide.
+        y += high + (gap < 0.6f ? -2 : 6 + 6 * gap);
     }
     return fitted(f);
 }
@@ -187,16 +202,18 @@ Field flat_bristles() {
 Field fan() {
     Dice dice(221);
     Field f;
-    // The hairs spread out from the handle, which is far to the left.
+    // The tufts end on a ring around the handle, which is far to the left. Each hair lies along the stroke, or a stroke would
+    // show slanted dashes instead of fine lines.
     const Point handle{-0.86 * HALF, HALF};
-    constexpr int TUFTS = 18;
+    constexpr int TUFTS = 26;
     for (int i = 0; i < TUFTS; i++) {
-        const float turns = ((float(i) + 0.5f) / TUFTS - 0.5f) * 0.165f + 0.0015f * dice.swing(), strength = dice.roll(0.6f, 1);
-        const int hairs = int(dice.roll(6, 15));
+        const float turns = ((float(i) + 0.5f) / TUFTS - 0.5f) * 0.165f + 0.0015f * dice.swing(), strength = dice.roll(0.45f, 1);
+        const float reach = 1.66f + 0.12f * dice.swing();
+        const int hairs = int(dice.roll(5, 14));
         for (int k = 0; k < hairs; k++) {
-            const float way = turns + 0.0027f * dice.swing(), out = HALF * (1.66f + 0.05f * dice.swing());
-            const float length = dice.roll(34, 84), wide = dice.roll(1.6f, 4.6f), part = dice.roll(0.6f, 1);
-            hair(f, plus(handle, times(heading(way), out)), way, length, wide, strength * part);
+            const float way = turns + 0.0016f * dice.swing(), out = HALF * (reach + 0.08f * dice.swing());
+            const float length = dice.roll(34, 110), wide = dice.roll(1.4f, 3.8f), part = dice.roll(0.6f, 1);
+            hair(f, plus(handle, times(heading(way), out)), 0, length, wide, strength * part);
         }
     }
     return fitted(f);
@@ -219,9 +236,11 @@ Field palette_knife() {
     const Field ridge = noise(3, 7, 4, 241), scratch = noise(1, 70, 2, 242), skip = noise(3, 26, 3, 243), smear = noise(2, 34, 3, 244);
     Field f;
     each(f, [&](float& v, float x, float y, size_t i) {
-        // The blade is straight at the front, and the paint tears off behind it.
+        // The blade is straight at the front, and the paint tears off behind it. Its ends are a little round, for square ones
+        // would leave steps on the outside of a turn.
         const float front = 0.17f - x + 0.003f * smear.at[i], back = x + 0.15f + 0.03f * ridge.at[i] + 0.03f * skip.at[i];
-        const float ends = 0.96f - std::abs(y) + 0.004f * ridge.at[i], whole = held(std::min({front / 0.008f, back / 0.014f, ends / 0.008f}) + 0.5f);
+        const float ends = 0.96f - std::abs(y) - 0.6f * x * x + 0.004f * ridge.at[i];
+        const float whole = held(std::min({front / 0.008f, back / 0.014f, ends / 0.008f}) + 0.5f);
         const float torn = 1.15f + 0.9f * eased(-0.2f, 0.17f, x);  // more of it further back
         const float gaps = 1 - eased(torn, torn + 0.35f, skip.at[i]), lines = 1 - 0.7f * eased(1.5f, 2.1f, scratch.at[i]);
         v = whole * gaps * lines * held(0.95f + 0.08f * smear.at[i]);
@@ -230,14 +249,15 @@ Field palette_knife() {
 }
 
 Field gouache() {
-    const Field lumps = noise(3, 3, 3, 251), jags = sum({{1, bumps(16, 2.2, 262)}, {0.6f, bumps(7, 5, 263)}});
+    const Field lumps = noise(3, 3, 3, 251), hairs = sum({{1, bumps(110, 1.8, 262)}, {1, bumps(110, 5.8, 263)}});
     const Field thick = sum({{1, bumps(50, 4, 254)}, {0.6f, bumps(20, 1.6, 255)}});
     Field f;
     each(f, [&](float& v, float x, float y, size_t i) {
-        // The hairs tear the edge at the front and at the back. At the sides it is smoother.
-        const float in = 0.9f - far(x, y) + 0.018f * lumps.at[i] + (0.01f + 0.03f * x * x) * jags.at[i];
+        // At the front and at the back some hairs reach out further than others, so a stroke begins and ends dry. Its sides are smooth.
+        const float torn = 0.8f * eased(0.25f, 0.95f, std::abs(x)) * eased(-0.9f, 2.2f, hairs.at[i]);
+        const float in = 0.93f - far(x, y) + 0.012f * lumps.at[i] - torn;
         const float thin = 1 - eased(0, 0.3f, in);  // there is less paint further out
-        v = eased(-0.004f, 0.018f, in) * held(1.03f + (0.03f + 0.1f * thin) * thick.at[i] - 0.06f * thin);
+        v = eased(-0.004f, 0.02f, in) * held(1.03f + (0.03f + 0.2f * thin) * thick.at[i] - 0.06f * thin);
     });
     return fitted(f);
 }
@@ -294,19 +314,23 @@ Field wash() {
     const Field pools = bumps(40, 40, 375), grains = sum({{1, bumps(1.3, 1.3, 376)}, {0.5f, bumps(4, 4, 377)}});
     Field f;
     each(f, [&](float& v, float x, float y, size_t i) {
-        const float side = 0.95f - std::abs(y) + 0.02f * lobes.at[i] + 0.003f * grains.at[i], end = 0.58f - std::abs(x) + 0.05f * lobes.at[i];
-        const float gathered = 1 - eased(0, 0.11f, side);
+        // Both sides are bowed, and short, or their dark rims would stand out like hooks where a stroke turns.
+        const float side = 0.95f - std::abs(y) - 0.5f * x * x + 0.02f * lobes.at[i] + 0.003f * grains.at[i];
+        const float end = 0.4f - std::abs(x) + 0.05f * lobes.at[i], gathered = 1 - eased(0, 0.11f, side);
         const float paint = held(0.42f + 0.6f * gathered + 0.05f * streaks.at[i] + 0.04f * pools.at[i] + 0.035f * grains.at[i]);
-        v = eased(0, 0.02f, side) * eased(0, 0.42f, end) * paint;
+        v = eased(0, 0.02f, side) * eased(0, 0.3f, end) * paint;
     });
     return fitted(f);
 }
 
 // Spray
 
-// A place that a drop of a spray falls on: often in the middle, and hardly ever at the rim.
-Point sprayed(Dice& dice, float reach) {
-    const float away = std::sqrt(1 - std::sqrt(1 - dice.roll())) * reach * HALF, turns = dice.roll();
+// A place that a drop of a spray falls on. The larger `close` is, the more of them stay near the middle, and an airbrush that
+// rests keeps its loose rim for longer.
+Point sprayed(Dice& dice, float reach, int close) {
+    float left = 1 - dice.roll();
+    for (int k = 0; k < close; k++) left = std::sqrt(left);
+    const float away = std::sqrt(1 - left) * reach * HALF, turns = dice.roll();
     return plus(MIDDLE, times(heading(turns), away));
 }
 
@@ -314,7 +338,7 @@ Field fine_spray() {
     Dice dice(401);
     Field f;
     for (int i = 0; i < 7500; i++) {
-        const Point at = sprayed(dice, 0.98f);
+        const Point at = sprayed(dice, 0.98f, 1);
         const float radius = dice.roll(0.6f, 1.8f), strength = dice.roll(0.5f, 1);
         spot(f, at, radius, strength);
     }
@@ -325,26 +349,25 @@ Field coarse_spray() {
     Dice dice(411);
     Field f;
     for (int i = 0; i < 1100; i++) {
-        const Point at = sprayed(dice, 0.97f);
+        const Point at = sprayed(dice, 0.97f, 2);
         const float big = dice.roll(), strength = dice.roll(0.7f, 1);
-        spot(f, at, 1.3f + 7 * big * big * big * big * big, strength);
+        spot(f, at, 1.3f + 8 * big * big * big * big * big, strength);
     }
     return fitted(f);
 }
 
 Field splatter() {
-    Dice dice(421);
+    Dice dice(422);
     Field f;
-    for (int i = 0; i < 330; i++) {
-        const Point at = sprayed(dice, 0.95f), out = minus(at, MIDDLE);
+    for (int i = 0; i < 320; i++) {
+        const Point at = sprayed(dice, 0.95f, 2), out = minus(at, MIDDLE);
         const float away = std::sqrt(float(dot(out, out))), small = dice.roll();
-        // A few big drops, and more of them the smaller they are.
-        const float radius = i < 6 ? dice.roll(18, 34) : i < 26 ? dice.roll(7, 15) : 0.9f + 5 * small * small * small * small;
-        if (away + radius * 1.2f > 0.96f * HALF) continue;
-        // They get longer the further they fly.
-        const Point flown = times(out, radius * 0.4f / HALF);
-        line(f, {minus(at, flown), 2 * radius, 1}, {plus(at, flown), 1.8f * radius, 1});
-        if (radius < 7) continue;
+        // A few big drops, and more of them the smaller they are. The further they fly, the longer is the tail they get.
+        const float radius = i < 3 ? dice.roll(16, 27) : i < 24 ? dice.roll(6, 13) : 0.9f + 5 * small * small * small * small;
+        const float tail = 1.6f * radius / HALF;
+        if (away * (1 + tail) + radius * 1.2f > 0.96f * HALF) continue;
+        line(f, {at, 2 * radius, 1}, {plus(at, times(out, tail)), 0.8f * radius, 1});
+        if (radius < 6) continue;
         for (int k = 0; k < 7; k++) {
             // Big ones throw small ones on, some of them on a thread.
             const Point way = heading(dice.roll());
@@ -353,6 +376,17 @@ Field splatter() {
             if (k < 3) line(f, {plus(at, times(way, radius * 0.8f)), radius * 0.35f, 1}, {plus(at, times(way, reach)), little, 1});
         }
     }
+    return fitted(f);
+}
+
+// Sprayed along a stencil: crisp at one side of the stroke, and fading out toward the other.
+Field stencil() {
+    Field f;
+    each(f, [&](float& v, float x, float y, size_t) {
+        // Both sides are bowed, or a turn would leave steps on the crisp one and rays on the other.
+        const float in = y + 0.96f, bow = 0.5f * x * x;
+        v = held((in - bow) * HALF / 2) * eased(1.7f, 0, in + bow) * eased(0.4f, 0.12f, std::abs(x));
+    });
     return fitted(f);
 }
 
@@ -612,12 +646,14 @@ std::span<const Maker> tip_makers() {
         {{"tip-dry-brush", "Dry brush"}, dry_brush},
         {{"tip-palette-knife", "Palette knife"}, palette_knife},
         {{"tip-gouache", "Gouache"}, gouache},
+        {{"tip-oval-bristles", "Oval bristles"}, oval_bristles},
         {{"tip-watercolor", "Watercolor blot"}, watercolor},
         {{"tip-bloom", "Bloom"}, bloom},
         {{"tip-wash", "Wash"}, wash},
         {{"tip-fine-spray", "Fine spray"}, fine_spray},
         {{"tip-coarse-spray", "Coarse spray"}, coarse_spray},
         {{"tip-splatter", "Splatter"}, splatter},
+        {{"tip-stencil", "Along a stencil"}, stencil},
         {{"tip-sponge", "Sponge"}, sponge},
         {{"tip-foliage", "Foliage"}, foliage},
         {{"tip-leaf", "Leaf"}, single_leaf},
