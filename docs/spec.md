@@ -1714,6 +1714,8 @@ The files are there if the window is at least `554 + 138 + 10 + 188` wide, the v
 
 | Part | Box |
 | --- | --- |
+| Erase with this brush, Blend with this brush | (4, 0, 22, 28), (26, 0, 22, 28) |
+| Studio, Library | (124, 0, 24, 28), (148, 0, 24, 28) |
 | Tool 1 to 6 | (0, 28 + 25 i, 200, 25) |
 | Freehand, Line, Rectangle, Ellipse, Triangle, Fill, Select | (200/7 i, 178, 200/7, 28) |
 
@@ -1722,6 +1724,7 @@ The files are there if the window is at least `554 + 138 + 10 + 188` wide, the v
 | Part | Box |
 | --- | --- |
 | Wheel | middle (100, 122), ring from 73 to 86, corners at 69 |
+| The pair of the two colors | (3, 31, 30, 30), which the ring of the wheel leaves free |
 | Eraser, Dropper | (4, 184, 26, 26), (170, 184, 26, 26) |
 | 16 swatches | (7 + 23.5 (i mod 8), 217 + 23.5 (i / 8), 21.5, 21.5) |
 | 8 recent colors | the same from y 273 |
@@ -1771,6 +1774,9 @@ Swatches: `000000 3b3b3b 7a7a7a b8b8b8 ffffff 6b3f22 b97a4a f0c49a` and `b01218 
 - **Percent** beside the opacity slider: size 11.5, middle at x 172, y 47.
 - **Draw modes**: icons 18 big with lines of 1.9; the one that is on has a chosen box 4 from the sides and 3 from the top, others under the pointer white with 12%.
 - **Eraser and Dropper** on the Color panel: icons 18 big, 4 from the corner of their part, lines of 1.9. The part is a box of radius 3: chosen color while the eraser is the tool or a color is being picked, else white with 12% under the pointer.
+- **The two colors** on the Color panel: two squares of 20 with a rim 1.5 wide of the panel's color and a white frame of 45%, 90% under the pointer. The first color is in front, at (5, 33), and the second one behind it, at (12, 40). Under the pointer the title says `Swap the two colors (X)`.
+- **Erase and blend** in the title of the Brush panel: icons 15 big with lines of 2.1, soft. The one that is on has a box in the chosen color and is white, and the title says `Erasing` or `Blending` instead of `Brush`. A brush that does that by itself has the icon at 35%.
+- **Words for the icons in the title** of the Brush panel, also for the studio and the library: on a strip (4, 31, 192, 21) of `202020`, over the first row, size 11.5. They are `Erase with this brush (Shift+E)`, `Stop erasing (Shift+E)`, `This brush erases already`, the same for blending with `(U)`, `Change the brush (Ctrl+B)`, `Open the library (Shift+B)` and `Close the library (Shift+B)`.
 - **Swatches**: radius 2 with a white frame of 22%, 85% under the pointer. The present color has a white frame 2 wide and inside it a black one 1 wide with 60%. Empty places for recent colors are a frame of 10%. A line at y 268 divides the two groups.
 - **Markers on the wheel**: a circle of radius 5.5, black 3.2 wide with 55%, and in it white 1.6 wide.
 - **Question**: title of size 15 at (16, 36), cut to 352. For leaving, below it at (16, 62) in soft, size 12.5: `If you don't, what you have drawn since is lost.` For exporting, a box of 16×16 at (16, 55), radius 3, in the chosen color if it is ticked, else white with 12%, or 22% under the pointer; in it the Tick, 14 big at (17, 56), line 2.8; the text at (41, 67.5), size 12.5, with 85%, or 100% under the pointer. The first answer has the chosen color, the others `555555`; radius 4, text of size 12.5, 20.5 below the top, and white with 12% over it under the pointer.
@@ -1788,7 +1794,7 @@ Swatches: `000000 3b3b3b 7a7a7a b8b8b8 ffffff 6b3f22 b97a4a f0c49a` and `b01218 
 | Question on leaving | `Save the changes to NAME?`; `Save`, `Don't save`, `Cancel` |
 | Question on export | `What should be in the picture?`; `Leave out the white paper`; `Everything`, `Choose an area`, `Cancel` |
 
-The Brush button shows the icon of the draw mode, or for freehand a brush or an eraser. The Zoom button shows a mirror while the view is mirrored.
+The Brush button shows the icon of the draw mode, or for freehand a brush, an eraser or a finger that smears, by what the brush does now. The Zoom button shows a mirror while the view is mirrored.
 
 ### 18.4 Brush samples
 
@@ -1906,6 +1912,8 @@ New shapes are made in the turned view: turn both places by `−lean`, make the 
 
 - **Tool**: `use_tool(i)`. The eraser sets the draw mode to Free. Any tool leaves Fill and Select for Free, but keeps a shape mode.
 - **Eraser** button and `E`: to the eraser, or back to `former`.
+- **Erase or blend with this brush** (the icons, Shift+`E`, `U`): the brush goes to the drawing as it is, but it erases or blends. It is a state of the app: nothing of it is saved. One of the two can be on. It ends with the same icon or key, when another brush is taken, or when the studio is opened. A brush that does it by itself is left alone, and a note says so. Turning it on ends Select, and blending ends Fill too. Fill clears while erasing is on.
+- **The two colors**: the first one is what the wheel, the swatches and the dropper change, and what is painted with. The second one is what brushes can vary toward. It begins as white. A click on the pair or `X` swaps them. Neither is kept between sessions.
 - **Choosing a color** goes back to `painter` if the tool takes no color, and keeps the draw mode.
 - **Sizes** go from 1 to 500 on a logarithmic slider: `round(exp(t ln 500))`. Opacity is a whole percent, at least 1%. The other sliders are whole percents.
 - **Row of a layer**: marks it. A second press within 400 ms names it.
@@ -1930,6 +1938,8 @@ A key is its character without Shift, or a code of SDL. Keys marked with ↻ als
 | --- | --- |
 | `1` to `6` | Ink, Pencil, Marker, Airbrush, Eraser, Blend |
 | `E` | eraser, and back |
+| Shift+`E`, `U` | erase or blend with the brush in the hand, and no longer; see 19.5 |
+| `X` | swaps the two colors |
 | `[` `]` ↻ | size by a step of 1.15; with Shift smoothing by 5% |
 | `N` `R` `O` `T` `G` `M` | line, rectangle, ellipse, triangle, fill, select; again: freehand |
 | `S` | makes the last stroke or the shape perfect. The hand lets go of a stroke, shape, handle or reference first, and no reference is selected |
