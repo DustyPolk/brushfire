@@ -7,7 +7,7 @@ Ships air_brushes() {
     const char* const SET = "Airbrushes";
     return {
         ship("soft-shading", SET, "Soft shading", [](Recipe& r) {
-            r.note = "Dark colors shade and light ones glow, and what is below keeps its color.";
+            r.note = "Shades or lights up the color below and keeps it alive, but pure white stays white.";
             r.size = 220;
             r.hard = 0;
             r.flow = 0.12f;
