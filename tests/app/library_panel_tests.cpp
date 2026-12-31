@@ -727,6 +727,23 @@ TEST_CASE("the brushes of the app can be brought back even when nobody knows any
     CHECK(s.face().hint == "Bring back 1 brush that came with the app and is gone");
 }
 
+TEST_CASE("the button for the brushes of the app is not beside the hints, unless there is no room above them") {
+    Library library(many_brushes());
+    library.remove("b2");
+    auto low = [&](Somebody& s) { return s.at(s.button(Act::BringShipped)).y - s.at(s.button(Act::Pin)).y; };
+    Somebody wide, narrow(700, 700);
+    for (Somebody* s : {&wide, &narrow}) {
+        s->app.show_library(Library::of(library.kept(), many_brushes()));
+        s->app.open_library();
+    }
+    CHECK(std::abs(low(wide)) < 5);
+    CHECK(low(narrow) > 15);
+    // What was deleted last can be brought back there.
+    wide.click(Act::DeleteBrush);
+    CHECK(std::abs(wide.at(wide.button(Act::BringBack)).y - wide.at(wide.button(Act::Pin)).y) < 5);
+    CHECK(low(wide) > 15);
+}
+
 TEST_CASE("Recent has the brushes that were painted with, the last one first") {
     Somebody s;
     App& a = s.app;

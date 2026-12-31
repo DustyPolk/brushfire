@@ -250,10 +250,11 @@ TEST_CASE("a new brush takes the pressure of a mouse from its speed") {
     CHECK(ink.value("mouse_pressure") == 1);
 }
 
-TEST_CASE("the wheel over a slider moves it by small steps, which are one step back") {
+TEST_CASE("with Ctrl the wheel moves the slider that it is over by small steps, which are one step back") {
     Bench b;
     const size_t n = b.find("fall_off");
     b.a.follow(b.at(b.on_slider(n, 0.5)));
+    b.a.key(KEY_CTRL, {.ctrl = true}, false);
     for (int i = 0; i < 5; i++) b.turn(b.on_slider(n, 0.5), 1);
     CHECK(b.value("fall_off") == 0.05f);
     b.turn(b.on_slider(n, 0.5), -2);
@@ -266,11 +267,11 @@ TEST_CASE("the wheel over a slider moves it by small steps, which are one step b
     CHECK(b.value("fall_off") == 0.02f);
 }
 
-TEST_CASE("the wheel scrolls the settings and does not stop at a slider that gets under the pointer") {
+TEST_CASE("the wheel scrolls the settings and moves none, wherever on them the pointer is") {
     Bench b;
     b.open(Section::Shape);
     const Frame f = b.s().frame(Studio::Panel::Settings);
-    const paint::Point mid{f.x + f.w / 2, f.y + 40};
+    const paint::Point mid = b.on_slider(number_of("hardness"), 0.5);
     const Recipe before = b.recipe();
     b.a.follow(b.at(mid));
     double last = -1;
@@ -417,6 +418,26 @@ TEST_CASE("the bottom line says what the thing under the pointer does, and why i
             }
     }
     CHECK(said.size() > paint::settings().size() / 2);
+}
+
+TEST_CASE("the bottom line says when the color in use has nothing that a setting could change") {
+    auto why = [](uint32_t rgb, const char* key, float seconds = 0) {
+        Bench b;
+        b.a.studio.reset();
+        b.a.choose(rgb);
+        b.a.second = look::Hsv::of(0x3060ff, {});
+        Recipe r = *b.a.brush().make;
+        r.stamp_second = seconds;
+        b.a.library.change(b.a.in_hand, r);
+        b.a.change_brush(b.a.in_hand);
+        b.a.follow(b.at(b.on({W::Name, b.find(key)}, 0.2)));
+        return b.s().idle();
+    };
+    for (const char* key : {"stamp_hue", "stamp_saturation", "stroke_hue", "pressure_hue"})
+        for (uint32_t gray : {0x000000, 0xffffff, 0x808080}) CHECK(why(gray, key).find("have no hue") != std::string::npos);
+    CHECK(why(0xc04020, "stamp_hue").empty());
+    CHECK(why(0x000000, "stamp_lightness").empty());
+    CHECK(why(0x000000, "stamp_hue", 0.5f).empty());  // some stamps get the hue of the second color
 }
 
 TEST_CASE("the bottom line says when a mouse cannot do what a setting goes by") {
@@ -827,6 +848,22 @@ TEST_CASE("Save as new keeps a name that the user has chosen") {
     b.click(On{W::Copy});
     CHECK(b.a.brush().make->name == "Quill");
     CHECK(b.a.library.find("ink")->brush.make->name == "Ink");
+}
+
+TEST_CASE("the note of a brush stays with a copy that has another name, but not with one that is another brush") {
+    for (const bool changed : {false, true}) {
+        Bench b("sharp-hard-pencil");
+        const std::string note = b.recipe().note;
+        REQUIRE_FALSE(note.empty());
+        b.click(On{W::Title});
+        b.type("Mine");
+        b.key(KEY_ENTER);
+        if (changed) b.click(b.on_slider(b.find("fall_off"), 1));
+        b.click(On{W::Copy});
+        CHECK(b.a.brush().make->name == "Mine");
+        CHECK(b.a.brush().make->note == (changed ? "" : note));
+        CHECK(b.a.library.find("sharp-hard-pencil")->brush.make->note == note);
+    }
 }
 
 TEST_CASE("a new brush goes into its set and into the hand") {

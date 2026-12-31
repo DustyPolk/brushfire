@@ -25,6 +25,7 @@ public:
     void resize(double w, double h);
     void use(Look look) { look_ = std::move(look); }  // all is painted with this from the next pictures on
     const Look& look() const { return look_; }
+    paint::Colors colors() const { return colors_; }
 
     // The hand paints on it. Places are those of the drawing.
     void press(const paint::Touch& t);

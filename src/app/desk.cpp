@@ -411,7 +411,7 @@ void Desk::drop(const SDL_DropEvent& e) {
         const bool pictures = std::any_of(paths.begin(), paths.end(), is_picture_file);
         std::erase_if(paths, [](const std::string& p) { return !is_brush_file(p); });
         if (paths.empty()) return app.say(pictures ? "Drop pictures on the open library to make brushes of them"
-                                                   : "Only files with brushes can be dropped here");
+                                                   : "Only brushes and pictures can be dropped here");
     }
     import_brushes(paths);
 }

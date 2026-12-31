@@ -524,7 +524,7 @@ void Studio::bend(const Bending& held, const Hand& hand) {
 
 // The wheel
 
-void Studio::wheel(double dx, double dy, const Hand& hand) {
+void Studio::wheel(double dx, double dy, const Hand& hand, Mods mods) {
     point(hand);
     if (asks || is_holding()) return;
     end_typing(true);
@@ -534,21 +534,20 @@ void Studio::wheel(double dx, double dy, const Hand& hand) {
         return;
     }
     if (dy == 0) return;
-    if (!wheeling_) {
-        const What what = hover->what;
-        const bool slides = what == What::Slider || what == What::Number || what == What::Size || what == What::Opacity || what == What::Pressure;
-        wheeling_ = Wheeling{slides ? hover : std::nullopt, {hand.x, hand.y}, 0, ++runs_};
-    }
-    if (!wheeling_->slider) {
+    const What what = hover->what;
+    const bool is_below = what == What::Size || what == What::Opacity || what == What::Pressure;  // where nothing scrolls
+    // Whoever scrolls would change each setting that comes under the pointer.
+    if (!is_below && !(mods.ctrl && (what == What::Slider || what == What::Number))) {
         const double x = hand.x / scale, y = hand.y / scale;
         if (frame(Panel::Settings).has(x, y) || frame(Panel::Words).has(x, y)) scroll_to(scroll_ - dy * 48);
         return;
     }
+    if (!wheeling_ || wheeling_->slider != *hover) wheeling_ = Wheeling{*hover, {hand.x, hand.y}, 0, ++runs_};
     // A wheel without notches tells parts of a step.
     wheeling_->rest += dy;
     const int steps = int(wheeling_->rest);
     wheeling_->rest -= steps;
-    const Spot spot = *wheeling_->slider;
+    const Spot spot = wheeling_->slider;
     Brush b = brush();
     switch (spot.what) {
         case What::Size: return size_by(steps);
@@ -803,7 +802,9 @@ std::string Studio::idle() const {
     if (!on->is_setting()) return "";
     const Setting& s = settings()[on->n];
     const char* const why = s.idle(shown());
-    return why ? "Does nothing now. " + std::string(why) + "." : beyond_hand(s.key);
+    if (why) return "Does nothing now. " + std::string(why) + ".";
+    const std::string color = beyond_color(s.key);
+    return color.empty() ? beyond_hand(s.key) : color;
 }
 
 // Why what the hand holds cannot do what a setting goes by, or "".
@@ -815,6 +816,16 @@ std::string Studio::beyond_hand(std::string_view key) const {
     return std::string("A mouse presses fully, as “From a mouse” ") + (second ? "of the first brush" : "under Pen") + " is at 0%.";
 }
 
+// Why the color that the brush has here leaves a setting nothing to change, or "".
+std::string Studio::beyond_color(std::string_view key) const {
+    const Recipe& r = shown();
+    auto is_gray = [](uint32_t c) { return (c & 0xff) == (c >> 8 & 0xff) && (c & 0xff) == (c >> 16 & 0xff); };
+    const auto [first, other] = pad.colors();
+    const bool mixes = r.stamp_second > 0 || r.stroke_second > 0 || r.pressure_second != 0 || r.tilt_second != 0;
+    if (!is_gray(first) || (mixes && !is_gray(other)) || (!key.ends_with("_hue") && !key.ends_with("_saturation"))) return "";
+    return "Does nothing now, as black, white and gray have no hue. Choose a color before you open the studio.";
+}
+
 std::string Studio::words() const {
     const auto on = lit();
     if (!on && pointer_) return "Paint here to try the brush. The wheel looks closer, and the middle button or the space bar moves the paper.";
@@ -822,7 +833,7 @@ std::string Studio::words() const {
     switch (on ? on->what : What::Blank) {
         case What::Undo: return "Takes back the last change of the brush. Ctrl+Z does that too.";
         case What::Redo: return "Makes that change again. Ctrl+Y does that too.";
-        case What::Reset: return "Makes the brush what it was when you got it. You can undo this.";
+        case What::Reset: return "Makes all settings what they were when you got the brush. You can undo this.";
         case What::Title: return "The name of the brush. Click it to give it another one.";
         case What::Copy: return "Saves this as another brush, beside the one you began with. That one stays as it was.";
         case What::Cancel: return "Closes the studio without saving the brush. Esc does that too.";

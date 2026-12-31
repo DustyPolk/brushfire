@@ -231,7 +231,9 @@ void App::slide(Spot spot, const Hand& hand) {
             case What::Size: b.size = size_at(*b.make, t); break;
             case What::Opacity: b.opacity = opacity_at(*b.make, t); break;
             case What::Smooth: b.smooth = whole_percent(t); break;
-            case What::Hard: b.hard = whole_percent(t); break;
+            case What::Hard:
+                if (has_hardness(*wielded().make)) b.hard = whole_percent(t);
+                break;
             case What::Flow:
                 if (has_flow(*wielded().make)) b.flow = std::max(whole_percent(t), 0.01f);
                 break;
@@ -295,7 +297,7 @@ void App::click(Spot spot) {
 
 void App::wheel(double dx, double dy, const Hand& hand) {
     pointer = {hand.x, hand.y};
-    if (to_studio([&] { studio->wheel(dx, dy, hand); })) return;
+    if (to_studio([&] { studio->wheel(dx, dy, hand, mods_); })) return;
     point();
     if (!hover) {
         if (dx != 0) camera.pan(-dx * 60 * scale, 0);

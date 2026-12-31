@@ -132,7 +132,7 @@ std::string App::rubber() const { return like(library, eraser_, [](const Recipe&
 void App::toggle_eraser() {
     if (brush().make->does == Does::Erase) take(like(library, former_, [](const Recipe& r) { return r.does != Does::Erase; }));
     else if (const std::string id = rubber(); !id.empty()) take(id);
-    else say("No brush in the library rubs out");
+    else say("No brush in the library erases");
 }
 
 // Makes the brush wider by some steps, or thinner.
@@ -152,6 +152,7 @@ void App::steady(double steps) {
 
 // Makes the tip harder by some steps, or softer.
 void App::harden(double steps) {
+    if (!has_hardness(*wielded().make)) return say("The tip of " + quoted(brush().make->name) + " is a picture, which cannot be harder or softer");
     float& hard = sliders().hard;
     hard = whole_percent(double(hard) + steps * 0.05);
 }
@@ -529,6 +530,9 @@ void App::keep_brush(bool as_new) {
         id = library.copy(from.id);
         // The copy got a name that is still free, which is good unless the user has chosen one.
         if (r.name == library.find(from.id)->brush.make->name) r.name = library.find(id)->brush.make->name;
+        Recipe was = *library.find(from.id)->brush.make;
+        was.name = r.name;
+        if (!(r == was)) r.note.clear();  // what it says is about the other one
         library.change(id, r);
         library.set_origin(id);
     } else if (studio->is_changed()) library.change(id, r);

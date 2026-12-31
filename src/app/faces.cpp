@@ -211,8 +211,8 @@ BrushesFace BrushesFace::of(const App& a) {
     const paint::Brush wielded = a.wielded();
     const bool rubs = a.does_already(paint::Does::Erase), smears = a.does_already(paint::Does::Blend);
     const auto borrowed = wielded.make->does != a.brush().make->does ? a.borrowed : std::nullopt;
-    return {a.scale, std::move(rows), chosen, paint::has_flow(*wielded.make), borrowed, rubs, smears, a.draws, a.brush().hard, a.brush().flow,
-            a.frame(Panel::Library).has_value(), on(a, Panel::Brushes)};
+    return {a.scale, std::move(rows), chosen, paint::has_hardness(*wielded.make), paint::has_flow(*wielded.make), borrowed, rubs, smears, a.draws,
+            a.brush().hard, a.brush().flow, a.frame(Panel::Library).has_value(), on(a, Panel::Brushes)};
 }
 
 // What the icon in the title that is under the pointer is for, or nullptr.
@@ -264,7 +264,7 @@ Board BrushesFace::draw(const Font& font) const {
         }
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
-            const bool works = hardness || flows;
+            const bool works = hardness ? hardens : flows;
             const float value = hardness ? hard : flow;
             draw_slider(b, p.at, p.at.y + 12, double(value), hover == p.spot, works);
             b.text_mid(font, (hardness ? "Hard " : "Flow ") + in_percent(value), middle(p.at), p.at.y + 29, 11.5, {TEXT, works ? 1 : 0.35});

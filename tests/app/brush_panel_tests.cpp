@@ -1,5 +1,7 @@
 // The Brush panel, which has the brushes that are always at hand.
 #include "app/acting.hpp"
+#include "app/faces.hpp"
+#include "paint/sources.hpp"
 
 using namespace app;
 using paint::Recipe;
@@ -27,6 +29,24 @@ void check_tidy(const App& a) {
 }
 
 }  // namespace
+
+TEST_CASE("a brush whose tip is a picture has no hardness, which cannot be changed then") {
+    App a = small();
+    Recipe r;
+    r.tip = paint::source_of("tip-chisel");
+    a.take(a.library.add(r, a.library.sets().front().id));
+    const auto [x, y] = middle_of(a, Panel::Brushes, {What::Hard});
+    const float was = a.brush().hard;
+    drag(a, x, y, x - 500, y);
+    a.wheel(0, -3, hand(x, y, 0));
+    CHECK(a.brush().hard == was);
+    a.key('[', {.shift = true}, false);
+    CHECK(a.brush().hard == was);
+    CHECK(says(a, "is a picture"));
+    CHECK_FALSE(BrushesFace::of(a).hardens);
+    take(a, paint::Tool::Ink);
+    CHECK(BrushesFace::of(a).hardens);
+}
 
 TEST_CASE("the Brush panel has a row for each pinned brush, and one more for a brush in the hand that is not pinned") {
     App a = small();

@@ -42,5 +42,7 @@ constexpr float FINGER = 0.05f;  // the gaps of a finger, as a part of its width
 bool has_finger(const Recipe& r);
 // Whether there is a slider for the flow. A finger has none, as in Photoshop.
 inline bool has_flow(const Recipe& r) { return !has_finger(r); }
+// Whether there is one for the hardness. A picture is as sharp as it is.
+inline bool has_hardness(const Recipe& r) { return !r.tip; }
 
 }  // namespace paint

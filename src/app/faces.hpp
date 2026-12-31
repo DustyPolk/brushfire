@@ -51,7 +51,7 @@ struct BrushesFace {
     double scale;
     std::vector<Row> rows;
     size_t chosen;  // the row of the brush in the hand
-    bool flows;     // and whether it has a flow
+    bool hardens, flows;  // and whether it has a hardness and a flow
     std::optional<paint::Does> borrowed;  // what it does for now
     bool rubs, smears;                    // or what it does by itself, so that there is nothing to borrow
     Draws draws;

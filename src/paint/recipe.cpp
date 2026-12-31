@@ -37,7 +37,9 @@ const char* lays(const Recipe& r) { return r.does == Does::Blend ? "The brush on
 const char* colors(const Recipe& r) { return r.does == Does::Erase ? "The brush erases, so it has no color" : lays(r); }
 const char* tones(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? "Wet paint mixes with what is there" : nullptr; }
 const char* rimmed(const Recipe& r) { return colors(r) ? colors(r) : r.burnt_edges > 0 ? nullptr : "The edges are not burnt"; }
-const char* wet(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? nullptr : "Only for the two glazes that blend"; }
+const char* wet(const Recipe& r) {
+    return colors(r) ? colors(r) : is_wet(r.glaze) ? nullptr : "Choose uniform or intense blending under Rendering first";
+}
 const char* blurs(const Recipe& r) { return wet(r) ? wet(r) : r.blur > 0 ? nullptr : "There is no blur"; }
 const char* presses(const Recipe& r) {
     const bool counts = r.pressure_size != 0 || r.pressure_opacity != 0 || r.pressure_flow != 0 || r.pressure_bleed > 0 || r.pressure_roundness != 0 ||

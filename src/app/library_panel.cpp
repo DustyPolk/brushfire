@@ -165,9 +165,12 @@ std::vector<Part> library_parts(const Stock& s) {
     const double below = s.foot() + (BUTTONS_H - ICON_W) / 2;
     for (size_t i = 0; i < SET_ACTS; i++) add(SET_BUTTONS[i], {6 + double(i) * ICON_STEP, below, ICON_W, ICON_W});
     for (size_t i = 0; i < BRUSH_ACTS; i++) add(BRUSH_BUTTONS[i], {GROUPS_W + 6 + double(i) * ICON_STEP, below, ICON_W, ICON_W});
-    const double left = GROUPS_W + 6 + double(BRUSH_ACTS) * ICON_STEP + 10;
-    if (s.has_gone) add(Act::BringBack, {left, below + 2, std::max(s.w - SIDE - left, 80.0), high});
-    if (s.lacks_some) add(Act::BringShipped, {s.w - SIDE - SHIPPED_W, s.foot() + BUTTONS_H + 1, SHIPPED_W, HINTS_H - 3});
+    const double left = GROUPS_W + 6 + double(BRUSH_ACTS) * ICON_STEP + 10, room = s.w - SIDE - left;
+    if (s.has_gone) add(Act::BringBack, {left, below + 2, std::max(room, 80.0), high});
+    // Beside the hints it cuts them short, so it only goes there if there is no room above.
+    const bool fits = !s.has_gone && room >= SHIPPED_W;
+    const Frame shipped{s.w - SIDE - SHIPPED_W, fits ? below + 2 : s.foot() + BUTTONS_H + 1, SHIPPED_W, fits ? high : HINTS_H - 3};
+    if (s.lacks_some) add(Act::BringShipped, shipped);
     return out;
 }
 
@@ -284,8 +287,10 @@ Board LibraryFace::draw(const Font& font) const {
     b.rule(thin, foot + BUTTONS_H, stock.w - 2 * thin, {EDGE});
     b.rect(GROUPS_W - thin, LISTS_Y, thin, lists + BUTTONS_H, 0, {EDGE});
 
+    double end = stock.w - SIDE;  // of the room for the hint
     for (const Part& p : library_parts(stock)) {
         const bool lit = hover == p.spot;
+        if (p.spot == Spot{What::Act, uint64_t(Act::BringShipped)} && p.at.y > foot + BUTTONS_H) end = p.at.x - 10;
         if (p.spot.what == What::Search) {
             const double y = p.at.y + 4;
             constexpr double left = 20, right = 18;
@@ -328,7 +333,6 @@ Board LibraryFace::draw(const Font& font) const {
                 break;
         }
     }
-    const double end = stock.lacks_some ? stock.w - SIDE - SHIPPED_W - 10 : stock.w - SIDE;
     b.text(font, font.fit(hint, 11.5, end - SIDE - 2), SIDE + 2, foot + BUTTONS_H + 16, 11.5, {SOFT});
     return b;
 }

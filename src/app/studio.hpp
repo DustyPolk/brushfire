@@ -73,7 +73,7 @@ public:
     void release(Button button, const Hand& hand);
     void lose_hand();
     void leave_window();
-    void wheel(double dx, double dy, const Hand& hand);
+    void wheel(double dx, double dy, const Hand& hand, Mods mods);
     void key(uint32_t key, Mods mods, bool again);
     void key_up(uint32_t key);
     void lose_keys() { space_ = false; }
@@ -192,6 +192,7 @@ private:
     void keep_found(const paint::Picture& p, bool grain);
     bool lacks_source() const;
     std::string beyond_hand(std::string_view key) const;
+    std::string beyond_color(std::string_view key) const;
 
     Subject subject_;
     paint::Make make_, first_;  // the brush as it is now, and as it was at the start
@@ -207,9 +208,9 @@ private:
         uint64_t at_ns;
     };
     std::optional<Press> last_press_;
-    // What the wheel does goes on until the pointer moves, or a list that is scrolled would stop at the first slider.
+    // What the wheel does to a slider is one step as long as the pointer stays there.
     struct Wheeling {
-        std::optional<Spot> slider;  // none if it scrolls
+        Spot slider;
         paint::Point from;
         double rest;   // of a step
         uint64_t run;
