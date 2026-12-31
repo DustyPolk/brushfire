@@ -224,8 +224,9 @@ A click on it or `X` swaps them. Everything else on the panel, the dropper and f
 
 The **library** is a large panel beside it. The sets are on the left, with "Pinned" and "Recent" on top, and the brushes of the chosen one on the right,
 each with its name and a stroke that the engine painted. A click takes a brush, a double click opens it in the studio, and dragging puts it
-elsewhere or into another set. The line at the foot shows the note of the brush under the pointer, if it has one. There are a search field, and buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted
-last can be brought back until the app is closed, and so can every brush that came with the app at any time.
+elsewhere or into another set. The line at the foot shows the note of the brush under the pointer, if it has one. There are a search field, and
+buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted last can be brought back until the app is closed, and so
+can every brush that came with the app at any time.
 
 Files come in with the Import button, from the command line, or by dropping them on the window. A set becomes a new set above the others, named after
 what is in the file or after the file. A brush that comes alone goes into the set that is open, or else into one named "Imported", and into the hand.
