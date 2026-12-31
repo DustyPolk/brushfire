@@ -6,6 +6,7 @@
 #include <string>
 
 #include "app/app.hpp"
+#include "app/importer.hpp"
 #include "app/input.hpp"
 #include "app/keeper.hpp"
 #include "app/picker.hpp"
@@ -31,7 +32,11 @@ public:
     void add_ref_file(const std::string& path);
     // The brushes come from this folder, and are kept there from now on. Without it they are gone when the app ends.
     void open_library(const std::string& folder);
-    void import_brushes(const std::vector<std::string>& paths);
+    void import_brushes(const std::vector<std::string>& paths);  // begins to read them beside the app
+    // Brushes that come in open the library. Nobody wants that while drawing a line, typing a name or answering a question.
+    bool can_take_brushes() const { return !app.is_holding() && !app.is_writing() && !app.is_waiting(); }
+    void take_brushes(uint64_t now_ns);  // those that are read by now. If that takes a while, a note says so
+    void wait_for_brushes();             // until all of them are there, whatever the user is doing
     void take_picture_file(const std::string& path);  // for the brush in the studio
 
     // What is not saved.
@@ -50,6 +55,7 @@ public:
     App app;
     Input input;
     files::Rescue rescue;
+    Importer importer;
     Keeper keeper;
     std::unique_ptr<Picker> picker;
     bool over = false;  // the app is done
@@ -60,6 +66,7 @@ private:
     void save(const std::string& path);
     void export_to(const std::string& path);
     void export_brushes(const std::string& path);
+    void put_brushes_in();
     void drop(const SDL_DropEvent& e);
     void take_picture(const files::Image& image, const std::string& name);
     void cut_picture();
@@ -69,6 +76,7 @@ private:
     bool cut_off_ = false;  // it ends without having asked about what is not saved
     std::vector<std::string> dropped_;  // files that are dropped on the window, until all of them are
     std::string brush_folder_;          // that brushes were picked from last, or put into. It ends with a slash
+    std::optional<uint64_t> opening_since_;  // files with brushes, as far as anybody has looked
 };
 
 }  // namespace app

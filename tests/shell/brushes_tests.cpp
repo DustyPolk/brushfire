@@ -15,6 +15,7 @@ using samples::Folder;
 namespace {
 
 constexpr Panel LIBRARY = Panel::Library;
+constexpr uint64_t SECOND = 1'000'000'000;
 
 Box box_of(const std::string& set, std::initializer_list<const char*> names) {
     Box out{set, {}, {}};
@@ -59,6 +60,7 @@ void drop(Desk& d, double x, double y, const std::vector<std::string>& paths) {
     send(SDL_EVENT_DROP_BEGIN, nullptr);
     for (const std::string& path : paths) send(SDL_EVENT_DROP_FILE, path.c_str());
     send(SDL_EVENT_DROP_COMPLETE, nullptr);
+    d.wait_for_brushes();
 }
 
 }  // namespace
@@ -235,6 +237,127 @@ TEST_CASE("a name that is typed halfway is kept when brushes are dropped") {
     CHECK_FALSE(d.app.is_writing());
     CHECK(d.app.library.sets()[0].name == "Inks");
     CHECK(d.app.library.sets()[1].name == "Mine");
+}
+
+// Beside the app
+
+TEST_CASE("the app goes on while brushes are read, and all of them come in at once when the hand is free") {
+    const Folder folder;
+    write(folder / "a.firebrush", box_of("Inks", {"One", "Two"}));
+    write(folder / "b.firebrush", box_of("", {"Three"}));
+    Hidden d;
+    App& a = d.app;
+    d.import_brushes({folder / "a.firebrush", folder / "b.firebrush"});
+    CHECK(a.library.count() == 6);
+    a.press(Button::Left, hand(100, 300, 0));
+    a.follow(hand(200, 300, 10));
+    d.importer.wait();
+    d.take_brushes(SECOND);
+    CHECK(a.library.count() == 6);
+    CHECK_FALSE(a.frame(LIBRARY));
+    a.release(Button::Left, hand(200, 300, 20));
+    CHECK(paints_at(a, 150, 300));
+    d.take_brushes(SECOND + 1);
+    CHECK(a.library.count() == 9);
+    CHECK(a.frame(LIBRARY));
+    CHECK(a.brush().make->name == "Three");
+    CHECK(a.note == "Imported 3 brushes from 2 files");
+    // That was all.
+    d.take_brushes(SECOND + 2);
+    CHECK(a.library.count() == 9);
+}
+
+TEST_CASE("a note says that brushes are opened, once that takes longer than a moment and as long as it takes") {
+    const Folder folder;
+    write(folder / "a.firebrush", box_of("Inks", {"One"}));
+    Hidden d;
+    App& a = d.app;
+    d.import_brushes({folder / "a.firebrush"});
+    a.press(Button::Left, hand(100, 300, 0));  // so that it takes as long as the test
+    uint64_t now = SECOND;
+    auto pass = [&](uint64_t ns) {
+        now += ns;
+        d.take_brushes(now);
+        a.tick(now);
+    };
+    pass(0);
+    pass(SECOND / 10);
+    CHECK(a.note.empty());
+    pass(SECOND / 2);
+    CHECK(a.note == "Opening brushes…");
+    for (int i = 0; i < 20; i++) pass(SECOND);
+    CHECK(a.note == "Opening brushes…");
+    // Another one is not covered by it.
+    a.say("Saved cat");
+    pass(SECOND / 10);
+    CHECK(a.note == "Saved cat");
+    for (int i = 0; i < 20; i++) pass(SECOND);
+    CHECK(a.note == "Opening brushes…");
+    a.release(Button::Left, hand(100, 300, 0));
+    d.importer.wait();
+    pass(1);
+    CHECK(a.note == "Imported “Inks” with 1 brush");
+}
+
+TEST_CASE("files that are picked while others are read come in after them") {
+    const Folder folder;
+    write(folder / "a.firebrush", box_of("Inks", {"One"}));
+    write(folder / "b.firebrush", box_of("Chalks", {"Two"}));
+    Hidden d;
+    App& a = d.app;
+    d.import_brushes({folder / "a.firebrush"});
+    d.import_brushes({folder / "missing.brush", folder / "b.firebrush"});
+    d.importer.wait();
+    d.take_brushes(1);
+    CHECK(a.library.sets()[0].name == "Inks");
+    CHECK(a.library.count() == 7);
+    CHECK(a.note == "Imported “Inks” with 1 brush");
+    d.importer.wait();
+    d.take_brushes(2);
+    CHECK(a.library.sets()[0].name == "Chalks");
+    CHECK(a.library.count() == 8);
+    CHECK(says(a, "Imported “Chalks”"));
+    CHECK(says(a, "Could not import missing.brush: "));
+}
+
+TEST_CASE("brushes that are read do not come in between a question and its answer, or into a name that is typed") {
+    const Folder folder;
+    write(folder / "a.firebrush", box_of("Inks", {"One"}));
+    Hidden d;
+    App& a = d.app;
+    a.open_library();
+    d.import_brushes({folder / "a.firebrush"});
+    d.importer.wait();
+    a.question = Question{};
+    d.take_brushes(1);
+    CHECK(a.library.count() == 6);
+    a.question.reset();
+    click_on(d, Act::NameSet);
+    a.write("Mi");
+    d.take_brushes(2);
+    CHECK(a.library.count() == 6);
+    a.write("ne");
+    plain(a, KEY_ENTER);
+    d.take_brushes(3);
+    CHECK(a.library.count() == 7);
+    CHECK(a.library.sets()[1].name == "Mine");
+}
+
+TEST_CASE("the app may end while brushes are read, and has all others the next time") {
+    const Folder folder;
+    write(folder / "a.firebrush", box_of("Inks", {"One"}));
+    {
+        Hidden d;
+        d.open_library(folder / "brushes");
+        d.app.library.rename(d.app.in_hand, "Quill");
+        d.import_brushes({folder / "a.firebrush"});
+        d.import_brushes({folder / "a.firebrush"});
+        d.finish(SECOND);
+    }
+    Hidden d;
+    d.open_library(folder / "brushes");
+    CHECK(d.app.library.count() == 6);
+    CHECK(d.app.brush().make->name == "Quill");
 }
 
 // Exporting

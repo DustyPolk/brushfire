@@ -22,6 +22,11 @@ struct Hidden : Desk {
         REQUIRE(SDL_ReadSurfacePixel(s.get(), 0, 0, &r, &g, &b, nullptr));
         return uint32_t(r) << 16 | uint32_t(g) << 8 | b;
     }
+    // Brushes are read beside the app. Most tests are about what comes of that.
+    void picked(Picking picking, const std::string& path) {
+        Desk::picked(picking, path);
+        wait_for_brushes();
+    }
     void presses(SDL_Keycode key, SDL_Keymod mods = 0) {
         SDL_Event e = blank_event();
         e.type = SDL_EVENT_KEY_DOWN;

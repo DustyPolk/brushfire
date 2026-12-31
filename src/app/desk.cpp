@@ -293,7 +293,27 @@ void Desk::open_library(const std::string& folder) {
 
 void Desk::import_brushes(const std::vector<std::string>& paths) {
     if (paths.empty()) return;
-    const Imported i = app::import_brushes(app, paths);
+    // Whoever drops files does not type any more. The library ends that, and keeps what was typed.
+    if (app.is_writing()) app.open_library();
+    importer.add(paths);
+}
+
+void Desk::take_brushes(uint64_t now_ns) {
+    constexpr uint64_t MOMENT_NS = 300'000'000;
+    const std::string opening = "Opening brushes…";
+    if (!importer.is_at_it()) return;
+    if (importer.is_done() && can_take_brushes()) return put_brushes_in();
+    if (!opening_since_) opening_since_ = now_ns;
+    if (now_ns >= *opening_since_ + MOMENT_NS && (app.note.empty() || app.note == opening)) app.say(opening);
+}
+
+void Desk::wait_for_brushes() {
+    while (importer.is_at_it()) put_brushes_in();
+}
+
+void Desk::put_brushes_in() {
+    const Imported i = app::import_brushes(app, importer.take());
+    opening_since_.reset();
     if (const std::string all = in_short(i); !all.empty()) return app.say(all);
     app.say(summary_of(i));
     std::vector<std::string> lines = i.faults;

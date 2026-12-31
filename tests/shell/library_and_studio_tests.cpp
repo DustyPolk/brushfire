@@ -165,6 +165,7 @@ TEST_CASE("a picture that is dropped on the studio is for its brush, and brushes
             e.drop.data = type == SDL_EVENT_DROP_FILE ? path.c_str() : nullptr;
             d.take(e);
         }
+        d.wait_for_brushes();
     };
     d.app.change_brush("ink");
     drop(folder / "Leaf.png");
