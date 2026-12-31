@@ -549,6 +549,8 @@ TEST_CASE("a pen that presses harder before it moves makes a stroke as if it had
     SUBCASE("in size") { r.pressure_size = 0.8f; }
     SUBCASE("in how flat the tip is") { r.pressure_roundness = 0.8f; }
     SUBCASE("in its color") { r.pressure_second = 1; }
+    SUBCASE("in how much wet paint it lays") { r.pressure_flow = 0.8f, r.glaze = Glaze::IntenseBlending; }
+    SUBCASE("in how strongly it blends") { r.pressure_opacity = 0.8f, r.does = Does::Blend; }
     auto stroke = [&](std::vector<float> presses) {
         std::vector<Touch> touches;
         // It trembles a little where it is set down.

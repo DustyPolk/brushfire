@@ -92,7 +92,7 @@ void Stroke::follow(Touch t) {
     if (!still_) return;
     const Link hand = trail_.hand();
     still_ = length(minus({hand.x, hand.y}, {down_.x, down_.y})) * seen_.zoom <= STAYS && begun_.size() <= STILL;
-    if (blends()) return;
+    if (has_finger()) return;  // what it has rubbed cannot be taken back
     const bool harder = hand.pressure > down_.pressure &&
                         std::any_of(sides_.begin(), sides_.end(), [&](const Side& s) { return s.walker.gets_more(down_, hand.pressure); });
     if (still_ ? !harder : !trail_.makes_up()) return;
