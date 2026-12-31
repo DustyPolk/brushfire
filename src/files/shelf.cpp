@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <functional>
 #include <set>
 
 #include "files/format.hpp"
 #include "files/json.hpp"
+#include "paint/crew.hpp"
 
 namespace files {
 
@@ -123,6 +125,26 @@ void set_sliders(paint::Brush& brush, const Json* from) {
     }
 }
 
+// What is in a file of the folder, or why that cannot be had.
+struct Found {
+    Box box;
+    size_t print = 0;
+    std::string fault;
+};
+Found found_in(const std::string& path) {
+    Found out;
+    try {
+        const Bytes data = read_file(path);
+        out.print = print_of(data);
+        out.box = open_brushes(data, fs::path(path).stem().string());
+    } catch (const BadFile& bad) {
+        out.fault = bad.what();
+    } catch (const std::exception&) {  // a thread may throw nothing
+        out.fault = "there is not enough memory";
+    }
+    return out;
+}
+
 paint::Make make_of(paint::Recipe recipe) { return std::make_shared<const paint::Recipe>(std::move(recipe)); }
 
 }  // namespace
@@ -191,17 +213,15 @@ Shelf::Loaded Shelf::load(const std::vector<Library::Shipped>& shipped) {
     for (const auto& [id, entry] : entries) used.insert(id);
     for (const auto& [id, make] : shipped_) used.insert(id);
     for (const std::string& name : names) used.insert(fs::path(name).stem().string());
+    // Unpacking the pictures takes longest by far, so threads share it.
+    std::vector<Found> all(names.size());
+    paint::share_out(names.size(), [&](size_t i) { all[i] = found_in(path_of(names[i])); });
     int next = 1;
-    for (const std::string& name : names) {
-        const std::string stem = fs::path(name).stem().string();
-        Box box;
-        size_t print = 0;
-        try {
-            const Bytes data = read_file(path_of(name));
-            print = print_of(data);
-            box = open_brushes(data, stem);
-        } catch (const BadFile& bad) {
-            fault(name, bad.what());
+    for (size_t i = 0; i < names.size(); i++) {
+        const std::string &name = names[i], stem = fs::path(name).stem().string();
+        auto& [box, print, why] = all[i];
+        if (!why.empty()) {
+            fault(name, why);
             continue;
         }
         for (const std::string& what : box.left_out) faults.push_back(name + ": " + what);
