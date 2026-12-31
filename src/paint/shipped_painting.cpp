@@ -92,7 +92,7 @@ Ships painting_brushes() {
             r.mouse_pressure = 1;
         }),
         ship("palette-knife", SET, "Palette knife", [](Recipe& r) {
-            r.note = "Slabs of paint with sharp edges, and more scratches the lighter or faster you go.";
+            r.note = "Lays on slabs of paint with sharp edges, and a light hand scratches more.";
             r.size = 90;
             r.smooth = 0.12f;
             r.spacing = 0.012f;
@@ -101,9 +101,9 @@ Ships painting_brushes() {
             r.grain = source_of("grain-wood");
             r.grain_moves = true;
             r.grain_rotation = 1;
-            r.grain_depth = 0.9f;
-            r.grain_depth_pressure = -0.6f;
+            r.grain_depth_pressure = -0.4f;
             r.grain_cut = Cut::Height;
+            r.grain_brightness = -0.18f;
             r.glaze = Glaze::Light;
             r.burnt_edges = 0.25f;
             r.stroke_hue = 0.03f;
