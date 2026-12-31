@@ -317,6 +317,8 @@ void Desk::drop(const SDL_DropEvent& e) {
     if (e.type != SDL_EVENT_DROP_COMPLETE) return;
     std::vector<std::string> paths = std::exchange(dropped_, {});
     if (paths.empty() || app.is_waiting()) return;
+    // In the studio it is for the brush that is open.
+    if (app.studio && is_picture_file(paths.front())) return take_picture_file(paths.front());
     const auto f = app.frame(Panel::Library);
     const double units = view.density() / app.scale;
     if (!f || !f->has(double(e.x) * units, double(e.y) * units)) {

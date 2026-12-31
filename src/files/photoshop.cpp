@@ -517,7 +517,7 @@ void put_shape(Recipe& r, const Node& p, Lost& lost) {
         case Control::Fade:
             r.taper_end = fade_length(size, r);
             r.taper_size = smaller;
-            r.taper_tip = 0;  // evenly
+            r.taper_tip = 0;  // as evenly as a taper goes here
             lost.add("The fade of its size: strokes get thin at their end instead");
             break;
         default: lose(lost, "Size", size);

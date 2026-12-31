@@ -3,6 +3,7 @@
 #include <system_error>
 
 #include "app/faults.hpp"
+#include "app/studio.hpp"
 
 namespace app {
 
@@ -73,8 +74,8 @@ void Keeper::keep(App& app, uint64_t now_ns) {
         due_ns_ = now_ns + REST_NS;
     }
     if (app.is_busy()) return;
-    // What is held, typed or picked a file for is one of the brushes that are there now.
-    if (seen_ == saved_ && !app.is_holding() && !app.is_writing() && !app.is_waiting()) renew(app);
+    // What is held, typed, picked a file for or open in the studio is one of the brushes that are there now.
+    if (seen_ == saved_ && !app.is_holding() && !app.is_writing() && !app.is_waiting() && !app.studio) renew(app);
     if (seen_ == saved_ || now_ns < due_ns_) return;
     copy_ = app.library;
     copied_ = seen_;

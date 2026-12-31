@@ -4,6 +4,7 @@
 #include <random>
 
 #include "app/acting.hpp"
+#include "app/studio.hpp"
 
 using namespace app;
 using paint::Library, paint::Point, paint::Recipe;
@@ -105,7 +106,12 @@ struct Somebody {
 
 constexpr Spot PINNED{What::Group, 0}, RECENT{What::Group, 1}, SEARCH{What::Search};
 
-void check_studio_opens(const App& a) { CHECK(says(a, "studio")); }
+// And closes it again.
+void check_studio_opens(App& a) {
+    CHECK(a.studio);
+    plain(a, KEY_ESCAPE);
+    CHECK_FALSE(a.studio);
+}
 
 }  // namespace
 

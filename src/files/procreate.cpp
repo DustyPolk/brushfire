@@ -13,6 +13,7 @@
 #include "files/format.hpp"
 #include "files/plist.hpp"
 #include "files/zip.hpp"
+#include "paint/sources.hpp"
 
 namespace files {
 
@@ -265,13 +266,11 @@ constexpr Likeness ALIKE[] = {
     {"rough", "", "grain-rough-paper"},
     {"", "", "grain-paper"},  // most of the others are papers
 };
-// None of ours are in this build, so there is nothing to stand in.
-paint::Picture ours(const char* /*key*/) { return nullptr; }
 paint::Picture stand_in(std::string name, const char* Likeness::*which) {
     for (char& c : name)
         if (c >= 'A' && c <= 'Z') c = char(c + 'a' - 'A');
     for (const Likeness& l : ALIKE)
-        if (*(l.*which) && name.find(l.word) != std::string::npos) return ours(l.*which);
+        if (*(l.*which) && name.find(l.word) != std::string::npos) return paint::source_of(l.*which);
     return nullptr;
 }
 

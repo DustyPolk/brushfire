@@ -144,7 +144,7 @@ public:
     bool can(Act act) const;                       // whether that button does anything now
     std::optional<Goal> goal() const;              // where the hand would put what it drags
     std::string dragged() const;                   // the name of that, or nothing
-    bool is_writing() const { return naming || browse.types != Browse::Types::Nothing; }  // letters are text, and no commands
+    bool is_writing() const;                       // letters are text, and no commands
     void choose(uint32_t rgb);
     void show_all();
 
