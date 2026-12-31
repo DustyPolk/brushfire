@@ -1,12 +1,14 @@
 #include "app/previews.hpp"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <cmath>
 #include <numbers>
 
 #include "paint/brush.hpp"
+#include "paint/crew.hpp"
 #include "paint/drawing.hpp"
 
 namespace app {
@@ -16,10 +18,12 @@ using namespace paint;
 namespace {
 
 constexpr auto SPEND = std::chrono::milliseconds(4);  // on one picture of the window
+constexpr size_t AT_ONCE = 4;                         // strokes, so that the cores can share them
 constexpr size_t MOST = 32'000'000;                   // bytes to keep. Past that, the strokes that are out of sight go
 constexpr uint32_t LIGHT = 0xececec, BLUE = 0xe09f3f;  // the way the engine writes them. The first one is that of the text
 
-// Another number for every recipe that paints in another way, whatever they are called.
+// Another number for every recipe that paints in another way, whatever they are called. It does not look into the pictures, as those
+// of the app are only made when somebody does.
 uint64_t print_of(const Recipe& r) {
     uint64_t h = 0xcbf29ce484222325u;
     auto mix = [&](uint64_t v) {
@@ -27,7 +31,7 @@ uint64_t print_of(const Recipe& r) {
         h ^= h >> 32;
     };
     for (const Setting& s : settings()) mix(std::bit_cast<uint32_t>(s.get(r)));
-    for (const Picture* p : {&r.tip, &r.grain}) mix(*p ? (*p)->print() : 0);
+    for (const Picture* p : {&r.tip, &r.grain}) mix(std::bit_cast<uintptr_t>(p->get()));
     for (const Bend::Knot& k : r.pressure.knots()) mix(uint64_t(std::bit_cast<uint32_t>(k.x)) << 32 | std::bit_cast<uint32_t>(k.y));
     mix(r.second ? print_of(*r.second) : 0);
     return h;
@@ -119,22 +123,24 @@ double shown_size(const Recipe& r, double h) {
 
 std::shared_ptr<const Preview> Previews::find(const Want& want) const {
     const auto it = kept_.find(key_of(want));
-    return it == kept_.end() ? nullptr : it->second;
+    return it == kept_.end() ? nullptr : it->second.preview;
 }
 
 bool Previews::paint(const std::vector<Want>& wanted) {
+    std::vector<const Want*> missing;
+    for (const Want& want : wanted)
+        if (!kept_.contains(key_of(want))) missing.push_back(&want);
     const auto began = std::chrono::steady_clock::now();
-    bool some = false;
-    for (const Want& want : wanted) {
-        const uint64_t key = key_of(want);
-        if (kept_.contains(key)) continue;
-        if (some && std::chrono::steady_clock::now() - began > SPEND) return false;
-        kept_.emplace(key, std::make_shared<const Preview>(stroke_of(want)));
-        some = true;
+    for (size_t from = 0; from < missing.size(); from += AT_ONCE) {
+        if (from > 0 && std::chrono::steady_clock::now() - began > SPEND) return false;
+        std::array<std::shared_ptr<const Preview>, AT_ONCE> made;
+        const size_t many = std::min(AT_ONCE, missing.size() - from);
+        share_out(many, [&](size_t i) { made[i] = std::make_shared<const Preview>(stroke_of(*missing[from + i])); });
+        for (size_t i = 0; i < many; i++) kept_[key_of(*missing[from + i])] = {missing[from + i]->make, std::move(made[i])};
     }
     size_t bytes = 0;
-    for (const auto& [key, p] : kept_) bytes += p->pixels.size() * sizeof(uint32_t);
-    if (some && bytes > MOST) {
+    for (const auto& [key, k] : kept_) bytes += k.preview->pixels.size() * sizeof(uint32_t);
+    if (!missing.empty() && bytes > MOST) {
         std::vector<uint64_t> seen;
         for (const Want& want : wanted) seen.push_back(key_of(want));
         std::erase_if(kept_, [&](const auto& k) { return std::find(seen.begin(), seen.end(), k.first) == seen.end(); });
