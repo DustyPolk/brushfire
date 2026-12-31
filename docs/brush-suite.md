@@ -293,7 +293,8 @@ can every brush that came with the app at any time.
 
 Files come in with the Import button, from the command line, or by dropping them on the window. They are read beside the app, so painting goes on, and
 a note says so if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
-line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in.
+line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in. Brushes are exported
+beside the app as well, as they were when that was asked for. If the app is closed before their file is there, it ends once the file is written.
 
 A set becomes a new set above the others, named after what is in the file or after the file. A brush that comes alone goes into the set that is open,
 or else into one named "Imported", and into the hand. One thing that could not be taken over is told in a note, and more of them in a list that stays
