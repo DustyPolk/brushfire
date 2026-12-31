@@ -132,7 +132,7 @@ std::string BarFace::label(What what) const {
         case What::Refs: return "Refs";
         case What::Size: return std::to_string(int(brush.size)) + " px";
         case What::Opacity: return in_percent(brush.opacity);
-        case What::Smooth: return "Smooth " + in_percent(brush.smooth);
+        case What::Smooth: return "Smoothing " + in_percent(brush.smooth);
         case What::Zoom: return degrees != 0 ? std::to_string(degrees) + "°" : std::to_string(percent) + "%";
         case What::Undo: return "Undo";
         case What::Redo: return "Redo";

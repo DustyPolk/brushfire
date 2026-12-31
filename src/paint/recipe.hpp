@@ -46,7 +46,7 @@ struct Recipe {
     // What the sliders of the brush stand on when it is taken into the hand for the first time
     float size = 30;     // places wide
     float opacity = 1;
-    float smooth = 0;    // StreamLine
+    float smooth = 0;    // how much of the shaking is taken out of the line
     float hard = 1;      // of a round tip: 0 for one that fades out from its middle
     float flow = 1;      // how much each stamp leaves of what the opacity allows
 

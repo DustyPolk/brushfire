@@ -5,6 +5,7 @@
 #include <set>
 
 #include "acting.hpp"
+#include "app/faces.hpp"
 #include "paint/sources.hpp"
 
 using namespace app;
@@ -441,6 +442,13 @@ TEST_CASE("the bottom line says when a mouse cannot do what a setting goes by") 
     CHECK_FALSE(why("tilt_size").empty());
     // What the brush is like comes first.
     CHECK(why("grain_depth_tilt") == "Does nothing now. The brush has no grain.");
+}
+
+TEST_CASE("the smoothing and the second brush are called the same wherever they are named") {
+    Bench b("ink");
+    CHECK(BarFace::of(b.a).label(What::Smooth) == "Smoothing 10%");
+    CHECK(std::string(paint::settings()[number_of("smoothing")].name) == "Smoothing");
+    CHECK(std::string(paint::name_of(Section::Second)) == "Second brush");
 }
 
 TEST_CASE("sections with something of their own are marked") {

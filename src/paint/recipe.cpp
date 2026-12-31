@@ -98,7 +98,7 @@ std::vector<Setting> all_settings() {
         on<&R::sprays>("sprays", "Keeps spraying", "Goes on painting while the hand rests, like an airbrush.", lays),
     });
     add(Section::Steady, "", {
-        part<&R::smooth>("smoothing", "Streamline", "Takes the shaking out of the line. The line trails the hand a little."),
+        part<&R::smooth>("smoothing", "Smoothing", "Takes the shaking out of the line. The line trails the hand a little."),
         part<&R::pressure_smoothing>("pressure_smoothing", "Pressure smoothing", "Thick and thin change more slowly."),
         part<&R::stabilization>("stabilization", "Stabilization", "Goes by the mean of where the hand was a moment ago, so it steadies fast strokes more."),
         part<&R::motion_filtering>("motion_filtering", "Motion filtering", "Leaves out wobbles, however fast the hand goes."),
@@ -271,7 +271,7 @@ const Recipe& new_brush() {
 
 const char* name_of(Section s) {
     constexpr const char* NAMES[SECTIONS] = {"Stroke", "Steadiness", "Taper", "Shape", "Grain", "Rendering", "Wet mix", "Color dynamics", "Dynamics", "Pen",
-                                             "Dual brush", "Properties"};
+                                             "Second brush", "Properties"};
     return NAMES[size_t(s)];
 }
 

@@ -171,7 +171,7 @@ Board Sections::draw(const Font& font) const {
         if (p.spot.what == What::Which) {
             const Frame half{at.x + (p.spot.n == 1 ? 1 : 0), at.y, at.w - 1, at.h};
             draw_button(b, half, second == (p.spot.n == 1), on_it);
-            draw_label(b, font, {at.x, at.y + 2.5, at.w, at.h}, p.spot.n == 0 ? "Brush 1" : "Brush 2");
+            draw_label(b, font, {at.x, at.y + 2.5, at.w, at.h}, p.spot.n == 0 ? "First" : "Second");
             continue;
         }
         const size_t i = p.spot.n;

@@ -192,7 +192,7 @@ or cuts something away. Any other brush rubs with its own tip:
 
 Then it goes on as with wet paint. Colors, edges and blend modes do nothing here.
 
-**Steadiness.** Streamline is the smoothing that was there before. Stabilization is the mean of where the hand was within a time of up to 0.6 s.
+**Steadiness.** Smoothing is as it was before. Stabilization is the mean of where the hand was within a time of up to 0.6 s.
 Motion filtering is a rope: the tip only follows once the hand has pulled it taut, up to 60 px of the screen, and expression lets it follow
 earlier. Pressure smoothing gives the pressure a delay of up to 0.4 s. When the hand lets go, the line goes on to where it was.
 
