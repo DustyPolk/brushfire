@@ -849,3 +849,15 @@ TEST_CASE("no brush gets lost, whatever is clicked, dragged and typed, as long a
         if (a.library.count() > 200) a.show_library(Library(many_brushes()));
     }
 }
+
+TEST_CASE("the line at the foot says what a brush is for, if it has a note") {
+    Somebody s;
+    App& a = s.app;
+    Recipe r = *a.library.find("a2")->brush.make;
+    r.note = "For thin lines\nthat stay even";
+    a.library.change("a2", r);
+    s.go(s.at(s.row("a2")));
+    CHECK(s.face().hint == "For thin lines that stay even");
+    s.go(s.at(s.row("a3")));
+    CHECK(s.face().hint == "Click to take, twice to change, drag to move");
+}

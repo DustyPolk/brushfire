@@ -103,7 +103,13 @@ std::string hint_of(const App& a) {
             case What::Act: return hint_for(a, Act(hover->n));
             case What::Search: return searches ? finds : "Find brushes by their names, or by the name of their set";
             case What::Close: return "Close the library (Shift+B)";
-            case What::Entry: return "Click to take, twice to change, drag to move";
+            case What::Entry: {
+                std::string note = a.library.find(a.shown_brushes()[hover->n])->brush.make->note;
+                if (note.empty()) return "Click to take, twice to change, drag to move";
+                // A note from a file may have more than one line, and there is only one here.
+                std::replace(note.begin(), note.end(), '\n', ' ');
+                return note;
+            }
             case What::Group:
                 switch (a.groups()[hover->n].kind) {
                     case Group::Pinned: return "What is on the Brush panel, and on the keys 1 to 9";
