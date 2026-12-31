@@ -138,7 +138,8 @@ TEST_CASE("older files have one number for the jitter to all sides") {
 }
 
 TEST_CASE("the sliders of a brush go as far as in Procreate, and start where it can be used") {
-    const Recipe r = read({{"minSize", {0.125}}, {"maxSize", {0.5}}, {"paintSize", {0.5}}, {"minOpacity", {0.2}}, {"maxOpacity", {0.6}},
+    // A size of a quarter is that of a slider in its middle, as the files keep the squares.
+    const Recipe r = read({{"minSize", {0.125}}, {"maxSize", {0.5}}, {"paintSize", {0.25}}, {"minOpacity", {0.2}}, {"maxOpacity", {0.6}},
                            {"paintOpacity", {0.5}}});
     CHECK(r.least_size == 32);
     CHECK(r.most_size == 128);
@@ -281,14 +282,37 @@ TEST_CASE("a brush that blends covers like a dry one as long as there is no wate
 }
 
 TEST_CASE("water in a glaze makes the stroke clearer, however much its stamps add up") {
-    const Recipe r = read({{"renderingModulatedTransfer", {true}}, {"dynamicsMix", {0.4}}, {"paintOpacity", {0.5}}});
+    const Recipe r = read({{"renderingModulatedTransfer", {true}}, {"dynamicsMix", {0.75}}, {"paintOpacity", {0.8}}});
     CHECK(r.glaze == paint::Glaze::Heavy);
-    CHECK(r.opacity == doctest::Approx(0.3));
+    CHECK(r.opacity == doctest::Approx(0.4));
     CHECK(r.most_opacity == 1);  // whoever wants it as strong as without water can have that
     CHECK(r.flow == 1);
     CHECK(read({{"renderingMaxTransfer", {true}}, {"dynamicsMix", {1.0}}}).opacity >= 0.1f);
     CHECK(lost({{"name", {"Wash"}}, {"renderingMaxTransfer", {true}}, {"dynamicsMix", {0.4}}}) ==
           Lines{"Wash: it does not mix with the paint on the canvas"});
+}
+
+TEST_CASE("wet edges take as much off the rim of a stroke as in the previews") {
+    CHECK(read({{"wetEdgesAmount", {0.8}}}).wet_edges == doctest::Approx(0.4));
+    CHECK(read({{"wetEdgesAmount", {0.001}}}).wet_edges == 0);  // which the slider shows as 0 %
+}
+
+TEST_CASE("a brush that ProCraft wrote paints as it does there") {
+    const Plist straight = curve({"{0, 0}", "{1, 1}"});
+    const Values values{{"dynamicsPressureOverall", straight}, {"dynamicsPressureOpacity", {0.6}}, {"textureApplication", {1.0}},
+                        {"textureScale", {0.25}}};
+    const std::vector<Part> pictures{{"Grain.png", png(64, 64, std::vector<uint8_t>(64 * 64, 90))}};
+    // A light hand leaves less, and the grain is bigger.
+    const Recipe r = read(values, pictures);
+    CHECK(r.pressure_flow == 0.6f);
+    CHECK(r.pressure_opacity == 0.6f);
+    CHECK(tile(r, 50) == doctest::Approx(32));
+    // In all files that Procreate wrote itself there is a color.
+    Values own = values;
+    own.push_back({"color", {std::string(16, 'x')}});
+    CHECK(read(own, pictures).pressure_flow == 0.6f);
+    CHECK(read(own, pictures).pressure_opacity == 0);
+    CHECK(tile(read(own, pictures), 50) == doctest::Approx(16 / 1.414));
 }
 
 TEST_CASE("the newest name of a blend mode counts") {

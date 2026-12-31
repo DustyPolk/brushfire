@@ -203,6 +203,11 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
 - Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.
 
+Brushes of other programs come in as near as the engine gets to how they painted there, and what is lost is told. Procreate says nowhere what its
+numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same stroke: the brush is as wide as the file
+says, and the pressure rises from a tenth to all of it in the middle and falls again. ProCraft writes such files too, but paints otherwise with some of
+the same numbers, so its files are told apart.
+
 The library is a folder, `brushfire/brushes/` in `$XDG_DATA_HOME` or `~/.local/share`. `library.json` has the sets, the order, the pinned and the last
 brushes and how the sliders stand. Each brush that the user made or changed is a `.firebrush` file of its own, named by its id. The brushes that
 come with the app are in the app, and are only written once they are changed. A file that `library.json` does not know, because somebody put it
