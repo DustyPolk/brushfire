@@ -39,7 +39,8 @@ are sections of the specification, `docs/spec.md`.
 - **19 and 21, tests.** The 18 tests of `app_tests` that need a pen, fingers or SDL's key events are in `tests/shell/input_tests.cpp`. `Input`
   reads SDL's event structures but calls none of its functions. `App` and its tests build without SDL.
 - **19.10, another drawing.** `show` also drops a lasso that is being drawn. The old app would leave its line on the screen.
-- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it.
+- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it. A folder that it is to begin in gets a blank
+  behind it, or zenity 4 would begin in the one above.
 - **22.5, links.** The bytes of a decoded path are kept as they are, so names that are not UTF-8 can be opened too.
 - **Sanitizers.** On Wayland, the leak sanitizer reports 112 bytes from the graphics driver, below SDL's calls. They are the same after every
   run. On X11 there are none.

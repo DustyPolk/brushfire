@@ -69,7 +69,8 @@ std::vector<std::string> picker_words(Picking what, const std::string& start) {
         out.push_back("--multiple");
         out.push_back("--separator=\n");
     }
-    if (!start.empty()) out.push_back("--filename=" + start);
+    // The picker shows the folder that the last part of a path is in. Behind a folder that is a blank, which no file is called.
+    if (!start.empty()) out.push_back("--filename=" + start + (start.back() == '/' ? " " : ""));
     const std::string images = "*.png *.jpg *.jpeg *.webp *.bmp *.gif *.qoi *.ppm";
     switch (what) {
         case Picking::Export: out.push_back("--file-filter=PNG pictures | *.png"); break;

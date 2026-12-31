@@ -35,6 +35,19 @@ TEST_CASE("the picker shows the drawings of now and those from when the app was 
     CHECK(std::find(words.begin(), words.end(), "--file-filter=Brushfire drawings | *.brushfire *.bloodraw") != words.end());
 }
 
+// Zenity 4 shows the folder that the last part of a path is in, so there has to be something behind the one that is meant.
+TEST_CASE("the picker begins in a folder, and not in the one above") {
+    auto start = [](const std::string& path) {
+        const auto words = picker_words(Picking::Open, path);
+        const auto it = std::find_if(words.begin(), words.end(), [](const std::string& w) { return w.starts_with("--filename="); });
+        return it == words.end() ? "" : it->substr(std::string("--filename=").size());
+    };
+    CHECK(start("/home/somebody/Pictures/").starts_with("/home/somebody/Pictures/"));
+    CHECK_FALSE(start("/home/somebody/Pictures/").ends_with('/'));
+    CHECK(start("/home/somebody/Cat.brushfire") == "/home/somebody/Cat.brushfire");
+    CHECK(start("") == "");
+}
+
 TEST_CASE("once it is saved, the app ends without waiting for the hand") {
     const Folder folder;
     Hidden d;
