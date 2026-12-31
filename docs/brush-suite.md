@@ -302,7 +302,8 @@ waits.
 
 What cannot be saved is told, and tried again every 20 seconds. That is the same if the folder could not be read at the start: nothing is written
 over, and once it can be read, both come together. One brush that cannot be written does not keep the others from it, and is told by its name. When
-the window is closed, it waits until the brushes are saved, and says so if that takes longer than a moment.
+the window is closed, it waits until the brushes are saved, and says so if that takes longer than a moment. If they cannot be saved, it asks
+whether to try again, to close anyway, or to stay.
 
 The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
 is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at

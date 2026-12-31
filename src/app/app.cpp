@@ -343,7 +343,9 @@ void App::answer(uint64_t i) {
     question.reset();
     after_saving_.reset();
     point();
-    if (asked.exports) {
+    if (!asked.fault.empty()) {
+        if (i < 2) wish = i == 0 ? Wish::Quit : Wish::QuitAnyway;
+    } else if (asked.exports) {
         part.reset();
         cutting = i == 1;
         if (i == 0) wish = Wish::Export;
@@ -399,6 +401,11 @@ void App::has_saved(const std::string& to) {
     saved_ = drawing.mark();
     say("Saved " + name());
     if (const auto next = std::exchange(after_saving_, std::nullopt)) go(*next);
+}
+
+void App::has_not_saved_brushes(const std::string& fault) {
+    question = Question{false, Next::Quit, fault};
+    point();
 }
 
 // A file is being picked in another window, or not any more.

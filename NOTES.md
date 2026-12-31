@@ -106,7 +106,7 @@ elsewhere:
   unless the pointer is on it. Tab closes both and does not open them.
 - **21.4, dropped files.** Those with brushes come in wherever they are dropped, and pictures become brushes on the library.
 - **22.1, the start.** More than one file can be given: brushes, and one drawing.
-- **22.1, the end.** The window closes once the brushes are saved. If the session ends, the copy of the drawing is made
+- **22.1, the end.** The window closes once the brushes are saved, and asks if they cannot be. If the session ends, the copy of the drawing is made
   first and the brushes are saved after that, since many of them take a while. What cannot be saved then is told on the error output.
 - **22.2, the loop.** Before each picture it looks whether the brushes have to be saved, or were changed by another window of the app.
 

@@ -48,7 +48,7 @@ public:
     std::optional<files::Job> next_copy(uint64_t now_ns);
     void take_copy(files::Job job);
     // Keeps the brushes in their folder. When the app is about to end, it does so once they are saved, and says that it is at
-    // it if that takes a while.
+    // it if that takes a while. If they cannot be saved, it asks what to do.
     void keep_brushes(uint64_t now_ns);
     // The app ends. If it could not ask any more, the next one has to bring back what is not saved, and else nobody needs a
     // copy.
@@ -79,6 +79,7 @@ private:
 
     bool cut_off_ = false;   // it ends without having asked about what is not saved
     bool ends_ = false;      // as soon as the brushes are saved
+    bool gives_up_ = false;  // it ends although the brushes cannot be saved
     std::optional<uint64_t> saving_since_;  // while it ends, as far as anybody has looked
     std::vector<std::string> dropped_;  // files that are dropped on the window, until all of them are
     std::string brush_folder_;          // that brushes were picked from last, or put into. It ends with a slash

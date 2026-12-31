@@ -141,6 +141,7 @@ void Desk::attend() {
                 ends_ = true;
                 end();
                 break;
+            case Wish::QuitAnyway: over = gives_up_ = true; break;
             case Wish::FullScreen: view.turn_fullscreen(); break;
             case Wish::Save: app.path.empty() ? pick(Picking::Save) : save(std::string(app.path)); break;
             case Wish::SaveAs: pick(Picking::Save); break;
@@ -365,8 +366,15 @@ void Desk::drop(const SDL_DropEvent& e) {
 
 // What is not saved
 
-// Ends the app if the brushes are saved, or cannot be.
-void Desk::end() { over = keeper.has_finished(app); }
+// Ends the app if the brushes are saved, and asks if they cannot be.
+void Desk::end() {
+    if (!keeper.has_finished(app)) return;
+    ends_ = false;
+    saving_since_.reset();
+    app.go_away(false);
+    if (keeper.fault().empty()) over = true;
+    else app.has_not_saved_brushes(keeper.fault());
+}
 
 void Desk::keep_brushes(uint64_t now_ns) {
     if (!ends_) return keeper.keep(app, now_ns);
@@ -413,6 +421,7 @@ void Desk::finish(uint64_t now_ns) {
             take_copy(std::move(*job));
         }
     } else rescue.forget();
+    if (gives_up_) return;
     if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: %s\n", why.c_str());
 }
 

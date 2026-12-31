@@ -31,14 +31,17 @@ constexpr uint32_t swapped(uint32_t rgb) { return (rgb & 255) << 16 | (rgb & 0xf
 
 // What the app needs done outside of its window. The last two are for the studio, which wants a picture for its brush.
 enum class Wish {
-    Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, ImportBrushes, ExportBrushes, OpenPicture, CutPicture
+    Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, QuitAnyway, ImportBrushes, ExportBrushes, OpenPicture,
+    CutPicture
 };
 // What is about to do away with the drawing.
 enum class Next { New, Open, Quit };
-// What the app can ask: whether to save before the drawing is gone, or which part of it to make a picture of.
+// What the app can ask: whether to save before the drawing is gone, which part of it to make a picture of, or whether to end
+// although the brushes are not saved.
 struct Question {
     bool exports = false;
     Next next = Next::New;  // if it is about leaving
+    std::string fault = {};  // why the brushes could not be saved, if it is about that
     bool operator==(const Question&) const = default;
 };
 
@@ -68,6 +71,7 @@ public:
     void go_away(bool away);
     void has_saved(const std::string& path);
     void has_not_saved() { after_saving_.reset(); }
+    void has_not_saved_brushes(const std::string& fault);  // the app was about to end, and asks now whether to do that anyway
     void show(paint::Drawing drawing, paint::Camera camera, const std::string& path);
     // Shows a drawing that an earlier app could not save any more. It belongs to the file at `path`, if there is one.
     void bring_back(paint::Drawing drawing, paint::Camera camera, const std::string& path);

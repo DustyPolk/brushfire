@@ -49,6 +49,13 @@ struct Painter : Hidden {
         open_library(folder);
         set(app, Tool::Ink).size = 55;
     }
+    // Closes the window, and waits for what comes of that as the app does.
+    void close(uint64_t now = SECOND) {
+        SDL_Event e = blank_event();
+        e.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        take(e);
+        wait(now);
+    }
     void wait(uint64_t now = SECOND) {
         attend();
         keeper.wait();
@@ -125,6 +132,37 @@ TEST_CASE("the app ends once the brushes are saved, and says that it saves them 
     CHECK(d.over);
     d.finish(3 * SECOND);
     CHECK(size_in(folder.path) == 55);
+}
+
+TEST_CASE("when the brushes cannot be saved, the app asks before it ends") {
+    const Folder folder;
+    const std::string brushes = folder / "brushes";
+    std::ofstream(brushes) << "a file where the folder should be";
+    Painter d(brushes);
+    d.close();
+    REQUIRE(d.app.question);
+    CHECK(d.app.question->fault.starts_with("Could not save your brushes: "));
+    CHECK_FALSE(d.over);
+    // "Cancel": it goes on as if nothing had been.
+    d.app.key(KEY_ESCAPE, {}, false);
+    d.wait();
+    CHECK_FALSE(d.over);
+    CHECK_FALSE(d.app.is_waiting());
+    CHECK(d.app.brush().size == 55);
+    // "Close anyway"
+    d.close();
+    click_on(d.app, Panel::Question, {What::Answer, 1});
+    d.wait();
+    CHECK(d.over);
+    // "Try again"
+    d.over = false;
+    d.close();
+    REQUIRE(d.app.question);
+    std::filesystem::remove(brushes);
+    d.app.key(KEY_ENTER, {}, false);
+    d.wait();
+    CHECK(d.over);
+    CHECK(size_in(brushes) == 55);
 }
 
 TEST_CASE("when the session ends, a copy of the drawing is made before the brushes are saved") {

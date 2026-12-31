@@ -410,15 +410,27 @@ Board RefsFace::draw(const Font& font) const {
     return b;
 }
 
-QuestionFace QuestionFace::of(const App& a) { return {a.scale, !a.question || a.question->exports, a.name(), a.bare, on(a, Panel::Question)}; }
+QuestionFace QuestionFace::of(const App& a) {
+    const Question q = a.question.value_or(Question{true});
+    return {a.scale, q.exports, a.name(), q.fault, a.bare, on(a, Panel::Question)};
+}
 
 Board QuestionFace::draw(const Font& font) const {
     Board b = body(QUESTION_W, QUESTION_H, ROUND, scale);
     b.frame(0, 0, QUESTION_W, QUESTION_H, ROUND, 1, {EDGE});
-    const std::string title = exports ? "What should be in the picture?" : "Save the changes to " + name + "?";
-    b.text(font, font.fit(title, 15, QUESTION_W - 32), 16, 36, 15, {TEXT});
-    if (!exports) b.text(font, "If you don't, what you have drawn since is lost.", 16, 62, 12.5, {SOFT});
+    constexpr double room = QUESTION_W - 32;
+    const bool ends = !fault.empty();
+    const std::string leaves = ends ? "Close without saving your brushes?" : "Save the changes to " + name + "?";
+    const std::string title = exports ? "What should be in the picture?" : leaves;
+    b.text(font, font.fit(title, 15, room), 16, 36, 15, {TEXT});
+    if (!exports) {
+        // There is room for two lines.
+        std::vector<std::string> lines = font.wrap(ends ? fault : "If you don't, what you have drawn since is lost.", 12.5, room);
+        if (lines.size() > 2) lines[1] = font.fit(lines[1] + " " + lines[2], 12.5, room);
+        for (size_t i = 0; i < std::min<size_t>(lines.size(), 2); i++) b.text(font, lines[i], 16, 62 + 17 * double(i), 12.5, {SOFT});
+    }
     const char* const leaving[] = {"Save", "Don't save", "Cancel"};
+    const char* const ending[] = {"Try again", "Close anyway", "Cancel"};
     const char* const exporting[] = {"Everything", "Choose an area", "Cancel"};
     for (const Part& p : question_parts(exports)) {
         const bool lit = hover == p.spot;
@@ -432,7 +444,7 @@ Board QuestionFace::draw(const Font& font) const {
         const size_t i = p.spot.n;
         box(b, p.at, 4, {i == 0 ? CHOSEN : 0x555555});
         if (lit) box(b, p.at, 4, {WHITE, 0.12});
-        b.text_mid(font, exports ? exporting[i] : leaving[i], middle(p.at), p.at.y + 20.5, 12.5, {TEXT});
+        b.text_mid(font, (exports ? exporting : ends ? ending : leaving)[i], middle(p.at), p.at.y + 20.5, 12.5, {TEXT});
     }
     return b;
 }
