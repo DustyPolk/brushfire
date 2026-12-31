@@ -34,7 +34,8 @@ void fill(Sheet& sheet, Area a, uint32_t color) {
         for (int64_t tx = a.x0 >> 8; tx <= (a.x1 - 1) >> 8; tx++)
             sheet.edit({int32_t(tx), int32_t(ty)}, [&](uint32_t* px) {
                 const int64_t left = std::max(tx * SIDE, a.x0) & 255, wide = std::min(tx * SIDE + SIDE, a.x1) - std::max(tx * SIDE, a.x0);
-                for (int64_t y = std::max(ty * SIDE, a.y0); y < std::min(ty * SIDE + SIDE, a.y1); y++) std::fill_n(px + (y & 255) * SIDE + left, wide, color);
+                const int64_t top = std::max(ty * SIDE, a.y0), end = std::min(ty * SIDE + SIDE, a.y1);
+                for (int64_t y = top; y < end; y++) std::fill_n(px + (y & 255) * SIDE + left, wide, color);
             });
 }
 
@@ -45,7 +46,10 @@ Touch held(Touch t, const Pad::Look& look) {
 
 }  // namespace
 
-Pad::Pad(Colors colors, Look look, double w, double h) : no(next_no()), colors_(colors), look_(std::move(look)), w_(std::max(w, 1.0)), h_(std::max(h, 1.0)) { show_examples(); }
+Pad::Pad(Colors colors, Look look, double w, double h)
+    : no(next_no()), colors_(colors), look_(std::move(look)), w_(std::max(w, 1.0)), h_(std::max(h, 1.0)) {
+    show_examples();
+}
 
 void Pad::resize(double w, double h) {
     w = std::max(w, 1.0), h = std::max(h, 1.0);
@@ -96,7 +100,8 @@ void Pad::show_examples() {
     constexpr double TURN = 2 * std::numbers::pi;
     // A slow wave, with a pressure that rises and falls.
     add(900, [&](double t) {
-        return Touch{.x = lerp(edge, w - edge, t), .y = h * (0.29 - 0.12 * std::sin((t - 0.5) * TURN)), .pressure = float(0.04 + 0.96 * std::sin(t * TURN / 2))};
+        return Touch{.x = lerp(edge, w - edge, t), .y = h * (0.29 - 0.12 * std::sin((t - 0.5) * TURN)),
+                     .pressure = float(0.04 + 0.96 * std::sin(t * TURN / 2))};
     });
     // A loop, with a pen that leans to the right.
     const double r = std::min(h * 0.15, (w * 0.46 - edge) / 3), low = h * 0.73;
@@ -109,7 +114,9 @@ void Pad::show_examples() {
     const int dashes = int(std::clamp((to - from) / (size * 1.6), 2.0, 4.0));
     for (int i = 0; i < dashes; i++) {
         const double x = lerp(from, to, (i + 0.5) / dashes);
-        add(72, [&](double t) { return Touch{.x = x + (t - 0.5) * h * 0.08, .y = low + (0.5 - t) * h * 0.24, .pressure = float(0.1 + 0.9 * std::sin(t * TURN / 2))}; });
+        add(72, [&](double t) {
+            return Touch{.x = x + (t - 0.5) * h * 0.08, .y = low + (0.5 - t) * h * 0.24, .pressure = float(0.1 + 0.9 * std::sin(t * TURN / 2))};
+        });
     }
     add(160, [&](double) { return Touch{.x = w - edge, .y = low, .pressure = 1.0f}; });
     lay_ground();
@@ -129,8 +136,9 @@ void Pad::lay_ground() {
     ground_ = Layer{.name = "Pad", .sheet = {}};
     const double w = w_ / camera.zoom, h = h_ / camera.zoom;
     constexpr double FROM[] = {0.04, 0.25, 0.54, 0.75}, WIDE = 0.21;
+    const int64_t top = std::llround(h * 0.04), end = std::llround(h * 0.96) + 1;
     for (size_t i = 0; i < std::size(BANDS); i++)
-        fill(ground_.sheet, {std::llround(w * FROM[i]), std::llround(h * 0.04), std::llround(w * (FROM[i] + WIDE)) + 1, std::llround(h * 0.96) + 1}, BANDS[i]);
+        fill(ground_.sheet, {std::llround(w * FROM[i]), top, std::llround(w * (FROM[i] + WIDE)) + 1, end}, BANDS[i]);
 }
 
 // Painting again

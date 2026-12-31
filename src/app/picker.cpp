@@ -60,7 +60,8 @@ std::string Picker::answer() {
 }
 
 std::vector<std::string> picker_words(Picking what, const std::string& start) {
-    static const char* const TITLES[] = {"Open a drawing", "Save the drawing", "Export a picture", "Add a reference image", "Choose a picture for the brush"};
+    static const char* const TITLES[] = {"Open a drawing", "Save the drawing", "Export a picture", "Add a reference image",
+                                         "Choose a picture for the brush"};
     std::vector<std::string> out{"zenity", "--file-selection", std::string("--title=") + TITLES[size_t(what)]};
     if (what == Picking::Save || what == Picking::Export) out.push_back("--save");
     if (!start.empty()) out.push_back("--filename=" + start);

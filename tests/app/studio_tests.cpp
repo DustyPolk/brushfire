@@ -154,8 +154,6 @@ TEST_CASE("the studio shows a brush with its strokes, and the drawing is left al
 }
 
 TEST_CASE("every setting can be reached with a mouse and changed, and ends up in the library") {
-    // This one can be turned, has a grain that goes along, takes up paint, tapers, and has a second brush, so that nearly
-    // every setting does something.
     for (const Setting& setting : paint::settings()) {
         INFO(setting.key);
         Bench b("marker");
@@ -855,7 +853,7 @@ TEST_CASE("a brush that is gone from the library by the time it is saved comes b
     for (const bool ends : {false, true}) {
         Bench b("pencil");
         b.click(b.on_slider(b.find("spacing"), 1));
-        b.a.library.remove("pencil");  // as another window of the app may do that shares the library
+        b.a.library.remove("pencil");  // as another window of the app may do, which has the same library
         if (ends) b.a.let_go();
         else b.click(On{W::Done});
         CHECK_FALSE(b.a.studio);
@@ -866,7 +864,6 @@ TEST_CASE("a brush that is gone from the library by the time it is saved comes b
 
 TEST_CASE("no key of the app does anything behind the studio") {
     Bench b("ink");
-    drag(b.a, Button::Left, 0, 0, 0, 0);
     const std::string hand = b.a.in_hand;
     for (uint32_t k = ' '; k < 127; k++) b.key(k);
     for (const uint32_t k : {KEY_F11, KEY_TAB, KEY_HOME, KEY_DELETE, KEY_BACKSPACE, KEY_ENTER}) b.key(k);
@@ -970,7 +967,8 @@ TEST_CASE("the examples come back after the pad was cleared, in a size that fits
     const auto all = b.s().pad.drawing.layer().sheet.bounds();
     REQUIRE(all);
     const Frame paper = b.s().paper();
-    const paint::Point low = b.s().pad.camera.to_window(double(all->x0), double(all->y0)), top = b.s().pad.camera.to_window(double(all->x1), double(all->y1));
+    const paint::Camera& c = b.s().pad.camera;
+    const paint::Point low = c.to_window(double(all->x0), double(all->y0)), top = c.to_window(double(all->x1), double(all->y1));
     CHECK(low.x >= 0);
     CHECK(low.y >= 0);
     CHECK(top.x <= paper.w);

@@ -126,7 +126,7 @@ uint64_t View::beat_ns() const {
 
 // The app's own canvas fills the window, and the panels are in front of it.
 View::Canvas View::Canvas::of(App& a) {
-    if (a.studio) return {a.studio->pad.drawing, a.studio->pad.no, a.studio->pad.camera, a.studio->paper(), a.scale, a.studio->dark ? DARK_PAPER : WHITE_PAPER};
+    if (Studio* const s = a.studio.get()) return {s->pad.drawing, s->pad.no, s->pad.camera, s->paper(), a.scale, s->dark ? DARK_PAPER : WHITE_PAPER};
     return {a.drawing, a.drawing_no, a.camera, {0, 0, a.w * a.scale, a.h * a.scale}, a.scale, WHITE_PAPER};
 }
 
