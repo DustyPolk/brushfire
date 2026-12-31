@@ -13,7 +13,9 @@
 
 #include "app/app.hpp"
 #include "app/faces.hpp"
+#include "app/library_panel.hpp"
 #include "app/mesh.hpp"
+#include "app/report.hpp"
 
 namespace app {
 
@@ -46,6 +48,7 @@ public:
     // How long the screen shows a picture before it takes the next one. 0 if `present` waits for that.
     uint64_t beat_ns() const;
     SDL_Renderer* renderer() { return renderer_.get(); }
+    const look::Font& font() const { return font_; }
 
 private:
     struct Session {  // with SDL
@@ -125,7 +128,6 @@ private:
     std::array<std::unique_ptr<SDL_Cursor, Drop<SDL_DestroyCursor>>, 3> cursors_;
     int most_ = 1 << 24;  // pixels on a side of a texture
     look::Font font_;
-    Samples samples_;
     std::unordered_map<Site, Slot, SiteHash> tiles_;
     std::vector<Texture> spare_;                  // tiles without a use, for the next ones
     std::unordered_map<uint64_t, Texture> refs_;  // reference images by their ids
@@ -144,6 +146,9 @@ private:
     Pane<ColorsFace> colors_;
     Pane<LayersFace> layers_;
     Pane<RefsFace> refs_panel_;
+    Pane<LibraryFace> library_;
+    Pane<DraggedFace> dragged_;
+    Pane<ReportFace> report_;
     Pane<QuestionFace> question_;
     Pane<AreaFace> area_;
     Pane<NoteFace> note_;

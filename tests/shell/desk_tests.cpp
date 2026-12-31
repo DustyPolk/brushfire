@@ -6,36 +6,13 @@
 #include <fstream>
 
 #include "app/acting.hpp"
-#include "app/desk.hpp"
 #include "files/samples.hpp"
+#include "hidden.hpp"
 
 using namespace app;
 using samples::Folder, samples::INK;
 
 namespace {
-
-struct Hidden : Desk {
-    explicit Hidden(int w = 800, int h = 600) : Desk((SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE), find_font()), w, h) {}
-
-    // What the next picture has at some place, as 0xRRGGBB.
-    uint32_t seen(int x, int y) {
-        app.tick(1);
-        view.draw(app);
-        const SDL_Rect one{x, y, 1, 1};
-        const std::unique_ptr<SDL_Surface, Drop<SDL_DestroySurface>> s(SDL_RenderReadPixels(view.renderer(), &one));
-        REQUIRE(s);
-        uint8_t r = 0, g = 0, b = 0;
-        REQUIRE(SDL_ReadSurfacePixel(s.get(), 0, 0, &r, &g, &b, nullptr));
-        return uint32_t(r) << 16 | uint32_t(g) << 8 | b;
-    }
-    void presses(SDL_Keycode key, SDL_Keymod mods = 0) {
-        SDL_Event e = blank_event();
-        e.type = SDL_EVENT_KEY_DOWN;
-        e.key.key = key;
-        e.key.mod = mods;
-        take(e);
-    }
-};
 
 // While it lives, there are only so many more bytes to be had.
 struct Scarce {
@@ -56,6 +33,19 @@ struct Scarce {
 TEST_CASE("the picker shows the drawings of now and those from when the app was called Bloodraw") {
     const auto words = picker_words(Picking::Open, "");
     CHECK(std::find(words.begin(), words.end(), "--file-filter=Brushfire drawings | *.brushfire *.bloodraw") != words.end());
+}
+
+// Zenity 4 shows the folder that the last part of a path is in, so there has to be something behind the one that is meant.
+TEST_CASE("the picker begins in a folder, and not in the one above") {
+    auto start = [](const std::string& path) {
+        const auto words = picker_words(Picking::Open, path);
+        const auto it = std::find_if(words.begin(), words.end(), [](const std::string& w) { return w.starts_with("--filename="); });
+        return it == words.end() ? "" : it->substr(std::string("--filename=").size());
+    };
+    CHECK(start("/home/somebody/Pictures/").starts_with("/home/somebody/Pictures/"));
+    CHECK_FALSE(start("/home/somebody/Pictures/").ends_with('/'));
+    CHECK(start("/home/somebody/Cat.brushfire") == "/home/somebody/Cat.brushfire");
+    CHECK(start("") == "");
 }
 
 TEST_CASE("once it is saved, the app ends without waiting for the hand") {

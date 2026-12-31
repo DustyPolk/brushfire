@@ -39,7 +39,8 @@ are sections of the specification, `docs/spec.md`.
 - **19 and 21, tests.** The 18 tests of `app_tests` that need a pen, fingers or SDL's key events are in `tests/shell/input_tests.cpp`. `Input`
   reads SDL's event structures but calls none of its functions. `App` and its tests build without SDL.
 - **19.10, another drawing.** `show` also drops a lasso that is being drawn. The old app would leave its line on the screen.
-- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it.
+- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it. A folder that it is to begin in gets a blank
+  behind it, or zenity 4 would begin in the one above.
 - **22.5, links.** The bytes of a decoded path are kept as they are, so names that are not UTF-8 can be opened too.
 - **Sanitizers.** On Wayland, the leak sanitizer reports 112 bytes from the graphics driver, below SDL's calls. They are the same after every
   run. On X11 there are none.
@@ -88,6 +89,24 @@ The old app has none of these. They work much like in Procreate, because the use
 - **18.1, panels.** The buttons of the Layers panel take two rows. In a window 800 high it shows 2 layers before it scrolls.
 - **21, pictures.** On Wayland the app no longer waits for the screen after each picture, since that made a line up to two pictures old. It
   counts the time itself, and draws at most about two pictures for each one of the screen. On X11 it waits as before.
+
+## A library of brushes
+
+The old app has its six brushes and no others. `docs/brush-suite.md` says how the library and the studio work. What follows from the library
+elsewhere:
+
+- **18.1 and 19.2, panels.** The Brush panel has a row for each pinned brush, and one more for a brush in the hand that is not pinned. When it
+  gets higher, the panels below make room, also those that the user has put there, and the Layers panel can do with one row. The room for the
+  brush that is not pinned stays until the library closes, so that nothing jumps about. While the library is open, no panel goes to a new
+  column, because the library would cover it. The library and the report are above the other panels and below the bar.
+- **18.2, notes.** One that is too wide for the window is broken into lines, and it is above the buttons of the library if that is in its way.
+- **18.4, strokes** of brushes are painted at the scale of the window, some milliseconds for each picture, and only those that are in sight. So the
+  first picture of the window can be without some of them.
+- **19.7, keys.** `1` to `9` take the pinned brushes, and `Shift+B` and `Ctrl+B` are new. Escape closes the report first and the library last,
+  unless the pointer is on it. Tab closes both and does not open them.
+- **21.4, dropped files.** Those with brushes come in wherever they are dropped, and pictures become brushes on the library.
+- **22.1, the start.** More than one file can be given: brushes, and one drawing.
+- **22.2, the loop.** Before each picture it looks whether the brushes have to be saved, or were changed by another window of the app.
 
 ## Better than the old app, as the specification asks
 

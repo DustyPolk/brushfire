@@ -44,6 +44,24 @@ constexpr const char* TICK =
     "M5 12.6 L10 17.6 L19 7";
 constexpr const char* LOCK =
     "M5.6 11 H18.4 V20.2 H5.6 Z M8.2 10.8 V7.8 A3.8 3.8 0 0 1 15.8 7.8 V10.8";
+// Books on a shelf.
+constexpr const char* LIBRARY =
+    "M4.8 4.4 V19.6 M10 4.4 V19.6 M14.6 5.2 L19.4 19.2";
+// Three sliders, for the studio where a brush is changed.
+constexpr const char* SLIDERS =
+    "M3.6 6 H12.6 M17.4 6 H20.4 M3.6 12 H6.6 M11.4 12 H20.4 M3.6 18 H11.6 M16.4 18 H20.4 M15 3.8 V8.2 M9 9.8 V14.2 M14 "
+    "15.8 V20.2";
+// One sheet in front of another.
+constexpr const char* COPY =
+    "M8.6 8.6 H20 V20 H8.6 Z M15.4 8.2 V4 H4 V15.4 H8.2";
+// Out of a tray, which is the other way than on Save.
+constexpr const char* SEND =
+    "M12 14.8 V3.8 M7.4 8.2 L12 3.6 L16.6 8.2 M4 15.2 V20 H20 V15.2";
+// A letter, and the place where the next one goes.
+constexpr const char* RENAME =
+    "M3.4 19 L8.6 5.2 L13.8 19 M5.3 14.2 H11.9 M18.6 4 V20 M16.6 4 H20.6 M16.6 20 H20.6";
+constexpr const char* BIN =
+    "M4 6.8 H20 M9 6.4 V3.8 H15 V6.4 M6 7.2 L7 20.2 H17 L18 7.2 M10.2 10.8 V16.4 M13.8 10.8 V16.4";
 // From a layer down to the one that it is clipped to.
 constexpr const char* CLIPPED =
     "M17.6 5 H9.4 V18.4 M4.8 13.8 L9.4 18.6 L14 13.8";

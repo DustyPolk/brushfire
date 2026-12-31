@@ -14,7 +14,6 @@ namespace {
 
 // How long a message stays, and how much longer for each of its bytes, so that a long one can be read as well.
 constexpr uint64_t NOTE_NS = 2'000'000'000, LETTER_NS = 50'000'000;
-constexpr uint64_t TWICE_NS = 400'000'000;  // two presses that are no farther apart than this belong together
 constexpr uint64_t ROW_NS = 120'000'000;    // how long a row takes to go by while a layer is carried past the end
 constexpr double STOP = 0.05;               // a canvas that is turned by hand stops this close to upright, in radians
 constexpr double LEAST = 4;                 // units that the hand has to go for a part of the canvas
@@ -46,25 +45,60 @@ std::string like(const Library& library, const std::string& last, F is_it) {
 std::string last_part(const std::string& path) { return path.substr(path.rfind('/') + 1); }
 
 App::App(double w_, double h_, double scale_) : w(w_ / scale_), h(h_ / scale_), scale(scale_), saved_(drawing.mark()) {
-    place_of(Panel::Refs).open = false;
+    place_of(Panel::Refs).open = place_of(Panel::Library).open = place_of(Panel::Report).open = false;
+    browse.group.set = library.set_of(in_hand)->id;
     arrange();
 }
 
+bool App::is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || list_passes() != 0 || holds<Ruling>() || behind_; }
+
 // Panels
 
-// Puts them under each other on the right side of the window, and beside that if it is not high enough.
-void App::arrange() {
+// Puts them under each other on the right side of the window, and beside that if it is not high enough. Or all of them stay in
+// the columns that they are in.
+void App::arrange(bool in_columns) {
     const double top = BAR_H + GAP;
     double x = w - PANEL_W - GAP, y = top;
     for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers}) {
-        // The layers panel wants room for some layers.
-        const double high = p == Panel::Brushes ? BRUSHES_H : p == Panel::Colors ? COLORS_H : LIST_HEAD + LEAST_ROWS * ROW_H + LAYERS_FOOT;
+        // The layers panel wants room for some layers. More brushes than everybody begins with may take that of one of them.
+        const double high = p == Panel::Brushes  ? brushes_h(pins_ + extra_)
+                            : p == Panel::Colors ? COLORS_H
+                                                 : LIST_HEAD + (LEAST_ROWS - (pins_ + extra_ > size_t(TOOLS) ? 1 : 0)) * ROW_H + LAYERS_FOOT;
         const double left = x - PANEL_W - GAP;
-        if (y + high > h && y > top && left >= 0) x = left, y = top;
-        place_of(p) = kept_in({x, y, place_of(p).open});
+        if (in_columns ? place_of(p).x < x : y + high > h && y > top && left >= 0) x = left, y = top;
+        place_of(p) = kept_in(p, {x, y, place_of(p).open});
         y += high + GAP;
     }
-    place_of(Panel::Refs) = kept_in({GAP, top, place_of(Panel::Refs).open});
+    place_of(Panel::Refs) = kept_in(Panel::Refs, {GAP, top, place_of(Panel::Refs).open});
+}
+
+// The Brush panel may be higher than before. The row of a brush that is not pinned keeps its room once there was one, or the
+// panels below would jump about whenever another brush is taken.
+void App::make_room() {
+    const size_t pins = library.pins().size();
+    const bool extra = !library.is_pinned(in_hand);
+    if (pins == pins_ && (extra_ || !extra)) return;
+    const Place top = place_of(Panel::Brushes);
+    const double was = top.y + brushes_h(pins_ + extra_);
+    pins_ = pins;
+    extra_ = extra;
+    // The library would cover a new column. It cannot make room for one, or it would move away under the hand that uses it.
+    if (tidy_) arrange(place_of(Panel::Library).open);
+    else {
+        // What the user has put below it goes down as far as it has to, and as there is room in the window.
+        std::vector<Panel> below;
+        for (Panel p : {Panel::Colors, Panel::Layers, Panel::Refs})
+            if (std::abs(place_of(p).x - top.x) < PANEL_W && place_of(p).y >= was) below.push_back(p);
+        std::sort(below.begin(), below.end(), [&](Panel a, Panel b) { return place_of(a).y < place_of(b).y; });
+        double low = top.y + brushes_h(pins_ + extra_) + GAP;
+        for (Panel p : below) {
+            double& y = place_of(p).y;
+            // A list can do with one row.
+            y = std::max(y, std::min(low, h - (p == Panel::Colors ? COLORS_H : LIST_HEAD + ROW_H + LAYERS_FOOT)));
+            low = y + height_of(p) + GAP;
+        }
+    }
+    point();
 }
 
 // The window has another size. Panels that were moved keep their distance to the side they are nearer to.
@@ -74,16 +108,19 @@ void App::resize(double w_, double h_, double scale_) {
     h = h_ / scale_;
     scale = scale_;
     if (tidy_) arrange();
-    for (Place& p : places_) {
-        if (!tidy_ && p.x + PANEL_W / 2 > was / 2) p.x += w - was;
-        p = kept_in(p);
+    for (Panel p : {Panel::Brushes, Panel::Colors, Panel::Layers, Panel::Refs, Panel::Library}) {
+        Place& at = place_of(p);
+        if ((p == Panel::Library ? browse.moved : !tidy_) && at.x + width_of(p) / 2 > was / 2) at.x += w - was;
+        at = kept_in(p, at);
     }
+    if (!browse.moved) put_library();
+    put_report();
     point();
 }
 
 // Where a panel has to be so that enough of it stays in the window to get hold of it.
-App::Place App::kept_in(Place p) const {
-    return {std::clamp(p.x, 0.0, std::max(w - PANEL_W, 0.0)), std::clamp(p.y, BAR_H, std::max(h - TITLE_H, BAR_H)), p.open};
+App::Place App::kept_in(Panel p, Place at) const {
+    return {std::clamp(at.x, 0.0, std::max(w - width_of(p), 0.0)), std::clamp(at.y, BAR_H, std::max(h - TITLE_H, BAR_H)), at.open};
 }
 
 std::optional<Frame> App::frame(Panel p) const {
@@ -98,23 +135,31 @@ std::optional<Frame> App::frame(Panel p) const {
     }
     const Place& at = place_of(p);
     if (!at.open) return {};
-    double high = 0;
+    return Frame{at.x, at.y, width_of(p), height_of(p)};
+}
+
+double App::width_of(Panel p) const { return p == Panel::Library ? stock().w : p == Panel::Report ? REPORT_W : PANEL_W; }
+
+double App::height_of(Panel p) const {
     switch (p) {
-        case Panel::Brushes: high = BRUSHES_H; break;
-        case Panel::Colors: high = COLORS_H; break;
-        case Panel::Refs: high = LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT; break;
-        default: high = LIST_HEAD + double(row_count()) * ROW_H + LAYERS_FOOT; break;
+        case Panel::Library: return stock().h();
+        case Panel::Report: return report_h(report_rows());
+        case Panel::Brushes: return brushes_h(brush_rows().size());
+        case Panel::Colors: return COLORS_H;
+        case Panel::Refs: return LIST_HEAD + (drawing.references().empty() ? REFS_EMPTY_H : double(ref_row_count()) * ROW_H) + LIST_FOOT;
+        default: return LIST_HEAD + double(row_count()) * ROW_H + LAYERS_FOOT;
     }
-    return Frame{at.x, at.y, PANEL_W, high};
 }
 
 std::vector<Part> App::parts(Panel p) const {
     switch (p) {
         case Panel::Bar: return bar_parts(w);
-        case Panel::Brushes: return brush_parts();
+        case Panel::Brushes: return brush_parts(brush_rows().size());
         case Panel::Colors: return color_parts();
         case Panel::Layers: return layer_parts(rows(), drawing.layers().size() == 1);
         case Panel::Refs: return ref_parts(ref_rows());
+        case Panel::Library: return library_parts(stock());
+        case Panel::Report: return report_parts(report_rows(), report.rows.size() > report_rows());
         case Panel::Area: return area_parts();
         case Panel::Question: break;
     }
@@ -124,7 +169,7 @@ std::vector<Part> App::parts(Panel p) const {
 // How many layers have a row in sight: as many as there is room for under the panel's title.
 size_t App::row_count() const {
     const double room = (h - place_of(Panel::Layers).y - LIST_HEAD - LAYERS_FOOT - 8) / ROW_H;
-    return std::min(drawing.layers().size(), size_t(std::clamp(room, LEAST_ROWS, 12.0)));
+    return std::min(drawing.layers().size(), size_t(std::clamp(room, 1.0, 12.0)));
 }
 
 size_t App::ref_row_count() const {
@@ -152,7 +197,8 @@ std::vector<uint64_t> App::ref_rows() const {
 // What is at a place in the window, in units. None is the canvas.
 std::optional<Spot> App::spot_at(double x, double y) const {
     // The ones on top come first.
-    for (Panel p : {Panel::Question, Panel::Bar, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes, Panel::Area}) {
+    for (Panel p : {Panel::Question, Panel::Bar, Panel::Report, Panel::Library, Panel::Refs, Panel::Layers, Panel::Colors, Panel::Brushes,
+                    Panel::Area}) {
         if (is_waiting() && p != Panel::Question) return Spot::blank(Panel::Question);
         if (auto f = frame(p); f && f->has(x, y)) return spot_on(p, parts(p), x - f->x, y - f->y);
     }
@@ -168,6 +214,7 @@ void App::leave_window() {
 
 void App::toggle(Panel p) {
     bool& open = place_of(p).open;
+    if (p == Panel::Library) return open ? close_library() : open_library();
     open = !open;
     if (p == Panel::Refs) refs_dismissed_ = !open;
     point();
@@ -181,7 +228,7 @@ void App::press_on(Spot spot, const Hand& hand) {
             if (auto f = frame(spot.panel())) hold_ = Dragging{spot.panel(), hand.x / scale - f->x, hand.y / scale - f->y};
             break;
         // These answer at once, the rest when they are let go.
-        case What::Row: take(library.pins()[spot.n]); break;
+        case What::Row: take(brush_rows()[spot.n]); break;
         case What::Draws: draw_as(Draws(spot.n)); break;
         case What::Swatch: choose(SWATCHES[spot.n]); break;
         case What::Recent:
@@ -189,6 +236,10 @@ void App::press_on(Spot spot, const Hand& hand) {
             break;
         case What::Layer: press_layer(spot.n, hand); break;
         case What::Ref: select_ref(spot.n); break;
+        case What::Group:
+        case What::Entry:
+        case What::Search:
+        case What::Act: press_library(spot, hand); break;
         default: break;
     }
 }
@@ -200,6 +251,11 @@ void App::slide(Spot spot, const Hand& hand) {
     const double x = hand.x / scale - f->x, y = hand.y / scale - f->y;
     if (spot.what == What::Ring) return paint_with({WHEEL.hue_at(x, y), color.s, color.v});
     if (spot.what == What::Triangle) return paint_with(WHEEL.color_at(color.h, x, y));
+    if (spot.panel() == Panel::Library) return slide_library(spot, y);
+    if (spot.what == What::ReportBar) {
+        const double middle_row = (y - TITLE_H) / (f->h - TITLE_H) * double(report.rows.size());
+        return scroll_report(middle_row - double(report_rows()) / 2 - report_scroll_);
+    }
     Brush& b = sliders();
     for (const Part& p : parts(spot.panel())) {
         if (p.spot != spot) continue;
@@ -227,6 +283,9 @@ void App::click(Spot spot) {
         case What::Layers: toggle(Panel::Layers); break;
         case What::Refs: toggle(Panel::Refs); break;
         case What::Close: toggle(spot.panel()); break;
+        case What::Library: toggle(Panel::Library); break;
+        case What::Studio: change_brush(in_hand); break;
+        case What::Act: act(Act(spot.n)); break;
         case What::Zoom: zoom_home(); break;
         case What::Undo: undo(); break;
         case What::Redo: redo(); break;
@@ -291,6 +350,8 @@ void App::wheel(double dx, double dy, const Hand& hand) {
         default:
             if (hover->panel() == Panel::Layers) scroll_by(-dy);
             else if (hover->panel() == Panel::Refs) scroll_refs_by(-dy);
+            else if (hover->panel() == Panel::Library) scroll_library(over_groups(), over_groups() ? -2 * dy : -dy);
+            else if (hover->panel() == Panel::Report) scroll_report(-3 * dy);
             break;
     }
 }
@@ -412,17 +473,16 @@ void App::press_layer(uint64_t id, const Hand& hand) {
 }
 
 void App::write(std::string_view text) {
-    if (naming) line.write(text);
+    if (!is_writing()) return;
+    typed().write(text);
+    has_typed();
 }
 
-// Is done with a name, and keeps it or not. A layer cannot be without one.
+// Is done with a name or a search, and keeps it or not. A layer cannot be without a name.
 void App::end_naming(bool keep) {
-    if (!naming) return;
-    const uint64_t id = *naming;
-    naming.reset();
-    constexpr const char* BLANKS = " \t\n\r\v\f";
-    const size_t from = line.text.find_first_not_of(BLANKS);
-    if (keep && from != std::string::npos) drawing.rename_layer(id, line.text.substr(from, line.text.find_last_not_of(BLANKS) + 1 - from));
+    end_typing(keep);
+    const auto id = std::exchange(naming, std::nullopt);
+    if (const std::string name = trimmed(line.text); id && keep && !name.empty()) drawing.rename_layer(*id, name);
 }
 
 // Puts the layer that the hand carries where the hand is.
@@ -658,13 +718,42 @@ void App::say(std::string text) {
     note_until = 0;
 }
 
+void App::tell(Report r) {
+    report = std::move(r);
+    report_scroll_ = 0;
+    place_of(Panel::Report).open = true;
+    put_report();
+    point();
+}
+
+// In the middle of the window, where nobody overlooks it.
+void App::put_report() {
+    Place& at = place_of(Panel::Report);
+    at = kept_in(Panel::Report, {std::round((w - REPORT_W) / 2), std::round((h - report_h(report_rows())) / 2), at.open});
+}
+
+size_t App::report_rows() const {
+    const double room = std::floor((h - BAR_H - 2 * GAP - report_h(0)) / (report_h(1) - report_h(0)));
+    return std::min(report.rows.size(), size_t(std::clamp(room, 1.0, double(REPORT_ROWS))));
+}
+
+size_t App::first_report_row() const { return std::min(size_t(std::round(report_scroll_)), report.rows.size() - report_rows()); }
+
+void App::scroll_report(double rows) {
+    report_scroll_ = std::clamp(report_scroll_ + rows, 0.0, double(report.rows.size() - report_rows()));
+    point();
+}
+
 void App::tick(uint64_t now_ns) {
     if (const Ruling* r = std::get_if<Ruling>(&hold_); r && now_ns >= r->until) rule();
     drawing.tick(now_ns);
-    if (const double way = rows_pass(); way != 0 && now_ns >= scrolled_ns_ + ROW_NS) {
+    if (const double way = rows_pass(), lists = list_passes(); (way != 0 || lists != 0) && now_ns >= scrolled_ns_ + ROW_NS) {
         scrolled_ns_ = now_ns;
-        scroll_by(way);
+        if (way != 0) scroll_by(way);
+        else scroll_library(over_groups(), lists);
     }
+    make_room();
+    if (!drawing.is_drawing()) behind_ = !previews.paint(strokes_in_sight());
     if (note_until == 0) note_until = now_ns + NOTE_NS + note.size() * LETTER_NS;
     if (now_ns >= note_until) note.clear();
 }
@@ -682,10 +771,14 @@ void App::key(uint32_t key, Mods mods, bool again) {
         if (key == KEY_ESCAPE) wish = Wish::StopPicking;
         return;
     }
-    if (naming) {
+    if (is_writing()) {
         const bool is_command = mods.ctrl && key < KEY_NAMELESS && key != 'a';
+        if (key == KEY_ENTER) take_found();
         if (key == KEY_ENTER || key == KEY_TAB || key == KEY_ESCAPE || is_command) end_naming(key != KEY_ESCAPE);
-        else line.key(key, mods);
+        else {
+            typed().key(key, mods);
+            has_typed();
+        }
         if (!is_command) return;
     }
     const Point m = middle();
@@ -735,6 +828,7 @@ void App::command(uint32_t key, Mods mods) {
         case 'n': leave_for(Next::New); break;
         case 'q': leave_for(Next::Quit); break;
         case 'a': select_all(); break;
+        case 'b': change_brush(in_hand); break;
         case 'd':
             if (!is_holding()) drawing.drop_area();
             break;
@@ -771,7 +865,7 @@ void App::letter(uint32_t key) {
             if (mods_.shift) next_outline();
             else toggle_draws(Draws::Select);
             break;
-        case 'b': toggle(Panel::Brushes); break;
+        case 'b': toggle(mods_.shift ? Panel::Library : Panel::Brushes); break;
         case 'c': toggle(Panel::Colors); break;
         case 'l': toggle(Panel::Layers); break;
         case 'v': toggle(Panel::Refs); break;
@@ -800,6 +894,19 @@ void App::letter(uint32_t key) {
                 say("");
                 break;
             }
+            if (holds<Moving>()) {
+                hold_ = Nothing{};
+                break;
+            }
+            if (frame(Panel::Report)) {
+                toggle(Panel::Report);
+                break;
+            }
+            // The library goes first if the pointer is on it, and last if there is something else to get rid of.
+            if (frame(Panel::Library) && ((hover && hover->panel() == Panel::Library) || is_at_rest())) {
+                close_library();
+                break;
+            }
             // First the dropper, the image that is selected and the handles go, then the area, and then the shapes. What was
             // taken up from the area goes along with it.
             if (!picking && !selected_ref) {
@@ -815,7 +922,8 @@ void App::letter(uint32_t key) {
             const bool open = std::none_of(places_.begin(), places_.end(), [](const Place& p) { return p.open; });
             for (Place& p : places_) p.open = open;
             place_of(Panel::Refs).open = open && !drawing.references().empty() && !refs_dismissed_;
-            point();
+            place_of(Panel::Report).open = false;
+            close_library();
             break;
         }
         default: break;

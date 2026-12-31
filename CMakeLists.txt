@@ -57,12 +57,14 @@ add_library(look STATIC ${LOOK_SOURCES})
 target_link_libraries(look PUBLIC ours PRIVATE plutovg)
 
 # What the app is doing, and its panels.
-add_library(app STATIC src/app/app.cpp src/app/hand.cpp src/app/faces.cpp src/app/line.cpp src/app/links.cpp src/app/panels.cpp src/app/studio.cpp)
+add_library(app STATIC src/app/app.cpp src/app/hand.cpp src/app/faces.cpp src/app/features.cpp src/app/library.cpp src/app/library_panel.cpp
+            src/app/line.cpp src/app/links.cpp src/app/panels.cpp src/app/previews.cpp src/app/report.cpp src/app/studio.cpp)
 target_link_libraries(app PUBLIC paint look)
 
 # What is around it: the window, the hand and the keys. Only this knows SDL.
 find_package(SDL3 3.4 REQUIRED CONFIG)
-add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/desk.cpp)
+add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/brush_files.cpp src/app/keeper.cpp
+            src/app/desk.cpp)
 target_link_libraries(shell PUBLIC app files SDL3::SDL3)
 target_compile_definitions(shell PRIVATE BRUSHFIRE_VERSION="${PROJECT_VERSION}")
 

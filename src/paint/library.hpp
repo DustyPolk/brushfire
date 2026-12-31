@@ -67,8 +67,11 @@ public:
     void move_set(std::string_view id, size_t to);
     // What was removed last comes back to where it was. Says whether there was something.
     bool bring_back();
+    std::optional<std::string> removed_last() const;  // the name of that, if there is something
+    void remember(const Library& before) { gone_ = before.gone_; }  // what was removed from that one can come back to this one
     // All brushes that came with the app and are not there any more. Says how many came back.
     size_t bring_back_shipped();
+    size_t missing() const;                        // so many would
 
     uint64_t state() const;                        // another number after any change that is worth saving
 

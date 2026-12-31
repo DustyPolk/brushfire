@@ -77,7 +77,8 @@ uint32_t key_of(const std::string& name) {
 }
 
 const char* name_of(Wish w) {
-    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit"};
+    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit",
+                                        "ImportBrushes", "ExportBrushes"};
     return NAMES[size_t(w)];
 }
 
@@ -180,6 +181,17 @@ void Driver::act(const Words& words) {
     else if (what == "ref") {
         d_.add_ref_file(name_in(words));
         frame();
+    } else if (what == "library") {
+        d_.open_library(name_in(words));
+        frame();
+    } else if (what == "import") {
+        std::string files = name_in(words);
+        for (size_t i = 2; i < words.size(); i++) files += "\n" + words[i];
+        d_.picked(Picking::ImportBrushes, files);
+        frame();
+    } else if (what == "pack") {
+        d_.picked(Picking::ExportBrushes, name_in(words));
+        frame();
     } else if (what == "dump") dump(name_in(words));
     else if (what == "rescue") {
         d_.rescue = files::Rescue(name_in(words), ::getpid());
@@ -195,6 +207,9 @@ void Driver::act(const Words& words) {
         job->run();
         d_.take_copy(std::move(*job));
     }
+    // And so are the brushes kept, if there is a folder for them.
+    d_.keeper.keep(d_.app, now_);
+    d_.keeper.wait();
 }
 
 // The pointer goes to a place. `press` is how hard a pen presses there.
@@ -382,9 +397,11 @@ void Driver::frame() {
     longest_ns_ = std::max(longest_ns_, spent);
 }
 
-// A new picture of the window, before it is shown.
+// A new picture of the window, before it is shown. The strokes in the library come a few at a time, so it waits for all of
+// them. None come while something is drawn.
 Surface Driver::seen() {
-    turn();
+    do turn();
+    while (d_.app.is_behind() && !d_.app.drawing.is_drawing());
     Surface s(SDL_RenderReadPixels(d_.view.renderer(), nullptr));
     if (!s) throw BadScript("the window cannot be read");
     return s;

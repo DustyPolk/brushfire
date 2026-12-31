@@ -101,6 +101,8 @@ void Board::shadow(double x, double y, double wide, double high, double r, doubl
     const double cx = x + wide / 2, cy = y + high / 2;
     each(x - reach, y - reach, wide + reach * 2, high + reach * 2, [&](double px, double py) {
         const double dx = std::max(std::abs(px - cx) - wide / 2 + r, 0.0), dy = std::max(std::abs(py - cy) - high / 2 + r, 0.0);
+        // Most of it would be under the box.
+        if (dx == 0 && dy == 0) return 0u;
         const double t = std::clamp(1 - (std::sqrt(dx * dx + dy * dy) - r) / reach, 0.0, 1.0);
         return uint32_t(t * t * strength * 255 + 0.5) << 24;
     });

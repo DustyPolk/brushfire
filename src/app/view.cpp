@@ -73,7 +73,7 @@ View::Session::Session() {
     }
 }
 
-View::View(look::Font font, int w, int h) : font_(std::move(font)), samples_(Samples::make(1)) {
+View::View(look::Font font, int w, int h) : font_(std::move(font)) {
     window_.reset(SDL_CreateWindow("Brushfire", w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
     if (!window_) throw NoWindow("open a window");
     renderer_.reset(SDL_CreateRenderer(window_.get(), nullptr));
@@ -129,11 +129,10 @@ void View::draw(App& a) {
     now_++;
     draw_canvas(a);
     draw_lines(a);
-    if (samples_.scale != Samples::scale_for(a.scale)) samples_ = Samples::make(a.scale);
     draw_panels(a);
     set_cursor(a.cursor());
     set_title(a);
-    set_writing(a.naming.has_value());
+    set_writing(a.is_writing());
 }
 
 void View::set_cursor(Cursor c) {
@@ -528,10 +527,12 @@ void View::show_pane(const Pane<Face>& p, double x, double y, double scale) {
 void View::draw_panels(const App& a) {
     const double s = a.scale;
     if (const auto f = a.frame(Panel::Area)) draw_pane(area_, a), show_pane(area_, f->x, f->y, s);
-    if (const auto f = a.frame(Panel::Brushes)) draw_pane(brushes_, a, samples_), show_pane(brushes_, f->x, f->y, s);
+    if (const auto f = a.frame(Panel::Brushes)) draw_pane(brushes_, a), show_pane(brushes_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Colors)) draw_pane(colors_, a), show_pane(colors_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Layers)) draw_pane(layers_, a), show_pane(layers_, f->x, f->y, s);
     if (const auto f = a.frame(Panel::Refs)) draw_pane(refs_panel_, a), show_pane(refs_panel_, f->x, f->y, s);
+    if (const auto f = a.frame(Panel::Library)) draw_pane(library_, a), show_pane(library_, f->x, f->y, s);
+    if (const auto f = a.frame(Panel::Report)) draw_pane(report_, a), show_pane(report_, f->x, f->y, s);
     draw_pane(bar_, a);
     show_pane(bar_, 0, 0, s);
     if (a.is_waiting()) {
@@ -540,11 +541,15 @@ void View::draw_panels(const App& a) {
         SDL_RenderFillRect(renderer_.get(), &all);
     }
     if (const auto f = a.frame(Panel::Question)) draw_pane(question_, a), show_pane(question_, f->x, f->y, s);
+    if (a.pointer && !a.dragged().empty()) draw_pane(dragged_, a), show_pane(dragged_, a.pointer->x / s + 14, a.pointer->y / s + 8, s);
     if (!a.note.empty()) {
         draw_pane(note_, a);
-        // Above the bar for areas, if that is there.
-        const double low = a.frame(Panel::Area) ? AREA_H + AREA_LIFT : 0;
-        show_pane(note_, (a.w - (note_.w - 2 * note_.edge) / s) / 2, a.h - 58 - low, s);
+        const double wide = (note_.w - 2 * note_.edge) / s, high = (note_.h - 2 * note_.edge) / s, x = (a.w - wide) / 2;
+        // Above the bar for areas, if that is there, and above the buttons of the library.
+        double y = a.h - 24 - high - (a.frame(Panel::Area) ? AREA_H + AREA_LIFT : 0);
+        const auto f = a.frame(Panel::Library);
+        if (f && x < f->x + f->w && x + wide > f->x && y < f->y + f->h) y = std::min(y, f->y + a.stock().foot() - high - 8);
+        show_pane(note_, x, y, s);
     }
 }
 

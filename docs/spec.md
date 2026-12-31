@@ -2281,6 +2281,9 @@ These came later, for the trailer (`tools/trailer.py`). They reach into the app 
 | `gone` | the pointer is outside of the window |
 | `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
 | `brush TOOL SIZE OPACITY SMOOTH HARD FLOW` | takes a tool, 1 to 6 like the keys, and sets it |
+| `library FOLDER` | the brushes come from this folder and are kept there. Without it, no script reads or writes any |
+| `import FILE…` | brushes from these files, as if they had been picked |
+| `pack FILE` | exports the brush or the set whose button for that was clicked last, as if this had been picked |
 | `color RRGGBB` | paints with that color |
 | `layer NAME`, `name NAME`, `mark NAME` | adds a layer with that name, names the marked one, marks the one with that name. One word each |
 
@@ -2295,7 +2298,8 @@ These rules are a **must** if the numbers of 24.3 are to come out:
 5. **A button, key, wheel or text**: send it, then make a picture. The time stays.
 6. **`wait`**: until the time is over, `now += 6,944,444` and a picture.
 7. **`path`** has `MS` moves. For move `s` from 1: `t = s / MS * n`, with `n` ways between places, `k = min(int(t), n − 1)`, `u = t − k`. The place is on the Catmull-Rom curve through `k − 1`, `k`, `k + 1`, `k + 2`, kept inside of the list: `0.5 (2b + (c − a) u + (2a − 5b + 4c − d) u² + (3b − a − 3c + d) u³)`. The pressure is `0.9 sin(3.1416 s / MS) + 0.1`.
-8. After every line, if the app is not busy, make the rescue copies that are due.
+8. After every line, if the app is not busy, make the rescue copies that are due, and save the brushes if it is time for that.
+9. For `shot` and `film`, make pictures until all strokes that the library shows are painted. The time stays.
 
 ---
 

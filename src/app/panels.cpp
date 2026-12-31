@@ -45,6 +45,8 @@ Panel Spot::panel() const {
         case What::Blank: return Panel(n);
         case What::Row:
         case What::Draws:
+        case What::Library:
+        case What::Studio:
         case What::Hard:
         case What::Flow: return Panel::Brushes;
         case What::Ring:
@@ -69,6 +71,13 @@ Panel Spot::panel() const {
         case What::Ref:
         case What::RefEye:
         case What::RefDelete: return Panel::Refs;
+        case What::Group:
+        case What::Entry:
+        case What::GroupBar:
+        case What::EntryBar:
+        case What::Search:
+        case What::Act: return Panel::Library;
+        case What::ReportBar: return Panel::Report;
         case What::Answer:
         case What::Bare: return Panel::Question;
         case What::Outline:
@@ -82,7 +91,8 @@ Panel Spot::panel() const {
 
 bool Spot::slides() const {
     return what == What::Size || what == What::Opacity || what == What::Smooth || what == What::Hard || what == What::Flow || what == What::Fade ||
-           what == What::RefFade || what == What::Ring || what == What::Triangle;
+           what == What::RefFade || what == What::Ring || what == What::Triangle || what == What::GroupBar || what == What::EntryBar ||
+           what == What::ReportBar;
 }
 
 std::vector<Part> bar_parts(double w) {
@@ -113,15 +123,17 @@ Frame bar_middle(double w) {
     return {TOOLS_W, 0, std::max(right - TOOLS_W, 0.0), BAR_H};
 }
 
-std::vector<Part> brush_parts() {
-    std::vector<Part> out;
+std::vector<Part> brush_parts(size_t rows) {
+    constexpr double wide_icon = 24, left = PANEL_W - TITLE_H - 2 * wide_icon;
+    std::vector<Part> out{{{What::Studio}, {left, 0, wide_icon, TITLE_H}}, {{What::Library}, {left + wide_icon, 0, wide_icon, TITLE_H}}};
     add_title(out, Panel::Brushes);
-    for (uint64_t i = 0; i < paint::TOOLS; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
-    constexpr double tips = BRUSHES_H - DRAWS_H - TIPS_H, half = PANEL_W / 2;
+    for (uint64_t i = 0; i < rows; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
+    const double tips = TITLE_H + double(rows) * TOOL_H;
+    constexpr double half = PANEL_W / 2;
     out.push_back({{What::Hard}, {0, tips, half, TIPS_H}});
     out.push_back({{What::Flow}, {half, tips, half, TIPS_H}});
     constexpr double wide = PANEL_W / DRAWS;
-    for (int i = 0; i < DRAWS; i++) out.push_back({Spot::draws(Draws(i)), {i * wide, BRUSHES_H - DRAWS_H, wide, DRAWS_H}});
+    for (int i = 0; i < DRAWS; i++) out.push_back({Spot::draws(Draws(i)), {i * wide, tips + TIPS_H, wide, DRAWS_H}});
     return out;
 }
 

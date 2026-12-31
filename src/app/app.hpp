@@ -11,8 +11,11 @@
 #include <vector>
 
 #include "app/keys.hpp"
+#include "app/library_panel.hpp"
 #include "app/line.hpp"
 #include "app/panels.hpp"
+#include "app/previews.hpp"
+#include "app/report.hpp"
 #include "paint/camera.hpp"
 #include "paint/drawing.hpp"
 #include "paint/library.hpp"
@@ -32,7 +35,7 @@ struct Hand {
 };
 
 // What the app needs done outside of its window.
-enum class Wish { Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit };
+enum class Wish { Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, ImportBrushes, ExportBrushes };
 // What is about to do away with the drawing.
 enum class Next { New, Open, Quit };
 // What the app can ask: whether to save before the drawing is gone, or which part of it to make a picture of.
@@ -63,6 +66,7 @@ public:
 
     // What the world outside answers.
     void say(std::string note);
+    void tell(Report r);  // what is too long for a note
     void go_away(bool away);
     void has_saved(const std::string& path);
     void has_not_saved() { after_saving_.reset(); }
@@ -79,12 +83,16 @@ public:
     const paint::Brush& brush() const { return library.find(in_hand)->brush; }
     std::optional<Frame> frame(Panel p) const;  // where a panel is, in units; none while it is closed
     std::vector<Part> parts(Panel p) const;
+    std::vector<std::string> brush_rows() const;  // the brushes on the Brush panel: those that are pinned, and the one in the hand
     std::vector<uint64_t> rows() const;      // the layers that have a row in sight, from the top one down
     std::vector<uint64_t> ref_rows() const;  // the same for reference images
     size_t first_row() const;                // so many are above the first one in sight
     size_t first_ref_row() const;
+    size_t report_rows() const;              // of the report, so many are in sight, below the ones that are above
+    size_t first_report_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
-    bool is_busy() const { return drawing.is_drawing() || rows_pass() != 0 || holds<Ruling>(); }  // needs one picture after the other
+    bool is_busy() const;  // needs one picture after the other
+    bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
     std::string name() const;        // of the drawing's file, or what a drawing without one is called
@@ -112,6 +120,24 @@ public:
     void take(const std::string& id);  // a brush of the library into the hand
     void change_brush(const std::string& id);  // opens the studio with a brush of the library
     void make_brush(const std::string& set);   // or with a new one, which goes into that set once it is done
+
+    // The library.
+    void show_library(paint::Library other);  // instead of the one that is there
+    void renew_library(paint::Library other);  // the same one, after another window of the app has changed it
+    void open_library();
+    void close_library();
+    void show_brush(const std::string& id);   // gets its row into sight
+    void open_group(const Group& g);
+    std::string free_set_name(std::string name) const;  // the same with a number, if there is a set of that name already
+    std::vector<Group> groups() const;             // the rows on the left
+    std::vector<std::string> shown_brushes() const;  // and all of those on the right
+    const paint::Set* open_set() const;            // nullptr if the library shows something else
+    const paint::Entry* marked_brush() const;      // the one in the hand, if it is among those that are shown
+    Stock stock() const;
+    bool can(Act act) const;                       // whether that button does anything now
+    std::optional<Goal> goal() const;              // where the hand would put what it drags
+    std::string dragged() const;                   // the name of that, or nothing
+    bool is_writing() const { return naming || browse.types != Browse::Types::Nothing; }  // letters are text, and no commands
     void choose(uint32_t rgb);
     void show_all();
 
@@ -120,6 +146,8 @@ public:
     paint::Camera camera;
     paint::Library library{paint::shipped_brushes()};
     std::string in_hand = library.pins().front();  // the brush, which is always one of the library
+    Previews previews;
+    Browse browse;
     Draws draws = Draws::Free;
     Outline outline = Outline::Freehand;            // around the next area that is selected
     paint::Joins joins = paint::Joins::New;         // and what becomes of the one that is
@@ -140,6 +168,12 @@ public:
     bool bare = false;                // it is to be without paper
     std::string note;
     uint64_t note_until = 0;  // 0 until the next picture
+    Report report;
+    // The brush or the set that is to be exported, by its id.
+    struct Parcel {
+        std::string id;
+        bool is_set = false;
+    } parcel;
     Wish wish = Wish::Nothing;
 
 private:
@@ -158,21 +192,27 @@ private:
     struct Pressing { Spot spot; };       // a thing on a panel
     struct Dragging { Panel panel; double x, y; };              // by a place on it
     struct Carrying { uint64_t id; double y; bool goes; };      // a layer by its row; it goes along once the hand is some way off
+    struct Moving { std::string id; bool is_set; double x, y; bool goes; };  // a brush of the library or a set, in the same way
     struct Dropping {};                                         // nothing, but the color under it is taken up
     struct Shaping { paint::Point from; bool begun; };          // the far corner of a new shape
     struct Pulling { paint::Grip grip; paint::Point from; };    // a handle
     struct Cutting { paint::Point from; };                      // the far corner of a part of the canvas
     struct Roping { paint::Point from; Outline outline; paint::Joins joins; };  // the end of a line around something
     struct Posing { uint64_t id; paint::Grip grip; paint::Point from; paint::Pose start; };  // a reference image
-    using Hold = std::variant<Nothing, Stroking, Ruling, Panning, Turning, Pressing, Dragging, Carrying, Dropping, Shaping, Pulling, Cutting, Roping, Posing>;
+    using Hold = std::variant<Nothing, Stroking, Ruling, Panning, Turning, Pressing, Dragging, Carrying, Moving, Dropping, Shaping, Pulling,
+                              Cutting, Roping, Posing>;
     template <class... T>
     bool holds() const { return (std::holds_alternative<T>(hold_) || ...); }
 
     struct Place { double x = 0, y = 0; bool open = true; };
 
     // Panels.
-    void arrange();
-    Place kept_in(Place p) const;
+    void arrange(bool in_columns = false);
+    void make_room();
+    double width_of(Panel p) const;
+    double height_of(Panel p) const;
+    std::vector<Previews::Want> strokes_in_sight() const;
+    Place kept_in(Panel p, Place at) const;
     Place& place_of(Panel p) { return places_[size_t(p) - 1]; }
     const Place& place_of(Panel p) const { return places_[size_t(p) - 1]; }
     void toggle(Panel p);
@@ -212,6 +252,9 @@ private:
     void delete_piece();
     bool over_piece() const;
 
+    void put_report();
+    void scroll_report(double rows);
+
     // Reference images.
     const paint::Reference* chosen_ref() const { return selected_ref ? drawing.reference(*selected_ref) : nullptr; }
     void select_ref(uint64_t id);
@@ -239,6 +282,28 @@ private:
     uint32_t use_color();
     void remember(uint32_t rgb);
 
+    // The library.
+    void put_library();
+    void mend();
+    bool pressed_again(const std::string& what, const Hand& hand);
+    void press_library(Spot spot, const Hand& hand);
+    void sort_in(const Moving& m, const Goal& g);
+    double list_passes() const;
+    bool over_groups() const;  // the list on the left is the one that the wheel turns, or that a set is dragged along
+    void scroll_library(bool left, double rows);
+    void slide_library(Spot bar, double y);
+    Line& typed();
+    void has_typed();
+    void name_it(Browse::Types what);
+    void take_found();
+    void end_typing(bool keep);
+    void act(Act what);
+    void send(Parcel what);
+    void pin(const std::string& id, bool on);
+    void delete_brush(const std::string& id);
+    void delete_set(const std::string& id);
+    void bring_back_brushes();
+
     // Layers.
     void press_layer(uint64_t id, const Hand& hand);
     void end_naming(bool keep);
@@ -261,6 +326,10 @@ private:
     void end_cut();
 
     // Keys.
+    // Whether Escape would find nothing to get rid of on the canvas.
+    bool is_at_rest() const {
+        return !is_holding() && !picking && !selected_ref && !drawing.has_handles() && !drawing.area() && draws == Draws::Free;
+    }
     void hold_down(Mods mods);
     void command(uint32_t key, Mods mods);
     void letter(uint32_t key);
@@ -270,12 +339,16 @@ private:
     // the last eraser. They may be gone from the library.
     std::string former_ = in_hand, painter_ = in_hand, eraser_;
     std::vector<paint::Point> lasso_;         // what the line around something went through so far
-    std::array<Place, 4> places_;             // Brush, Color, Layers and References
+    std::array<Place, 6> places_;             // Brush, Color, Layers, References, the library and the report
     bool tidy_ = true;                        // the app still sees to that itself
+    size_t pins_ = library.pins().size();     // what the panels below the Brush panel make room for: so many pinned brushes,
+    bool extra_ = false;                      // and one that is not
+    bool behind_ = false;
     bool refs_dismissed_ = false;             // the user closed the References panel by hand
-    double scroll_ = 0, ref_scroll_ = 0;      // so many rows are above the ones in sight
+    double scroll_ = 0, ref_scroll_ = 0, report_scroll_ = 0;  // so many rows are above the ones in sight
     uint64_t scrolled_ns_ = 0;                // when that last changed by itself
     std::optional<std::pair<uint64_t, uint64_t>> last_row_;  // the one that was pressed last, and when
+    std::optional<std::pair<std::string, uint64_t>> pressed_;  // the same in the library
     Hold hold_ = Nothing{};
     Button holds_with_ = Button::Left;
     bool turned_ = false;  // the pen is held the other way round
@@ -293,5 +366,6 @@ constexpr uint32_t swapped(uint32_t rgb) { return (rgb & 255) << 16 | (rgb & 0xf
 std::string last_part(const std::string& path);
 
 constexpr double GAP = 8;  // units between the panels
+constexpr uint64_t TWICE_NS = 400'000'000;  // two presses that are no farther apart than this belong together
 
 }  // namespace app

@@ -143,6 +143,7 @@ void App::press(Button button, const Hand& hand) {
 void App::put_down(const Hand& hand, std::optional<Point> from) {
     hold_ = Stroking{};
     Brush b = held_brush();
+    library.use(turned_ ? rubber() : in_hand);
     Touch t = touch(hand);
     if (from) b.smooth = 0, t.x = from->x, t.y = from->y;
     const uint32_t c = use_color();
@@ -243,13 +244,18 @@ void App::follow(const Hand& hand) {
     else if (const Pressing* p = std::get_if<Pressing>(&hold_)) {
         if (p->spot.slides()) slide(p->spot, hand);
     } else if (const Dragging* d = std::get_if<Dragging>(&hold_)) {
-        place_of(d->panel) = kept_in({hand.x / scale - d->x, hand.y / scale - d->y, place_of(d->panel).open});
-        tidy_ = false;
+        place_of(d->panel) = kept_in(d->panel, {hand.x / scale - d->x, hand.y / scale - d->y, place_of(d->panel).open});
+        if (d->panel == Panel::Library) browse.moved = true;
+        else if (d->panel != Panel::Report) tidy_ = false;
     } else if (Carrying* c = std::get_if<Carrying>(&hold_)) {
         if (!c->goes && std::abs(hand.y - c->y) < SLIPS * scale) return;
         c->goes = true;
         last_row_.reset();
         carry(c->id);
+    } else if (Moving* m = std::get_if<Moving>(&hold_)) {
+        if (!m->goes && far({hand.x, hand.y}, {m->x, m->y}) < SLIPS * scale) return;
+        m->goes = true;
+        pressed_.reset();
     } else if (holds<Dropping>()) take_color(hand);
     else if (holds<Shaping, Pulling, Posing>()) stretch();
     else if (holds<Roping>()) throw_rope(hand);
@@ -262,6 +268,7 @@ void App::release(Button button, const Hand& hand) {
     rule();
     if (holds<Cutting>()) end_cut();
     if (holds<Roping>()) close_rope();
+    const std::optional<Goal> to = goal();
     const Hold held = std::exchange(hold_, Nothing{});
     const uint64_t was = drawing.history().state();
     drawing.lift();
@@ -270,6 +277,7 @@ void App::release(Button button, const Hand& hand) {
     if (std::holds_alternative<Dropping>(held)) picking = false;
     // The layer whose row was pressed is the marked one now.
     if (std::holds_alternative<Carrying>(held)) take_up();
+    if (to) sort_in(std::get<Moving>(held), *to);
     // A button counts if it is let go where it was pressed.
     if (const Pressing* p = std::get_if<Pressing>(&held); p && hover == p->spot) click(p->spot);
 }
@@ -304,6 +312,7 @@ void App::stretch() {
     }
     if (s->begun) return drawing.reshape(shape->turned(lean));
     s->begun = true;
+    library.use(in_hand);
     drawing.begin_shape(shape->turned(lean), brush(), use_color(), seen());
 }
 
@@ -486,7 +495,8 @@ bool App::over_piece() const {
 
 Cursor App::cursor() const {
     const Carrying* c = std::get_if<Carrying>(&hold_);
-    if (holds<Panning, Turning, Dragging, Posing>() || (c && c->goes)) return Cursor::Move;
+    const Moving* m = std::get_if<Moving>(&hold_);
+    if (holds<Panning, Turning, Dragging, Posing>() || (c && c->goes) || (m && m->goes)) return Cursor::Move;
     if (holds<Pressing>() || hover) return Cursor::Arrow;
     return space_ || grip() || over_ref() || over_piece() ? Cursor::Move : Cursor::Cross;
 }

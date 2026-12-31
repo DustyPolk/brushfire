@@ -45,7 +45,7 @@ public:
     void disc(double x, double y, double r, Ink ink);
     void circle(double x, double y, double r, double width, Ink ink);
     void shade(double x, double y, double wide, double high, uint32_t top, uint32_t low);
-    void shadow(double x, double y, double wide, double high, double r, double reach, double strength);
+    void shadow(double x, double y, double wide, double high, double r, double reach, double strength);  // of a box that goes on top
     // A line of text that starts at x and stands on y, or has its middle at x.
     void text(const Font& f, std::string_view text, double x, double y, double size, Ink ink);
     void text_mid(const Font& f, std::string_view text, double x, double y, double size, Ink ink);

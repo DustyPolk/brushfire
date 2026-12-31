@@ -1,11 +1,15 @@
 #include "app/desk.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <sstream>
 
+#include "app/brush_files.hpp"
+#include "app/faults.hpp"
 #include "app/links.hpp"
 #include "files/format.hpp"
 #include "files/images.hpp"
@@ -48,14 +52,18 @@ std::optional<files::Bytes> clipboard(const char* type, size_t most) {
     return files::Bytes(bytes, bytes + n);
 }
 
-// The folder a new drawing would go to: the one for pictures, if there is one.
-std::string pictures() {
+// One of the usual folders in the home folder, if it is there: the one for pictures, where a new drawing would go to, or the
+// one for downloads.
+std::string home_folder(const char* name) {
     const char* home = std::getenv("HOME");
     if (!home) return "";
-    const std::string folder = (std::filesystem::path(home) / "Pictures").string();
+    const std::string folder = (std::filesystem::path(home) / name).string();
     std::error_code error;
     return std::filesystem::exists(folder, error) ? folder + "/" : "";
 }
+std::string pictures() { return home_folder("Pictures"); }
+
+std::string folder_of(const std::string& path) { return path.substr(0, path.rfind('/') + 1); }
 
 }  // namespace
 
@@ -86,25 +94,19 @@ void Desk::take(const SDL_Event& e) {
         const View::Size s = view.size();
         app.resize(s.w, s.h, s.scale);
         input.density = view.density();
-    } else if (e.type == SDL_EVENT_QUIT) over = cut_off_ = true;
+    } else if (e.type == SDL_EVENT_DROP_BEGIN || e.type == SDL_EVENT_DROP_FILE || e.type == SDL_EVENT_DROP_COMPLETE) drop(e.drop);
+    else if (e.type == SDL_EVENT_QUIT) over = cut_off_ = true;
     else input.pass(app, e);
+    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) keeper.hurry();
     // At once, or what comes next may wish for something else.
     if (app.wish != Wish::Nothing) attend();
 }
 
 // Does something with a file. If it cannot be done, says `what` and why.
 template <class F> bool Desk::managed(const std::string& what, F f) {
-    std::string why = "there is not enough memory";
-    try {
-        f();
-        return true;
-    } catch (const files::BadFile& e) {
-        why = e.what();
-    } catch (const std::bad_alloc&) {
-    } catch (const std::length_error&) {
-    }
-    app.say(what + ": " + why);
-    return false;
+    const std::string why = fault_of(f);
+    if (!why.empty()) app.say(what + ": " + why);
+    return why.empty();
 }
 
 void Desk::attend() {
@@ -130,6 +132,8 @@ void Desk::attend() {
             case Wish::Export: pick(Picking::Export); break;
             case Wish::AddRef: pick(Picking::Ref); break;
             case Wish::Paste: paste(); break;
+            case Wish::ImportBrushes: pick(Picking::ImportBrushes); break;
+            case Wish::ExportBrushes: pick(Picking::ExportBrushes); break;
         }
     }
 }
@@ -146,8 +150,11 @@ void Desk::pick(Picking what) {
     picker = std::move(p);
 }
 
-// The path that the picker begins with.
 std::string Desk::suggestion(Picking what) const {
+    if (what == Picking::ImportBrushes || what == Picking::ExportBrushes) {
+        const std::string folder = brush_folder_.empty() ? home_folder("Downloads") : brush_folder_;
+        return what == Picking::ImportBrushes ? folder : folder + file_name_for(box_for(app, app.parcel));
+    }
     if (what == Picking::Ref) return pictures();
     if (what == Picking::Export) {
         return (app.path.empty() ? pictures() + "Untitled" : files::without_ending(app.path)) + ".png";
@@ -196,7 +203,19 @@ void Desk::picked(Picking picking, const std::string& path) {
     if (path.empty()) return app.has_not_saved();
     if (picking == Picking::Open) return load(path);
     if (picking == Picking::Ref) return add_ref_file(path);
-    const std::string full = files::with_ending(path, picking == Picking::Export ? ".png" : files::ENDING);
+    if (picking == Picking::ImportBrushes) {
+        std::vector<std::string> paths;
+        std::istringstream lines(path);
+        for (std::string line; std::getline(lines, line);)
+            if (!line.empty()) paths.push_back(line);
+        if (!paths.empty()) brush_folder_ = folder_of(paths.back());
+        return import_brushes(paths);
+    }
+    const bool brushes = picking == Picking::ExportBrushes;
+    if (brushes) brush_folder_ = folder_of(path);
+    // The name of a brush may have a dot in it, so only the right ending is one.
+    const std::string full = brushes ? (path.ends_with(files::BRUSH_ENDING) ? path : path + files::BRUSH_ENDING)
+                                     : files::with_ending(path, picking == Picking::Export ? ".png" : files::ENDING);
     std::error_code error;
     // The picker has asked about replacing a file, but only under the name that was typed.
     if (full != path && (std::filesystem::exists(full, error) || error)) {
@@ -204,6 +223,7 @@ void Desk::picked(Picking picking, const std::string& path) {
         return app.say(last_part(full) + " already exists. Type its whole name to replace it.");
     }
     if (picking == Picking::Export) export_to(full);
+    else if (brushes) export_brushes(full);
     else save(full);
 }
 
@@ -240,6 +260,50 @@ void Desk::export_to(const std::string& path) {
     });
 }
 
+// Brushes
+
+void Desk::open_library(const std::string& folder) {
+    const std::vector<std::string> faults = keeper.open(app, folder);
+    if (!faults.empty()) app.tell(Report::of("Some of your brushes could not be read", faults, view.font()));
+}
+
+void Desk::import_brushes(const std::vector<std::string>& paths) {
+    if (paths.empty()) return;
+    const Imported i = app::import_brushes(app, paths);
+    if (const std::string all = in_short(i); !all.empty()) return app.say(all);
+    app.say(summary_of(i));
+    std::vector<std::string> lines = i.faults;
+    lines.insert(lines.end(), i.left_out.begin(), i.left_out.end());
+    app.tell(Report::of(title_of(i), lines, view.font()));
+}
+
+void Desk::export_brushes(const std::string& path) {
+    const files::Box box = box_for(app, app.parcel);
+    if (box.brushes.empty()) return;
+    const std::string name = last_part(path), what = box.name.empty() ? box.brushes.front().recipe.name : box.name;
+    auto write = [&] { files::write_file(path, files::pack_brushes(box), true); };
+    if (managed("Could not export " + name, write)) app.say("Exported “" + what + "” as " + name);
+}
+
+// Files are dropped on the window. Brushes come in wherever that is. A picture may be meant for something else, so it only
+// becomes a brush on the library.
+void Desk::drop(const SDL_DropEvent& e) {
+    if (e.type == SDL_EVENT_DROP_BEGIN) return dropped_.clear();
+    if (e.type == SDL_EVENT_DROP_FILE && e.data) return dropped_.push_back(e.data);
+    if (e.type != SDL_EVENT_DROP_COMPLETE) return;
+    std::vector<std::string> paths = std::exchange(dropped_, {});
+    if (paths.empty() || app.is_waiting()) return;
+    const auto f = app.frame(Panel::Library);
+    const double units = view.density() / app.scale;
+    if (!f || !f->has(double(e.x) * units, double(e.y) * units)) {
+        const bool pictures = std::any_of(paths.begin(), paths.end(), is_picture_file);
+        std::erase_if(paths, [](const std::string& p) { return !is_brush_file(p); });
+        if (paths.empty()) return app.say(pictures ? "Drop pictures on the open library to make brushes of them"
+                                                   : "Only files with brushes can be dropped here");
+    }
+    import_brushes(paths);
+}
+
 // What is not saved
 
 bool Desk::bring_back(const std::string& path) {
@@ -270,8 +334,9 @@ void Desk::take_copy(files::Job job) {
 }
 
 void Desk::finish(uint64_t now_ns) {
-    if (!cut_off_) return rescue.forget();
     app.let_go();
+    if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: could not save the brushes: %s\n", why.c_str());
+    if (!cut_off_) return rescue.forget();
     rescue.hurry();
     while (auto job = next_copy(now_ns)) {
         job->run();

@@ -26,13 +26,16 @@ Then:
 
     cmake --preset release
     cmake --build --preset release
-    build/release/brushfire [FILE]
+    build/release/brushfire [FILE...]
+
+A file can be a drawing, or one with brushes, which are put into the library.
 
 ## Keys
 
 | Key | What it does |
 | --- | --- |
-| `1` to `6` | Ink, Pencil, Marker, Airbrush, Eraser, Blend |
+| `1` to `9` | the pinned brushes, at first Ink, Pencil, Marker, Airbrush, Eraser and Blend |
+| Shift + `B`, Ctrl + `B` | the library with all brushes; the studio, to change the brush in the hand |
 | `[` and `]` | size; with Shift the hardness, with Alt the smoothing |
 | `E` | to the eraser and back |
 | `I` | pick a color from the canvas |
@@ -63,7 +66,8 @@ Then:
 ## Files
 
 Drawings are kept in files that end with `.brushfire`. Those from when the app was called Bloodraw (`.bloodraw`) open as well. Copies of what is
-not saved yet are in `~/.local/state/brushfire`.
+not saved yet are in `~/.local/state/brushfire`. Your brushes are in `~/.local/share/brushfire/brushes`, and the library exports a brush or a
+whole set as a `.firebrush` file.
 
 ## Working on it
 

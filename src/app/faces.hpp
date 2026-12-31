@@ -4,12 +4,14 @@
 // and only then.
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "app/line.hpp"
 #include "app/panels.hpp"
+#include "app/previews.hpp"
 #include "look/board.hpp"
 #include "look/color.hpp"
 #include "paint/brush.hpp"
@@ -18,19 +20,6 @@
 namespace app {
 
 class App;
-
-constexpr double AROUND = 12;  // units around a panel that its shadow takes up
-
-// A stroke of each tool, for the list, made by the engine itself.
-struct Samples {
-    double scale;
-    int w;
-    std::vector<std::vector<uint32_t>> strokes;
-
-    // The scale that they are made at for a window. Bigger ones would not fit on a tile.
-    static double scale_for(double scale);
-    static Samples make(double scale);
-};
 
 struct BarFace {
     double w, scale;
@@ -54,16 +43,23 @@ struct BarFace {
 };
 
 struct BrushesFace {
+    struct Row {
+        std::string name;
+        std::shared_ptr<const Preview> stroke;  // none while it is not painted yet
+        bool operator==(const Row&) const = default;
+    };
     double scale;
+    std::vector<Row> rows;
     size_t chosen;  // the row of the brush in the hand
     bool flows;     // and whether it has a flow
     Draws draws;
     float hard, flow;
+    bool library_open;
     std::optional<Spot> hover;
     bool operator==(const BrushesFace&) const = default;
 
     static BrushesFace of(const App& a);
-    look::Board draw(const look::Font& font, const Samples& samples) const;
+    look::Board draw(const look::Font& font) const;
 };
 
 struct ColorsFace {
@@ -141,7 +137,7 @@ struct AreaFace {
 };
 
 struct NoteFace {
-    double scale;
+    double scale, room;  // the width of the window
     std::string text;
     bool operator==(const NoteFace&) const = default;
 

@@ -25,6 +25,8 @@ private:
     void go(size_t at);
 };
 
+std::string trimmed(const std::string& text);  // without blanks around it
+
 // Where the letter before a place begins, and where the one after it ends.
 size_t left_of(std::string_view text, size_t at);
 size_t right_of(std::string_view text, size_t at);

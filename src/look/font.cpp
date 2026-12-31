@@ -132,6 +132,29 @@ std::string Font::fit(std::string_view text, double size, double width) const {
     return out + "…";
 }
 
+std::vector<std::string> Font::wrap(std::string_view text, double size, double width) const {
+    std::vector<std::string> out{""};
+    std::string word;
+    // Puts the word behind the ones that are there, or on a line of its own if it does not fit any more.
+    auto put = [&] {
+        std::string& line = out.back();
+        const std::string more = line.empty() ? word : line + " " + word;
+        if (line.empty() || this->width(more, size) <= width) line = more;
+        else out.push_back(word);
+        word.clear();
+    };
+    for (char32_t c : letters_of(text)) {
+        const bool ends = c <= ' ';
+        std::string more = word;
+        if (!ends) append(more, c);
+        // A word that is too long for any line is broken.
+        if (!word.empty() && (ends || this->width(more, size) > width)) put();
+        if (!ends) append(word, c);
+    }
+    if (!word.empty()) put();
+    return out;
+}
+
 void Font::outline(std::string_view text, double x, double y, double size, plutovg_path* out) const {
     const double k = size / em_;
     for (char32_t c : letters_of(text)) {
