@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -156,6 +157,17 @@ Found found_in(const std::string& path) {
     return out;
 }
 
+// Takes away what an app that was killed had not written to its end. A window that is at it now needs far less than an hour.
+void sweep(const std::string& folder) {
+    std::error_code e;
+    for (fs::directory_iterator it(folder, e), end; !e && it != end; it.increment(e)) {
+        std::error_code gone;
+        const auto at = it->last_write_time(gone);
+        const bool old = !gone && fs::file_time_type::clock::now() - at > std::chrono::hours(1);
+        if (old && it->path().filename().string().starts_with(UNDONE)) fs::remove(it->path(), gone);
+    }
+}
+
 Make make_of(paint::Recipe recipe) { return std::make_shared<const paint::Recipe>(std::move(recipe)); }
 
 const Entry* find(const Library::Kept& in, const std::string& id) {
@@ -245,6 +257,7 @@ Shelf::Loaded Shelf::load(const std::vector<Library::Shipped>& shipped) {
     // Without a list, the library is as it came.
     there_ = common_ = Library(shipped).kept();
     if (folder_.empty()) return {Library(shipped), {}};
+    sweep(folder_);
     std::vector<std::string> faults;
     Library library = read(faults);
     common_ = library.kept();
@@ -344,7 +357,6 @@ Library Shelf::read(std::vector<std::string>& faults) {
         if (!known(i) && !taken.contains(names[i])) files[i] = found_in(path_of(names[i]));
     });
     Ids found;
-    int next = 1;
     for (size_t i = 0; i < names.size(); i++) {
         const std::string &name = names[i], stem = fs::path(name).stem().string();
         if (const Seen* same = known(i)) {
@@ -367,23 +379,25 @@ Library Shelf::read(std::vector<std::string>& faults) {
         }
         for (const std::string& what : box.left_out) faults.push_back(name + ": " + what);
         const bool own = name == stem + BRUSH_ENDING && is_id(stem) && box.name.empty() && box.brushes.size() == 1;
-        for (auto& k : box.brushes) {
-            const Make make = make_of(std::move(k.recipe));
-            std::string id = stem;
-            if (!own)
-                do id = "found-" + std::to_string(next++);
-                while (used.contains(id));
-            const Make* ours = shipped(id);
-            const Make origin = k.origin ? make_of(std::move(*k.origin)) : ours ? *ours : make;
-            put(id, make, origin);
-            if (own) {
-                written_[id] = {make, origin, print, stamps[i], box.left_out.empty()};
-            } else {
+        for (size_t n = 0; n < box.brushes.size(); n++) {
+            // A file gives its brushes the same ids in every window, and again if the app is killed before it is put away.
+            const std::string id = own ? stem : "found-" + std::to_string(print) + "-" + std::to_string(n + 1);
+            if (!own) {
                 found.push_back(id);
                 taken_[name].push_back(id);
+                if (used.contains(id)) continue;
             }
+            const Make make = make_of(std::move(box.brushes[n].recipe));
+            const Make* ours = shipped(id);
+            const Make origin = box.brushes[n].origin ? make_of(std::move(*box.brushes[n].origin)) : ours ? *ours : make;
+            put(id, make, origin);
+            if (own) written_[id] = {make, origin, print, stamps[i], box.left_out.empty()};
         }
     }
+    // Those that were here before keep their places.
+    std::erase_if(found, [&](const std::string& id) {
+        return std::any_of(all.sets.begin(), all.sets.end(), [&](const paint::Set& s) { return has(s.brushes, id); });
+    });
     if (!found.empty()) {
         auto set = std::find_if(all.sets.begin(), all.sets.end(), [](const paint::Set& s) { return s.id == "found"; });
         if (set == all.sets.end()) set = all.sets.insert(set, {"found", "Found"});
@@ -536,23 +550,24 @@ void Shelf::write_brush(const Entry& e) {
     written_[e.id] = {e.brush.make, e.origin, print_of(data), stamp_of(path), true};
 }
 
-// Takes away the files of brushes that are gone.
+// Takes away the files of brushes that are gone, or that are as they came with the app again.
 void Shelf::drop_files() {
     std::set<std::string> needed;
     for (const Entry& e : there_.entries)
         if (needs_file(e)) needed.insert(e.id);
     for (auto it = written_.begin(); it != written_.end();) {
-        if (needed.contains(it->first)) {
+        const auto& [id, seen] = *it;
+        if (needed.contains(id)) {
             ++it;
             continue;
         }
-        const std::string path = path_of(it->first + BRUSH_ENDING);
-        if (holds(path, it->second.print)) {
+        const std::string path = path_of(id + BRUSH_ENDING);
+        const bool same = holds(path, seen.print);
+        if (same && seen.whole) {
             std::error_code e;
-            if (it->second.whole) fs::remove(path, e);
-            else move_file(path, free_name(path + ".kept", ""));
+            fs::remove(path, e);
             if (e) fail_with(e.value());
-        }
+        } else if (same || find(there_, id)) make_way(path, std::nullopt);  // else another window has changed what is gone here, so it stays
         it = written_.erase(it);
     }
 }

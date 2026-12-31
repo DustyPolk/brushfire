@@ -97,15 +97,18 @@ Kept together(const Kept& before, const Kept& mine, const Kept& theirs) {
         const auto stays = [&](const std::string& brush) { return !gone.contains(brush) && place_of(brush) == id; };
         const bool changed = here_now.brushes != first.brushes;
         Ids brushes = changed ? woven(here_now.brushes, there_now.brushes, stays) : woven(there_now.brushes, here_now.brushes, stays);
-        // What was found has its place now.
-        if (id == "found" && brushes.empty()) continue;
-        out.sets.push_back({id, !m || (t && m->name == first.name) ? there_now.name : here_now.name, std::move(brushes)});
+        const std::string& name = !m || (t && m->name == first.name) ? there_now.name : here_now.name;
+        // What was found has its place now. A set that somebody gave a name is theirs.
+        if (id == "found" && name == "Found" && brushes.empty()) continue;
+        out.sets.push_back({id, name, std::move(brushes)});
     }
     out.pins = both(before.pins, mine.pins, theirs.pins);
     out.recent = both(before.recent, mine.recent, theirs.recent);
     for (Ids* list : {&out.pins, &out.recent}) std::erase_if(*list, [&](const std::string& id) { return gone.contains(id); });
+    if (out.pins.size() > paint::Library::MOST_PINS) out.pins.resize(paint::Library::MOST_PINS);
     if (out.recent.size() > paint::Library::MOST_RECENT) out.recent.resize(paint::Library::MOST_RECENT);
     out.removed = both(before.removed, mine.removed, theirs.removed);
+    for (const Entry& e : out.entries) std::erase(out.removed, e.id);  // it was changed in the other one, or came back
     return out;
 }
 

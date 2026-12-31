@@ -384,6 +384,31 @@ TEST_CASE("when two windows change the same brush, there are both in the end") {
         }
 }
 
+TEST_CASE("a brush that is reset in one window and changed in the other one is there both ways") {
+    const Folder temp;
+    Opened first(temp.path);
+    const auto change = [](Library& l, float gap) {
+        Recipe r = *l.find("ink")->brush.make;
+        r.spacing = gap;
+        l.change("ink", r);
+    };
+    change(first.library, 0.2f);
+    first.save();
+    Opened a(temp.path), b(temp.path);
+    change(a.library, 0.6f);
+    a.save();
+    b.library.change("ink", *b.library.find("ink")->origin);
+    b.save();
+    for (Opened* o : {&a, &b}) o->renew();
+    for (const Library& l : {a.library, b.library, Opened(temp.path).library}) {
+        CHECK((*l.find("ink")->brush.make == *l.find("ink")->origin));
+        const paint::Set* found = l.set("found");
+        REQUIRE(found);
+        REQUIRE(found->brushes.size() == 1);
+        CHECK(l.find(found->brushes[0])->brush.make->spacing == 0.6f);
+    }
+}
+
 TEST_CASE("a brush that is removed in one window and changed in the other one stays") {
     for (const bool changed_first : {true, false}) {
         CAPTURE(changed_first);
@@ -636,6 +661,57 @@ TEST_CASE("files that somebody put into the folder come into the set Found, and 
     CHECK(fs::exists(temp / "taken/A Set.firebrush"));
     CHECK(fs::exists(temp / "ink-wash.firebrush"));
     CHECK(fs::exists(temp / "notes.txt"));
+}
+
+TEST_CASE("a set Found that got another name stays when it is empty") {
+    const Folder temp;
+    write(temp / "ink-wash.firebrush", brush_file("Wash"));
+    Opened first(temp.path);
+    first.library.rename_set("found", "My inks");
+    first.library.move("ink-wash", "basics", 0);
+    first.save();
+    const std::string mine = first.library.add(named("Mine"), "found");
+    first.save();
+    const Library after = Opened(temp.path).library;
+    CHECK(set_name(after, mine) == "My inks");
+    CHECK(set_name(after, "ink-wash") == set_name(after, "ink"));
+}
+
+TEST_CASE("two windows that each find another file in the folder take in all of the brushes, and each of them once") {
+    const Folder temp;
+    Opened(temp.path).save();
+    const auto pack = [&](const char* file, const char* one, const char* two) {
+        write(temp / file, files::pack_brushes({file, {{named(one), {}}, {named(two), {}}}, {}}));
+    };
+    pack("y.firebrush", "One", "Two");
+    Opened a(temp.path);
+    pack("x.firebrush", "Three", "Four");
+    Opened b(temp.path);
+    for (Opened* o : {&a, &b, &a, &b}) o->save(), o->renew();
+    for (const Library& l : {a.library, b.library, Opened(temp.path).library})
+        for (const char* name : {"One", "Two", "Three", "Four"}) CHECK(count_of(l, name) == 1);
+}
+
+TEST_CASE("a file that was not put away because the app was killed gives its brushes only once") {
+    const Folder temp;
+    write(temp / "x.firebrush", files::pack_brushes({"Theirs", {{named("One"), {}}}, {}}));
+    Opened first(temp.path);
+    first.save();
+    fs::rename(temp / "taken/x.firebrush", temp / "x.firebrush");
+    Opened second(temp.path);
+    CHECK(count_of(second.library, "One") == 1);
+    second.save();
+    CHECK(count_of(Opened(temp.path).library, "One") == 1);
+    CHECK(fs::exists(temp / "taken/x.firebrush"));
+}
+
+TEST_CASE("what an app that was killed had not written to its end is taken away some time later") {
+    const Folder temp;
+    write(temp / ".brushfire-7-1", std::string("half of a brush"));
+    write(temp / ".brushfire-8-1", std::string("another window writes this right now"));
+    fs::last_write_time(temp / ".brushfire-7-1", fs::file_time_type::clock::now() - std::chrono::hours(2));
+    Opened o(temp.path);
+    CHECK(files_in(temp.path) == std::vector<std::string>{".brushfire-8-1"});
 }
 
 TEST_CASE("a damaged list costs no brush, and is kept") {
