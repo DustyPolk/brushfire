@@ -1,4 +1,7 @@
 // What a stamp leaves on a tile.
+#include <latch>
+#include <thread>
+
 #include "doctest.h"
 #include "paint/stamp.hpp"
 #include "paint/turns.hpp"
@@ -350,6 +353,21 @@ TEST_CASE("a round tip looks the same as a picture") {
     }
     CHECK(round_picture(0.5f).get() == round_picture(0.502f).get());  // made once for each percent
     CHECK(round_picture(0.5f).get() != round_picture(0.51f).get());
+}
+
+TEST_CASE("whoever asks for a round tip at the same time gets the same picture") {
+    constexpr size_t THREADS = 4;
+    std::vector<std::vector<Picture>> got(THREADS);
+    std::latch start(THREADS);
+    std::vector<std::thread> threads;
+    for (std::vector<Picture>& mine : got)
+        threads.emplace_back([&] {
+            start.arrive_and_wait();
+            for (int percent = 0; percent <= 100; percent++) mine.push_back(round_picture(float(percent) / 100));
+        });
+    for (std::thread& t : threads) t.join();
+    for (const std::vector<Picture>& other : got)
+        for (size_t percent = 0; percent <= 100; percent++) CHECK(other[percent].get() == round_picture(float(percent) / 100).get());
 }
 
 TEST_CASE("many soft stamps of a picture show no rings") {

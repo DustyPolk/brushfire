@@ -1,6 +1,6 @@
 #include "paint/stamp.hpp"
 
-#include <array>
+#include <vector>
 
 #include "paint/numbers.hpp"
 #include "paint/sample.hpp"
@@ -37,23 +37,34 @@ bool lay_stamp(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, d
     });
 }
 
-Picture round_picture(float hard) {
-    static std::array<Picture, 101> kept;
-    const int percent = int(clamp(hard, 0.0f, 1.0f) * 100 + 0.5f);
-    Picture& out = kept[size_t(percent)];
-    if (out) return out;
-    constexpr int SIDES = 512;
-    constexpr float HALF = SIDES / 2;
-    hard = float(percent) / 100;
+namespace {
+
+constexpr int ROUND = 512;  // pixels on a side of the round picture
+
+std::vector<uint8_t> round_pixels(float hard) {
+    constexpr float HALF = ROUND / 2;
     const Tip tip = tip_of(HALF * HALF / tip_of(HALF, hard).extent, hard);  // so large that it ends at the sides
     std::vector<uint8_t> pixels;
-    for (int y = 0; y < SIDES; y++) for (int x = 0; x < SIDES; x += 8) {
+    for (int y = 0; y < ROUND; y++) for (int x = 0; x < ROUND; x += 8) {
         const F8 ux = float(x) - HALF + MIDDLES, uy = all(float(y) - HALF + 0.5f);
         // Rounded by a pattern of noise, or many soft stamps would show rings.
         const U8 much = cut(falloff(tip, root(ux * ux + uy * uy)) * 255.0f + rough_half(uint32_t(x), uint32_t(y), 0));
         for (int i = 0; i < 8; i++) pixels.push_back(uint8_t(much[i]));
     }
-    return out = std::make_shared<const Gray>(SIDES, SIDES, std::move(pixels), "Round");
+    return pixels;
+}
+
+}  // namespace
+
+Picture round_picture(float hard) {
+    // One for each percent. All of them are there at once, as several threads may ask at the same time. Their pixels come later, see `Gray`.
+    static const std::vector<Picture> kept = [] {
+        std::vector<Picture> out;
+        for (int percent = 0; percent <= 100; percent++)
+            out.push_back(std::make_shared<const Gray>(ROUND, ROUND, [percent] { return round_pixels(float(percent) / 100); }, "Round"));
+        return out;
+    }();
+    return kept[size_t(clamp(hard, 0.0f, 1.0f) * 100 + 0.5f)];
 }
 
 }  // namespace paint
