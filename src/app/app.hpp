@@ -25,6 +25,9 @@ namespace app {
 
 class Studio;
 
+// The color as the canvas has it, 0xBBGGRR, or back.
+constexpr uint32_t swapped(uint32_t rgb) { return (rgb & 255) << 16 | (rgb & 0xff00) | (rgb >> 16 & 255); }
+
 // `Pick` takes up a color from the canvas. A mouse has no button for it, but a pen has a switch.
 enum class Button { Left, Middle, Right, Pick };
 
@@ -148,6 +151,8 @@ public:
     std::string dragged() const;                   // the name of that, or nothing
     bool is_writing() const;                       // letters are text, and no commands
     void choose(uint32_t rgb);
+    void swap_colors() { std::swap(color, second); }
+    paint::Colors colors() const { return {swapped(color.rgb()), swapped(second.rgb())}; }  // as the canvas has them
     void show_all();
 
     paint::Drawing drawing;
@@ -161,6 +166,7 @@ public:
     Outline outline = Outline::Freehand;            // around the next area that is selected
     paint::Joins joins = paint::Joins::New;         // and what becomes of the one that is
     look::Hsv color{0.63, 0, 0};
+    look::Hsv second{0, 0, 1};                      // brushes can vary toward this one
     std::vector<uint32_t> recent;  // the colors that were painted with last
     double w, h, scale;            // the window in units, and how many of its pixels make up a unit
     std::optional<uint64_t> selected_ref;  // the reference image whose handles are shown
@@ -289,7 +295,7 @@ private:
     void harden(double steps);
     void paint_with(look::Hsv c);
     void take_color(const Hand& hand);
-    uint32_t use_color();
+    paint::Colors use_color();
     void remember(uint32_t rgb);
 
     // The library.
@@ -384,9 +390,6 @@ private:
 
 // Looks closer by a factor at what is under a pixel, and stops for a moment where the canvas is as big as life.
 void look_closer(paint::Camera& camera, double factor, double x, double y);
-
-// The color as the canvas has it, 0xBBGGRR, or back.
-constexpr uint32_t swapped(uint32_t rgb) { return (rgb & 255) << 16 | (rgb & 0xff00) | (rgb >> 16 & 255); }
 
 // The name of a file without the folders it is in.
 std::string last_part(const std::string& path);

@@ -56,6 +56,18 @@ void draw_cell(Board& b, const Frame& at, uint32_t rgb, bool lit, bool chosen) {
     } else b.frame(at.x, at.y, at.w, at.h, 2, 1, {WHITE, lit ? 0.85 : 0.22});
 }
 
+// The two colors, the first one in front. A rim of the panel's own color keeps them apart even if they are alike.
+void draw_pair(Board& b, const Frame& at, uint32_t first, uint32_t second, bool lit) {
+    constexpr double SIDE = 20, STEP = 7;
+    auto square = [&](double x, double y, uint32_t rgb) {
+        b.rect(x - 1.5, y - 1.5, SIDE + 3, SIDE + 3, 3, {PANEL});
+        b.rect(x, y, SIDE, SIDE, 2, {rgb});
+        b.frame(x, y, SIDE, SIDE, 2, 1, {WHITE, lit ? 0.9 : 0.45});
+    };
+    square(at.x + 2 + STEP, at.y + 2 + STEP, second);
+    square(at.x + 2, at.y + 2, first);
+}
+
 // The spots of a row, and whether it can be deleted.
 struct RowSpots {
     What row, eye, remove;
@@ -238,10 +250,12 @@ Board BrushesFace::draw(const Font& font) const {
     return b;
 }
 
-ColorsFace ColorsFace::of(const App& a) { return {a.scale, a.color, a.recent, on(a, Panel::Colors), a.brush().make->does == paint::Does::Erase, a.picking}; }
+ColorsFace ColorsFace::of(const App& a) {
+    return {a.scale, a.color, a.second.rgb(), a.recent, on(a, Panel::Colors), a.brush().make->does == paint::Does::Erase, a.picking};
+}
 
 Board ColorsFace::draw(const Font& font) const {
-    Board b = titled(COLORS_H, scale, "Color", hover, font);
+    Board b = titled(COLORS_H, scale, hover == Spot{What::Swap} ? "Swap the two colors (X)" : "Color", hover, font);
     WHEEL.draw(b, color.h);
     draw_marker(b, WHEEL.place_of_hue(color.h));
     draw_marker(b, WHEEL.place_of(color));
@@ -251,6 +265,7 @@ Board ColorsFace::draw(const Font& font) const {
         const size_t i = p.spot.n;
         const double x = p.at.x + 4, y = p.at.y + 4;
         switch (p.spot.what) {
+            case What::Swap: draw_pair(b, p.at, rgb, second, lit); break;
             case What::Eraser:
             case What::Dropper: {
                 const bool rubs = p.spot.what == What::Eraser;

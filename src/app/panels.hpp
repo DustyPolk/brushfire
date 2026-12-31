@@ -36,8 +36,8 @@ enum class What {
     Row, Draws,
     // On the Brushes panel: what opens the library and the studio, and the tip of the tool in the hand.
     Library, Studio, Hard, Flow,
-    // On the Color panel. The little squares are counted.
-    Ring, Triangle, Swatch, Recent, Eraser, Dropper,
+    // On the Color panel. The little squares are counted, and `Swap` is the pair of the two colors.
+    Ring, Triangle, Swatch, Recent, Eraser, Dropper, Swap,
     // On the Layers panel. `Fade` is how well a layer hides what is under it. The last three are parts of a layer's row, by
     // its id.
     NewLayer, Fade, Lock, Clip, Multiply, Merge, Layer, Eye, Delete,

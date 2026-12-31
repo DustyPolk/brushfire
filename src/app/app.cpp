@@ -309,6 +309,7 @@ void App::click(Spot spot) {
         case What::Export: ask_export(); break;
         case What::Eraser: toggle_eraser(); break;
         case What::Dropper: picking = !picking; break;
+        case What::Swap: swap_colors(); break;
         case What::NewLayer: drawing.add_layer(); break;
         case What::Lock: toggle_lock(); break;
         case What::Clip: toggle_clip(); break;
@@ -882,6 +883,7 @@ void App::letter(uint32_t key) {
             break;
         case 'e': toggle_eraser(); break;
         case 'i': picking = !picking; break;
+        case 'x': swap_colors(); break;
         case 's': perfect(); break;
         case 'n': toggle_draws(Draws::Line); break;
         case 'r': toggle_draws(Draws::Rectangle); break;

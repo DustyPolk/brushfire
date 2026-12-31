@@ -54,7 +54,8 @@ Panel Spot::panel() const {
         case What::Swatch:
         case What::Recent:
         case What::Eraser:
-        case What::Dropper: return Panel::Colors;
+        case What::Dropper:
+        case What::Swap: return Panel::Colors;
         case What::NewLayer:
         case What::Fade:
         case What::Lock:
@@ -140,6 +141,8 @@ std::vector<Part> brush_parts(size_t rows) {
 std::vector<Part> color_parts() {
     std::vector<Part> out;
     add_title(out, Panel::Colors);
+    // In a corner that the ring of the wheel leaves free.
+    out.push_back({{What::Swap}, {3, 31, 30, 30}});
     out.push_back({{What::Eraser}, {4, 184, 26, 26}});
     out.push_back({{What::Dropper}, {PANEL_W - 30, 184, 26, 26}});
     for (uint64_t i = 0; i < SWATCHES.size(); i++) out.push_back({{What::Swatch, i}, cell(i, 217)});

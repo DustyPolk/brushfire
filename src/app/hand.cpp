@@ -56,11 +56,10 @@ Touch App::touch(const Hand& hand) const {
 // Which way the hand is from the middle of the window.
 double App::angle_of(const Hand& hand) const { return angle(minus({hand.x, hand.y}, middle())); }
 
-// The color to paint with, as the canvas has it.
-uint32_t App::use_color() {
-    const uint32_t rgb = color.rgb();
-    if (takes_color(*held_brush().make)) remember(rgb);
-    return swapped(rgb);
+// The colors to paint with. The first one is among the recent ones from now on.
+Colors App::use_color() {
+    if (takes_color(*held_brush().make)) remember(color.rgb());
+    return colors();
 }
 
 // Takes up the color under the pointer, the way it looks on the white paper, with the reference images.
@@ -152,7 +151,7 @@ void App::put_down(const Hand& hand, std::optional<Point> from) {
     hold_ = Stroking{};
     Brush b = held_brush();
     library.use(turned_ ? rubber() : in_hand);
-    const uint32_t c = use_color();
+    const Colors c = use_color();
     Touch t = touch(hand);
     if (from) {
         // Nothing is steadied, and no speed tells how hard a mouse presses.

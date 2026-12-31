@@ -896,7 +896,7 @@ void App::open_studio(const std::string& id, const std::string& set) {
     end_naming(true);
     lose_hand();
     space_ = false;
-    studio = std::make_unique<Studio>(std::move(subject), swapped(color.rgb()), w, h, scale);
+    studio = std::make_unique<Studio>(std::move(subject), colors(), w, h, scale);
     point();
 }
 

@@ -65,6 +65,7 @@ struct BrushesFace {
 struct ColorsFace {
     double scale;
     look::Hsv color;
+    uint32_t second;  // 0xRRGGBB
     std::vector<uint32_t> recent;
     std::optional<Spot> hover;
     bool erasing, picking;
