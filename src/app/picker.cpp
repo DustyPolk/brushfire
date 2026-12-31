@@ -73,13 +73,13 @@ std::vector<std::string> picker_words(Picking what, const std::string& start) {
     if (!start.empty()) out.push_back("--filename=" + start + (start.back() == '/' ? " " : ""));
     // Other programs often write their endings in capitals.
     auto filter = [](const std::vector<std::string>& endings) {
-        std::string out;
+        std::string all;
         for (std::string e : endings) {
-            out += " *" + e;
+            all += " *" + e;
             for (char& c : e) c = c >= 'a' && c <= 'z' ? char(c - 'a' + 'A') : c;
-            out += " *" + e;
+            all += " *" + e;
         }
-        return out;
+        return all;
     };
     const std::string images = filter(files::PICTURE_ENDINGS);
     switch (what) {
