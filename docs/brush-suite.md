@@ -148,8 +148,10 @@ the row does not turn over. There is one alpha with each color, `H_a`. `fade(x) 
 went for this stamp, as a part of its width.
 
 - *Taking up.* `K` is the mean of the canvas along a sixteenth, where the tip has paint and no stamp before this one has been. `m` is how much of
-  the way there it meets like that, at most 1. Then `H += (K - H) · m · (1 - fade(step (1 - 0.95 pull)))`. If it carries less paint than it meets,
-  it fills up faster, `m · (1 - fade(2 step))` of the way for a brush with nothing on it. The first stamp takes on all of `K`.
+  the way there it meets like that, at most 1, on the half of the sixteenth where that is more. Then `H += (K - H) · m · (1 - pulled)` with
+  `pulled = fade(step (1 - 0.95 pull))`. If it carries less paint than it meets, it also takes up what it lacks, and gives nothing for that:
+  `H += K · m · (pulled - fade(2 step)) · (1 - H_a / K_a)`. So a brush with nothing on it is nearly full after one and a half widths, and from then
+  on it hardly matters where it was set down. The first stamp takes on all of `K`.
 - *Ink.* `fresh = fade((way (1 - charge) / charge / (8 size))²) · (1 - water)`, so a brush with a charge of 100 % never runs out, and one with 0 has
   no paint. `ink = H + (own - H) · fresh`, where the pull stains the paint of the brush as well: `own = paint + 0.7 pull (H - H_a paint)`.
   `water = dilution + wetness_jitter · sway`, within 0 and 1, in patches: 5 across the stroke, and 1.5 along each width. As long as the

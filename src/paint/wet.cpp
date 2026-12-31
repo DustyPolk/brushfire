@@ -138,17 +138,16 @@ void swap(Load& load, Ink& ink, const Kit& kit, const Stamp& s, double half, boo
     Meeting m;
     meet(m, kit, s, load.across, half, first);
     Rgba seen[LANES] = {};
-    float much[LANES] = {};
+    // A lane that the tip covers only in part has less paint in it, but that changes as fast as any. So the line that meets the most counts.
+    float much[LANES] = {}, together[LANES] = {};
     for (int i = 0; i < LINES; i++) {
         const int lane = i * LANES / LINES;
         const Met here = met(m, i, s, times(load.across, ((i + 0.5) * 2 / LINES - 1) * half), canvas);
         for (size_t c = 0; c < 4; c++) seen[lane][c] += here.color[c] * m.much[i];
-        much[lane] += m.much[i], ink.front[lane] += here.front * LANES / LINES, ink.end[lane] += here.end * LANES / LINES;
+        together[lane] += m.much[i], much[lane] = std::max(much[lane], m.much[i]);
+        ink.front[lane] += here.front * LANES / LINES, ink.end[lane] += here.end * LANES / LINES;
     }
-    for (int i = 0; i < LANES; i++) {
-        if (much[i] > 0) for (float& c : seen[i]) c /= much[i];
-        much[i] *= float(LANES) / LINES;
-    }
+    for (int i = 0; i < LANES; i++) if (much[i] > 0) for (float& c : seen[i]) c /= together[i];
     // Where there is nothing of the tip, as between two hairs, a lane is like the one next to it.
     auto like = [&](int i, int next) {
         if (much[i] <= 0) much[i] = much[next], seen[i] = seen[next], ink.front[i] = ink.front[next], ink.end[i] = ink.end[next];
@@ -158,11 +157,13 @@ void swap(Load& load, Ink& ink, const Kit& kit, const Stamp& s, double half, boo
 
     for (int i = 0; i < LANES; i++) {
         const float has = load.carried.of[3][i], meets = seen[i][3];
-        float part = first ? 1 : s.wet.swaps * much[i];
-        if (!first && meets > has) part += (s.wet.fills * much[i] - part) * (1 - has / meets);
+        const float part = first ? 1 : s.wet.swaps * much[i];
+        // What it lacks it takes up faster, and gives nothing for that. Otherwise the lanes that got less of the first color would lose it
+        // sooner, too, and a brush that is set down at the border of some paint would leave a streak.
+        const float more = !first && meets > has ? (s.wet.fills * much[i] - part) * (1 - has / meets) : 0;
         for (int c = 0; c < 4; c++) {
             float& v = load.carried.of[c][i];
-            v += (seen[i][size_t(c)] - v) * part;
+            v += (seen[i][size_t(c)] - v) * part + seen[i][size_t(c)] * more;
             // It would never get to 0, but to numbers so small that they take the processor many times as long.
             if (v < 1.0e-20f) v = 0;
         }

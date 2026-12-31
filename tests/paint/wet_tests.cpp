@@ -148,6 +148,33 @@ TEST_CASE("wet paint takes color from what it crosses, and drags it along farthe
     }
 }
 
+// The upper half of the brush is on paint right away, and the lower one a little later.
+TEST_CASE("a stroke has no streak of the first color where the brush was set down on it") {
+    Drawing d;
+    fill(d, BLUE, {-60, 0, 30, 50});
+    fill(d, BLUE, {30, 0, 150, 100});
+    fill(d, 0x00ffff, {150, 0, 600, 100});
+    draw(d, mixer(0.9f), 40, RED, {0, 50}, {550, 50});
+    int most = 0;
+    for (int64_t x = 200; x < 550; x++) most = std::max(most, off(d.pixel(x, 40), d.pixel(x, 60)));
+    CHECK(most <= 8);
+}
+
+TEST_CASE("a stroke changes its color as fast at its sides, where the tip is torn, as in its middle") {
+    Recipe r = mixer();
+    r.tip = picture(64, 64, [](double, double y) { return std::abs(y) > 0.93 ? 0.005 : 1.0; });
+    Drawing d;
+    fill(d, BLUE, {-60, 0, 100, 100});
+    fill(d, 0x00ffff, {100, 0, 600, 100});
+    draw(d, r, 64, RED, {0, 50}, {550, 50});
+    for (int64_t y : {21, 79}) {
+        CAPTURE(y);
+        int most = 0;
+        for (int64_t x = 100; x < 500; x++) most = std::max(most, off(d.pixel(x, y), d.pixel(x, 50)));
+        CHECK(most <= 8);
+    }
+}
+
 TEST_CASE("a brush without paint mixes what is there, and leaves as much of it as there was") {
     Drawing d;
     fill(d, RED, {0, 0, 150, 300});
@@ -367,6 +394,6 @@ TEST_CASE("a wet stroke is the same with every compiler") {
         draw(d, r, 40, 0x2080e0, {-60, 20}, {240, 110});
         return hash_of(d);
     };
-    CHECK(print(Glaze::UniformBlending, [](Recipe&) {}) == 7779339751519497394u);
-    CHECK(print(Glaze::IntenseBlending, [](Recipe& r) { r.tip = {}, r.roundness = 1, r.grade = -0.5f, r.hard = 0.5f; }) == 1733123611087418615u);
+    CHECK(print(Glaze::UniformBlending, [](Recipe&) {}) == 18309130451720460663u);
+    CHECK(print(Glaze::IntenseBlending, [](Recipe& r) { r.tip = {}, r.roundness = 1, r.grade = -0.5f, r.hard = 0.5f; }) == 10247867595830607892u);
 }
