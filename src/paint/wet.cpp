@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <utility>
 
 #include "paint/numbers.hpp"
 #include "paint/sample.hpp"
@@ -54,11 +55,11 @@ private:
 // How far a round tip goes from its middle, if so much of its shoulder counts. One of a single pixel has no shoulder.
 float reach_of(const Tip& t, float part) { return std::max(t.core + part * t.shoulder, t.half); }
 
-// Half the sides of the picture of a tip, on the canvas.
+// The way on the canvas from the middle of a tip to the right end of what is on its picture, and to the lower one.
 struct Sides { Point right, down; };
-Sides sides_of(const Turned& t) {
+Sides sides_of(const Kit& kit, const Turned& t) {
     const double xx = double(t.xx), xy = double(t.xy), yx = double(t.yx), yy = double(t.yy), whole = xx * yy - xy * yx;
-    return {{yy / whole, -yx / whole}, {-xy / whole, xx / whole}};
+    return {times({yy, -yx}, double(kit.across) / whole), times({-xy, xx}, double(kit.down) / whole)};
 }
 
 // How strong a stamp is along each line, and how much of what each step meets there no stamp before it has touched.
@@ -71,7 +72,7 @@ struct Meeting {
 
 void meet(Meeting& m, const Kit& kit, const Stamp& s, Point across, double half, bool first) {
     const Wet& wet = s.wet;
-    const Sides sides = kit.tip ? sides_of(s.tip) : Sides{};
+    const Sides sides = kit.tip ? sides_of(kit, s.tip) : Sides{};
     m.front = kit.tip ? std::abs(dot(sides.right, wet.along)) + std::abs(dot(sides.down, wet.along)) : double(s.round.extent);
     // The stamps before this one were on the same place some rows farther on. With a small gap several of them come to one row.
     const double rough = std::max(2 * m.front / STEPS, 0.5), gap = double(wet.gap);
@@ -193,7 +194,7 @@ Ink take_up(Load& load, const Kit& kit, const Stamp& stamp, const Canvas& canvas
     load.across = across, load.down = true;
     double half = double(reach_of(stamp.round, 1.7f));
     if (kit.tip) {
-        const Sides sides = sides_of(stamp.tip);
+        const Sides sides = sides_of(kit, stamp.tip);
         half = length({dot(sides.right, across), dot(sides.down, across)});
     }
 
@@ -271,8 +272,8 @@ Afar from_afar(const Stamp& s, const Canvas& canvas) {
 bool blur(const Planes& to, Patch on, const Kit& kit, const Stamp& s, const Afar& afar, double ox, double oy) {
     Turned lies = s.tip;
     if (!kit.tip) lies.xx = lies.yy = 1 / reach_of(s.round, 1.2f);
-    for (float* side : {&lies.xx, &lies.yx}) {
-        const float k = 1 / (1 + s.wet.blur * std::sqrt(side[0] * side[0] + side[1] * side[1]));
+    for (const auto& [side, part] : {std::pair{&lies.xx, kit.across}, std::pair{&lies.yx, kit.down}}) {
+        const float k = 1 / (part + s.wet.blur * std::sqrt(side[0] * side[0] + side[1] * side[1]));
         side[0] *= k, side[1] *= k;
     }
     const float goal = goal_of(kit, s), last = float(afar.many - 1), step = float(1 / afar.size), middle = float(s.x - ox);

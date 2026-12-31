@@ -121,6 +121,19 @@ double softness(const Copies& c) {
     return steps > 0 ? 6 * half_way / steps / level->w : 1;
 }
 
+// How far from its middle the picture of a tip has anything at all, as a part of half its width. Most have nothing in their corners.
+// Between two texels it goes evenly, so each of them counts as far as to the middles of those around it.
+double far_of(const Copies& c) {
+    const auto level = std::find_if(c.levels.begin(), c.levels.end(), [](const Copies::Level& l) { return l.w <= 64; });
+    const double half = level->w / 2.0;
+    double most = 0;
+    for (int y = 0; y < level->h; y++) for (int x = 0; x < level->w; x++) {
+        const Point corner{std::abs(x + 0.5 - half) + 1, std::abs(y + 0.5 - half) + 1};
+        if (level->first()[y * level->stride + x] > 0) most = std::max(most, dot(corner, corner));
+    }
+    return std::sqrt(most) / half;
+}
+
 }  // namespace
 
 // What the stamps on one place have in common. Only chance tells them apart.
@@ -178,6 +191,7 @@ void Walker::take_tip(const Seen& seen) {
         picture_ = is_.tip;
         const float longer = float(std::max(picture_->w(), picture_->h()));
         across_ = float(picture_->w()) / longer, down_ = float(picture_->h()) / longer;
+        far_ = far_of(picture_->tip());
     } else if (flat_) {
         // Its shoulder goes beyond the radius. So the two are laid over each other where both are a quarter as strong as
         // in the middle.
@@ -193,7 +207,15 @@ void Walker::take_tip(const Seen& seen) {
 void Walker::take_strength(float opacity) {
     strength_ = opacity;
     const float radius = widened(is_, size_ / 2, 90);
-    reach_ = picture_ ? 0.75f + std::hypot(std::max(radius * across_, 0.5f), std::max(radius * down_, 0.5f)) * sides_ : tip_of(radius, hard_).extent;
+    auto half = [&](float part) { return double(std::max(radius, 0.5f / part) * sides_); };
+    reach_ = picture_ ? extent_of(half(across_), half(down_)) : tip_of(radius, hard_).extent;
+}
+
+// Of a stamp, if the sides of the picture are so far from its middle. A few places are added, as smaller copies are less sharp.
+float Walker::extent_of(double w, double h) const {
+    if (!is_.tip) return 0.75f + float(std::max(w, h));
+    const double half = 1.0 / std::max(picture_->w(), picture_->h());  // of a texel, as it goes evenly from one to the next
+    return float(std::min(0.75 + length({w * (double(across_) + half), h * (double(down_) + half)}), 4 + std::max(w, h) * far_));
 }
 
 void Walker::take_grain() {
@@ -247,7 +269,7 @@ bool Walker::is_plain() const {
 Kit Walker::kit() const {
     Kit k;
     k.glaze = is_.glaze;
-    if (picture_) k.tip = &picture_->tip();
+    if (picture_) k.tip = &picture_->tip(), k.across = std::min(across_, float(far_)), k.down = std::min(down_, float(far_));
     if (picture_ && has_rim()) k.depth = &picture_->depth();
     if (is_.grain_moves) k.grain = weave_.grain, k.cut = is_.grain_cut, k.grain_gain = weave_.gain, k.grain_lift = weave_.lift;
     return k;
@@ -476,7 +498,7 @@ void Walker::add(const Here& h, uint32_t number, int halvings, std::vector<Stamp
     Nib n = h.nib;
     if (is_.size_jitter > 0) n.radius *= 1 - is_.size_jitter * chance(seed_, number, Luck::Size);
     if (is_.opacity_jitter > 0) n.opacity *= 1 - is_.opacity_jitter * chance(seed_, number, Luck::Opacity);
-    if (n.radius <= 0) return;
+    if (n.radius <= 0 || far_ <= 0) return;  // the picture of a tip can be all black
     if (is_.does != Does::Blend && (n.flow <= 0 || n.opacity <= 0)) return;
 
     Stamp& s = out.emplace_back();
@@ -534,7 +556,7 @@ void Walker::turn_tip(Stamp& s, const Here& h, float radius, uint32_t number) co
         turn(xx, xy), turn(yx, yy);
     }
     s.tip = {float(xx), float(xy), float(yx), float(yy)};
-    s.extent = 0.75f + float(is_.tip ? std::hypot(w * double(across_), t * double(down_)) : std::max(w, t));
+    s.extent = extent_of(w, t);
 }
 
 void Walker::put_grain(Stamp& s, const Here& h, uint32_t number) const {

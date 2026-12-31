@@ -354,9 +354,11 @@ void Stroke::work_off(bool paints) {
     if (!paints) for (Side& s : sides_) s.settled = s.stamps.size();
     if (in_turn()) lay_in_turn(0, sides_[0].settled);
     std::vector<Job> jobs;
-    double pixels = 0;
-    for (const Side& s : sides_)
-        for (const Stamp& stamp : s.stamps) pixels += 4 * double(stamp.extent) * double(stamp.extent);
+    double pixels = 0, largest = 0;
+    for (const Side& s : sides_) for (const Stamp& stamp : s.stamps) {
+        const double box = 4 * double(stamp.extent) * double(stamp.extent);
+        pixels += s.kit.tip ? 2 * box : box, largest = std::max(largest, box);  // it takes longer to read a picture
+    }
     for (auto& [k, c] : covers_) {
         const bool shut = c.within && c.within->much == Stencil::Much::None;  // what lies there is only taken up
         if (shut) c.dirty = NOTHING;
@@ -373,7 +375,8 @@ void Stroke::work_off(bool paints) {
     }
     auto each_job = [&](auto f) {
         auto one = [&](size_t i) { f(jobs[i]); };
-        if (pixels > MUCH) share_out(jobs.size(), one);
+        // Stamps that go in turn are not laid here. So there is only one time to go over all that is under them.
+        if (in_turn() ? largest > MUCH_WET : pixels > MUCH) share_out(jobs.size(), one);
         else for (size_t i = 0; i < jobs.size(); i++) one(i);
     };
     if (in_turn()) {

@@ -100,6 +100,10 @@ TEST_CASE("the pixels of a stroke do not depend on which pictures of it were sho
         r.attack = 1, r.lateral_jitter = 0, r.linear_jitter = 0, r.count = 1;
     }
     SUBCASE("mixing and spraying") { r = everything_wet(), r.sprays = true; }
+    SUBCASE("wet paint that runs around a tip much narrower than its square") {
+        r = {}, r.glaze = Glaze::UniformBlending, r.blur = 0.6f, r.roundness = 0.4f;
+        r.tip = picture(6, 64, [](double, double) { return 1.0; });
+    }
     SUBCASE("spraying") { r.sprays = true; }
     SUBCASE("light glaze") { r.glaze = Glaze::Light; }
     SUBCASE("a still grain") { r.grain_moves = false, r.grain_cut = Cut::LinearHeight; }
@@ -580,6 +584,20 @@ TEST_CASE("nothing breaks, however fast, far away, large, small or light a strok
         CHECK(double(b.x1) < o.to.x + 2500);
         CHECK(double(b.y1 - b.y0) < 5000);
         if (print_of(d.layer().sheet) != before) d.undo();
+        CHECK(print_of(d.layer().sheet) == before);
+    }
+}
+
+TEST_CASE("a tip whose picture is all black leaves nothing") {
+    std::vector<Recipe> brushes(3);
+    brushes[1].glaze = Glaze::UniformBlending, brushes[1].blur = 1;
+    brushes[2].does = Does::Blend;
+    for (Recipe& r : brushes) {
+        r.tip = picture(20, 10, [](double, double) { return 0.0; });
+        Drawing d;
+        underpaint(d);
+        const Print before = print_of(d.layer().sheet);
+        draw(d, r, 40, {{0, 0}, {60, 90}, {200, 60}});
         CHECK(print_of(d.layer().sheet) == before);
     }
 }

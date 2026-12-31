@@ -356,6 +356,6 @@ TEST_CASE("a wet stroke is the same with every compiler") {
         draw(d, r, 40, 0x2080e0, {-60, 20}, {240, 110});
         return hash_of(d);
     };
-    CHECK(print(Glaze::UniformBlending, [](Recipe&) {}) == 9456994078912553505u);
+    CHECK(print(Glaze::UniformBlending, [](Recipe&) {}) == 7779339751519497394u);
     CHECK(print(Glaze::IntenseBlending, [](Recipe& r) { r.tip = {}, r.roundness = 1, r.grade = -0.5f, r.hard = 0.5f; }) == 1733123611087418615u);
 }

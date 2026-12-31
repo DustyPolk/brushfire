@@ -121,6 +121,7 @@ private:
     Tip round_of(float radius) const;
     double angle_of(const Here& h, uint32_t number) const;
     void turn_tip(Stamp& s, const Here& h, float radius, uint32_t number) const;
+    float extent_of(double w, double h) const;
     void put_grain(Stamp& s, const Here& h, uint32_t number) const;
     void put_ink(Stamp& s, const Here& h, uint32_t number) const;
     void put_strength(Stamp& s, const Here& h) const;
@@ -135,6 +136,7 @@ private:
     Picture picture_;                   // of the tip, none for a round one that is never flattened
     float sides_ = 1;                   // how far the sides of the picture are from its middle, as a part of the radius
     float across_ = 1, down_ = 1;       // how much of a square the picture takes up
+    double far_ = 1;                    // and how far from its middle it has anything, as a part of the way to its sides
     double angle_ = 0;                  // of the tip, before the way or the pen turn it
     double turned_ = 0;                 // how far the canvas is turned on the screen, for a tip that stays upright there
     bool mirrored_ = false;             // and whether it is mirrored before that

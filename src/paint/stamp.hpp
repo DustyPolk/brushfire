@@ -33,7 +33,7 @@ struct Wet {
 
 struct Stamp {
     double x = 0, y = 0;   // its middle, on the canvas
-    float extent = 0;      // nothing of it is farther from there than this, in places
+    float extent = 0;      // next to nothing of it is farther from there than this, in places
     Tip round;             // what it looks like if the brush has no picture
     Turned tip;            // or how the picture lies there. The sides of a picture are 1 from its middle
     float flow = 1;        // how much of the way to the opacity it goes
@@ -58,6 +58,7 @@ struct Kit {
     const Copies* grain = nullptr; // only one that goes along with the stamps
     Cut cut = Cut::Multiply;       // what that does to them
     float grain_gain = 1, grain_lift = 0;  // its brightness and contrast: each of its numbers times this, and so much more
+    float across = 1, down = 1;    // how far from its middle the tip has anything to the sides and up and down. The sides of its picture are at 1
 };
 
 // The planes that a brush needs of a tile, AREA numbers each.
