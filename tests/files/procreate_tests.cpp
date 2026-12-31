@@ -520,7 +520,9 @@ TEST_CASE("the pictures of a file get 512 MB, and the brushes that would need mo
     for (int i = 100; i < 231; i++) {
         const std::string name = std::to_string(i);
         grain.push_back(0);  // behind the end of the picture, so that it is another file
-        for (Part& p : parts(name + "/", {{"name", {name}}}, i < 230 ? std::vector<Part>{{"Grain.png", grain}} : std::vector<Part>{})) all.push_back(std::move(p));
+        std::vector<Part> pictures;
+        if (i < 230) pictures.push_back({"Grain.png", grain});
+        for (Part& p : parts(name + "/", {{"name", {name}}}, pictures)) all.push_back(std::move(p));
     }
     const Box box = opened(zip(all));
     CHECK(box.brushes.size() == 129);

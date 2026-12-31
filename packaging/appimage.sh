@@ -29,7 +29,7 @@ echo "== What it takes"
 export DEBIAN_FRONTEND=noninteractive
 apt-get -qq update
 apt-get -qq install -y --no-install-recommends g++ cmake ninja-build pkg-config ca-certificates curl file desktop-file-utils \
-    libpng-dev libwebp-dev libzstd-dev fonts-noto-core \
+    libpng-dev libwebp-dev zlib1g-dev libzstd-dev fonts-noto-core \
     libwayland-dev wayland-protocols libdecor-0-dev libxkbcommon-dev libegl-dev libgles-dev libgl-dev libdbus-1-dev \
     libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev >"$work/apt.log" 2>&1 ||
     { tail -20 "$work/apt.log"; exit 1; }

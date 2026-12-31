@@ -1,6 +1,7 @@
 // A line that the user bends: what comes out for each number from 0 to 1.
 #pragma once
 
+#include <cstddef>
 #include <vector>
 
 namespace paint {
