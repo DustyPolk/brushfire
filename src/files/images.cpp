@@ -17,6 +17,8 @@
 
 namespace files {
 
+extern thread_local size_t stb_most;  // see stb.cpp
+
 namespace {
 
 constexpr uint64_t MOST_PIXELS = 32'000'000, LONGEST = 1 << 24;  // stb_image reads no longer side
@@ -55,6 +57,8 @@ Image decode_stb(std::span<const uint8_t> b) {
     int w = 0, h = 0, n = 0;
     if (!stbi_info_from_memory(b.data(), int(b.size()), &w, &h, &n)) damaged();
     Image out = sized(uint64_t(std::max(w, 0)), uint64_t(std::max(h, 0)));
+    // Up to 8 bytes for each pixel and some for each row, or all of the file. Room is doubled when it is not enough.
+    stb_most = 2 * std::max(8 * size_t(w) * size_t(h) + 16 * (size_t(w) + size_t(h)), b.size()) + 4096;
     int dw = 0, dh = 0;
     std::unique_ptr<uint8_t, void (*)(void*)> px(stbi_load_from_memory(b.data(), int(b.size()), &dw, &dh, &n, 4), stbi_image_free);
     if (px && (dw != w || dh != h)) damaged();
@@ -217,19 +221,6 @@ Bytes encode_gray_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
     Bytes out(size);
     if (!png_image_write_to_memory(&image, out.data(), &size, 0, pixels.data(), 0, nullptr)) throw BadFile("a picture could not be written");
     out.resize(size);
-    return out;
-}
-
-GrayImage decode_gray_png(std::span<const uint8_t> bytes, size_t most) {
-    png_image image{};
-    image.version = PNG_IMAGE_VERSION;
-    if (!png_image_begin_read_from_memory(&image, bytes.data(), bytes.size())) damaged();
-    const std::unique_ptr<png_image, void (*)(png_image*)> held(&image, png_image_free);
-    if (uint64_t(image.width) * image.height > most) throw BadFile("the image is too large");
-    image.format = PNG_FORMAT_GRAY;
-    GrayImage out{image.width, image.height, {}};
-    out.pixels.resize(size_t(out.w) * out.h);
-    if (!png_image_finish_read(&image, nullptr, out.pixels.data(), 0, nullptr)) damaged();
     return out;
 }
 

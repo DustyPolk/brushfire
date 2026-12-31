@@ -251,6 +251,9 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
 - Of any file that comes in, a name is one line of at most 200 letters, and a note has at most 4000. The rest is cut off, and control characters
   become spaces. So whatever was read can be written, and read again.
 - Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.
+  In a file of ours the 512 MB are what its pictures take in the end. To get them at most 2 GB are unpacked: a small file can point to the same
+  picture under thousands of names, and a small PNG file can go on for gigabytes behind its last row. So each picture is unpacked once, and only as
+  far as it has rows.
   The tip of a brush of another program, or one from a picture, has at most 1024 px a side, as no stamp is wider than 500 px. In files of Photoshop
   only what stays of the pictures counts, up to 256 MB, as each of them is made smaller before the next one is read.
 

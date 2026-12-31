@@ -1,5 +1,8 @@
 // Whether images of all kinds are read as they should be.
 #include <malloc.h>
+#include <zlib.h>
+
+#include <chrono>
 
 #include "doctest.h"
 #include "samples.hpp"
@@ -18,6 +21,44 @@ const Bytes GIF = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0x80, 0, 0, 255, 0,
 const Bytes QOI = {'q', 'o', 'i', 'f', 0, 0, 0, 2, 0, 0, 0, 1, 4, 0, 0xfe, 255, 0, 0, 0xff, 0, 0, 255, 128, 0, 0, 0, 0, 0, 0, 0, 1};
 const Bytes BMP = {'B', 'M', 62, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 24, 0, 0,
                    0,   0,   0,  0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0};
+
+void put(Bytes& to, uint32_t number) {
+    for (int i = 3; i >= 0; i--) to.push_back(uint8_t(number >> (8 * i)));
+}
+void put_part(Bytes& to, std::string_view name, const Bytes& data) {
+    put(to, uint32_t(data.size()));
+    Bytes whole = bytes(name);
+    whole.insert(whole.end(), data.begin(), data.end());
+    to.insert(to.end(), whole.begin(), whole.end());
+    put(to, uint32_t(crc32_z(0, whole.data(), whole.size())));
+}
+
+// A PNG file of one pixel with the value 77, gray (0) or colored (6). Behind it are so many MB of nothing.
+Bytes endless_png(uint8_t kind, size_t megabytes) {
+    z_stream z{};
+    REQUIRE(deflateInit(&z, Z_BEST_COMPRESSION) == Z_OK);
+    const auto packed = [&](Bytes data, int how) {
+        Bytes out(1 << 16);
+        z.next_in = data.data(), z.avail_in = uInt(data.size());
+        z.next_out = out.data(), z.avail_out = uInt(out.size());
+        deflate(&z, how);
+        out.resize(out.size() - z.avail_out);
+        return out;
+    };
+    Bytes data = packed({0, 77, 0, 0, 0}, Z_FULL_FLUSH);  // the first byte of a row says how it is written down
+    const Bytes nothing = packed(Bytes(1 << 20), Z_FULL_FLUSH);  // it does not go by what was before, so it can be repeated
+    for (size_t i = 0; i < megabytes; i++) data.insert(data.end(), nothing.begin(), nothing.end());
+    const Bytes end = packed({}, Z_FINISH);
+    data.insert(data.end(), end.begin(), end.end());
+    deflateEnd(&z);
+    Bytes out = bytes("\x89PNG\r\n\x1a\n"), head;
+    put(head, 1), put(head, 1);
+    head.insert(head.end(), {8, kind, 0, 0, 0});
+    put_part(out, "IHDR", head);
+    put_part(out, "IDAT", data);
+    put_part(out, "IEND", {});
+    return out;
+}
 
 }  // namespace
 
@@ -65,6 +106,42 @@ TEST_CASE("what cannot be read is told, before any room is taken for it") {
     CHECK(why(qoi) == "the image is too large");
     const Bytes png = tiny_png(9, 9, 9, 9);
     for (size_t n = 8; n < png.size() - 12; n++) CHECK(why(Bytes(png.begin(), png.begin() + std::ptrdiff_t(n))) == "the image is damaged");
+}
+
+TEST_CASE("a small image that would take gigabytes is refused") {
+    CHECK((files::decode_image(endless_png(6, 0)).image.pixels == Bytes{77, 0, 0, 0}));
+    CHECK(why(endless_png(6, 1024)) == "the image is damaged");
+}
+
+TEST_CASE("what comes behind the last row of a gray picture takes no time") {
+    const Bytes png = endless_png(0, 16'384);
+    const auto start = std::chrono::steady_clock::now();
+    CHECK((files::decode_gray_png(png, 1).pixels == Bytes{77}));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+}
+
+TEST_CASE("gray pictures of any size come back") {
+    for (const auto& [w, h] : {std::pair{1u, 1u}, {1u, 70u}, {70u, 1u}, {33u, 21u}, {1024u, 700u}}) {
+        Bytes noise(size_t(w) * h), slope(noise.size()), dots(noise.size());
+        for (size_t i = 0; i < noise.size(); i++) {
+            const size_t x = i % w, y = i / w;
+            noise[i] = uint8_t(i * i * 2654435761u >> 11);
+            slope[i] = uint8_t(x + 2 * y);
+            dots[i] = x % 7 < 3 && y % 7 < 3 ? 255 : 0;
+        }
+        for (const Bytes& pixels : {noise, slope, dots}) {
+            const files::GrayImage back = files::decode_gray_png(files::encode_gray_png(w, h, pixels), noise.size());
+            CHECK(back.w == w);
+            CHECK(back.h == h);
+            CHECK((back.pixels == pixels));
+        }
+    }
+}
+
+TEST_CASE("a colored picture is read as a gray one, as dark as it can be seen through") {
+    const Bytes png = files::encode_png(2, 2, Bytes{255, 255, 255, 255, 255, 0, 0, 255, 255, 255, 255, 100, 9, 9, 9, 0});
+    CHECK((files::decode_gray_png(png, 4).pixels == Bytes{255, 76, 100, 0}));
+    CHECK(fault([&] { files::decode_gray_png(png, 3); }) == "the image is too large");
 }
 
 TEST_CASE("what is missing of a damaged image is the same every time, and not what was in memory before") {

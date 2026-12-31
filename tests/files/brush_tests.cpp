@@ -1,4 +1,6 @@
 // Our own brush files: that brushes come back as they were, and that no broken file does harm.
+#include <zlib.h>
+
 #include <chrono>
 #include <random>
 
@@ -192,6 +194,34 @@ TEST_CASE("pictures that would take more than 512 MB are refused") {
     for (int i = 0; i < 130; i++) list += std::string(i ? "," : "") + R"({"tip": {"file": "p", "name": ")" + std::to_string(i) + "\"}}";
     const Bytes png = encode_gray_png(2048, 2048, Bytes(2048 * 2048, 0));
     CHECK(fault([&] { unpack_brushes(file_of(R"({"brushfire": 1, "brushes": [)" + list + "]}", {{"p", png}})); }) == "its pictures are too big");
+}
+
+TEST_CASE("a picture is unpacked once, however many names it goes by") {
+    // One pixel, and 60 MB that nobody needs. The ZIP file makes them small.
+    Bytes png = encode_gray_png(1, 1, Bytes{200}), ballast{'z', 'z', 'Z', 'z'};
+    ballast.resize(60 << 20);
+    const uint32_t size = uint32_t(ballast.size() - 4), sum = uint32_t(crc32_z(0, ballast.data(), ballast.size()));
+    for (int i = 0; i < 4; i++) ballast.insert(ballast.begin() + i, uint8_t(size >> (24 - 8 * i))), ballast.push_back(uint8_t(sum >> (24 - 8 * i)));
+    png.insert(png.begin() + 33, ballast.begin(), ballast.end());  // behind the size of the picture
+    std::string list;
+    for (int i = 0; i < 500; i++) list += std::string(i ? "," : "") + R"({"tip": {"file": "p", "name": ")" + std::to_string(i) + "\"}}";
+    const auto start = std::chrono::steady_clock::now();
+    const Box box = unpack_brushes(file_of(R"({"brushfire": 1, "brushes": [)" + list + "]}", {{"p", png}}));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
+    CHECK(box.brushes[499].recipe.tip->name() == "499");
+    CHECK(box.brushes[499].recipe.tip->pixels() == Bytes{200});
+}
+
+TEST_CASE("a small file cannot keep the program busy with many pictures that break off") {
+    Bytes png = encode_gray_png(4, 4, Bytes(16, 200));
+    for (size_t at : {16u, 20u}) png[at] = 0, png[at + 1] = 0, png[at + 2] = 0x20, png[at + 3] = 0;  // 8192 on each side
+    std::string list;
+    std::vector<Part> pictures;
+    for (int i = 0; i < 100; i++) {
+        pictures.push_back({std::to_string(i), png});
+        list += std::string(i ? "," : "") + R"({"tip": {"file": ")" + std::to_string(i) + "\"}}";
+    }
+    CHECK(fault([&] { unpack_brushes(file_of(R"({"brushfire": 1, "brushes": [)" + list + "]}", pictures)); }) == "its pictures are too big");
 }
 
 TEST_CASE("a file that is not one of ours is refused with a reason") {

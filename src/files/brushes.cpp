@@ -22,6 +22,7 @@ constexpr size_t MOST_BRUSHES = 512;
 // gets 48 MB long. So whatever was read can be written, and read again.
 constexpr size_t MOST_TEXT = 64u << 20;
 constexpr size_t MOST_UNPACKED = 512u << 20;  // all pictures of a file together
+constexpr size_t MOST_WORK = 2048u << 20;     // bytes and pixels that are unpacked to get them
 constexpr size_t MOST_PICTURE = 64u << 20;    // bytes or pixels of one that comes in, before it is made smaller
 
 [[noreturn]] void damaged() { throw BadFile("it is damaged"); }
@@ -165,23 +166,34 @@ private:
             return paint::Picture{};
         };
         if (!zip_.has(file)) return leave("is missing");
-        GrayImage image;
+        const paint::Picture& its = unpacked(file, name);
+        if (!its) return leave("could not be read");
+        take_room(room_, its->pixels().size());
+        paint::Picture& made = made_[{file, name}] = its;
+        if (its->name() != name) made = std::make_shared<const paint::Gray>(its->w(), its->h(), its->pixels(), name);
+        return made;
+    }
+
+    // The picture in one part of the file, which is unpacked once, whatever names it goes by. None if it cannot be read.
+    const paint::Picture& unpacked(const std::string& file, const std::string& name) {
+        const auto [at, is_new] = unpacked_.try_emplace(file);
+        if (!is_new) return at->second;
+        // Many parts may lie at the same place of the file, so the work has an end as well. Each counts as the biggest until its size is known,
+        // and a damaged one does so for good.
+        take_room(work_, std::min(zip_.size_of(file), MOST_PICTURE) + MOST_PICTURE);
         try {
-            if (broken_.contains(file)) return leave("could not be read");
-            image = decode_gray_png(zip_.read(file, MOST_PICTURE), MOST_PICTURE);
-        } catch (const BadFile&) {
-            broken_.insert(file);  // so that a file full of names for it does not try it again and again
-            return leave("could not be read");
-        }
-        take_room(room_, image.pixels.size());
-        return made_[{file, name}] = picture_of(image.w, image.h, std::move(image.pixels), name);
+            GrayImage image = decode_gray_png(zip_.read(file, MOST_PICTURE), MOST_PICTURE);
+            work_ += MOST_PICTURE - image.pixels.size();
+            at->second = picture_of(image.w, image.h, std::move(image.pixels), name);
+        } catch (const BadFile&) {}
+        return at->second;
     }
 
     const Zip& zip_;
     std::vector<std::string>& left_out_;
-    std::map<std::pair<std::string, std::string>, paint::Picture> made_;
-    std::set<std::string> broken_;
-    size_t room_ = MOST_UNPACKED;
+    std::map<std::string, paint::Picture> unpacked_;
+    std::map<std::pair<std::string, std::string>, paint::Picture> made_;  // by the part of the file and the name
+    size_t work_ = MOST_WORK, room_ = MOST_UNPACKED;
 };
 
 bool is_ours(std::span<const uint8_t> data) { return is_zip(data) && Zip(data).has(LIST); }
