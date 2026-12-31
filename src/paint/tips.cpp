@@ -419,6 +419,29 @@ Field grass() {
     return fitted(f);
 }
 
+// Two leaves on a piece of a twig, one to each side. The piece is short and in the middle, so that a row of them follows a bend as
+// one twig, with leaves all along it.
+Field twig() {
+    constexpr float LONG = 0.8f;  // of a leaf, in halves of the picture
+    Field f;
+    line(f, {{0.3 * WIDE, HALF}, 8, 1}, {{0.66 * WIDE, HALF}, 8, 1}, 1.5f);
+    for (const float side : {-1.0f, 1.0f}) {
+        const Point way = heading(double(side) / 8), from{side < 0 ? -0.5 : -0.2, 0}, base = plus(from, times(way, 0.14));
+        line(f, {plus(MIDDLE, times(from, HALF)), 7, 1}, {plus(MIDDLE, times(base, HALF)), 5, 1}, 1.5f);
+        const float wx = float(way.x), wy = float(way.y), strength = side < 0 ? 1.0f : 0.85f;
+        each(f, [&](float& v, float x, float y, size_t) {
+            const float dx = x - float(base.x), dy = y - float(base.y), along = (dx * wx + dy * wy) / LONG, t = held(along);
+            // It bends toward the way of the twig, and lies over it with a gap around.
+            const float across = std::abs((dy * wx - dx * wy) * side / LONG - 0.3f * t * (1 - t));
+            const float half = 0.52f * std::sqrt(t) * (1 - t) * (1 + 0.6f * t), in = (half - across - std::abs(along - t)) * LONG * HALF;
+            const float place = (t - across * 0.8f) * 7, part = std::abs(place - std::floor(place) - 0.5f) * 2;
+            const float middle_vein = eased(0.034f - 0.012f * t, 0.008f, across), veins = eased(0.75f, 0.95f, part) * eased(0.95f, 0.8f, t);
+            v = std::max(v * (1 - held(in + 3.5f)), held(in + 0.5f) * strength * (1 - 0.55f * std::max(middle_vein, 0.5f * veins)));
+        });
+    }
+    return fitted(f);
+}
+
 // Billows in heaps, the lower ones in front. Light falls on them from above: there they are thick and have an edge, and further
 // down what is behind shows through. So a single color gives a cloud that looks round.
 Field cloud() {
@@ -518,6 +541,43 @@ Field cracks() {
     return fitted(f);
 }
 
+// A piece of a long crack, half as long as the picture is wide, so that one goes on where the other stops. The smaller cracks reach
+// further and hide that. With this seed the weight is in the middle as it is, and one of them just reaches a side. It must not be
+// moved, or the pieces would not meet when they are mirrored.
+Field crack_line() {
+    Dice dice(4293541);
+    // Each piece of the way gets a corner in its middle, again and again.
+    std::vector<Point> way = {{0.26 * WIDE, HALF}, {0.74 * WIDE, HALF}};
+    for (int level = 0; level < 4; level++) {
+        std::vector<Point> finer;
+        for (size_t i = 0; i + 1 < way.size(); i++) {
+            const Point step = minus(way[i + 1], way[i]);
+            const float along = 0.5f + 0.12f * dice.swing(), off = (level == 0 ? 0.08f : 0.17f) * dice.swing();
+            finer.push_back(way[i]);
+            finer.push_back({way[i].x + step.x * along - step.y * off, way[i].y + step.y * along + step.x * off});
+        }
+        finer.push_back(way.back());
+        way = std::move(finer);
+    }
+    constexpr float END = 6;  // It is as wide at both ends, so that the pieces meet.
+    const int pieces = int(way.size()) - 1;
+    Field f;
+    float wide = END;
+    for (int i = 0; i < pieces; i++) {
+        const float one = dice.roll(), other = dice.roll(), next = i + 1 == pieces ? END : 4 + 7 * one * other;
+        line(f, {way[size_t(i)], wide, 1}, {way[size_t(i) + 1], next, 1});
+        wide = next;
+    }
+    constexpr int ARMS = 4;
+    for (int i = 0; i < ARMS; i++) {
+        const Point from = way[size_t((float(i) + dice.roll(0.2f, 0.9f)) * float(pieces) / ARMS)];
+        const float side = i % 2 ? 1.0f : -1.0f, back = dice.roll() < 0.35f ? 0.5f : 0.0f, off = dice.roll(0.07f, 0.19f);
+        const float much = dice.roll(), length = 50 + 220 * much * much, thick = dice.roll(3, 6);
+        crack(f, dice, from, back + (back > 0 ? -side : side) * off, thick, length, 2);
+    }
+    return f;
+}
+
 // Effects
 
 // Four long rays with four short ones between them. They get thin toward their ends but stay bright, so that small stars have
@@ -536,6 +596,40 @@ Field sparkle() {
         dark *= (1 - 0.8f * ray(p, q, 0.5f, 0.025f)) * (1 - 0.8f * ray(q, p, 0.5f, 0.025f));
         v = 1 - dark * (1 - 0.3f * shine * shine) * (1 - eased(0.15f, 0.03f, away));
     });
+    return fitted(f);
+}
+
+// A light with a glow around it. The glow is weak by itself, and adds up along a stroke. Its formula ends a bit outside of the
+// square, because the last of it is too weak to be seen in a picture.
+Field glow() {
+    Field f;
+    each(f, [&](float& v, float x, float y, size_t) {
+        const float away = far(x, y), left = held(1 - away / 1.127f);
+        v = 1 - (1 - eased(0.2f, 0.12f, away)) * (1 - 0.128f * left * left);
+    });
+    return f;
+}
+
+// A light that is out of focus: an even disc with a brighter rim.
+Field light_disc() {
+    Field f;
+    each(f, [&](float& v, float x, float y, size_t) {
+        const float in = 0.985f - far(x, y);
+        v = eased(-0.005f, 0.02f, in) * (0.5f + 0.1f * eased(0.7f, 0, in) + 0.4f * eased(0.09f, 0.02f, in));
+    });
+    return f;
+}
+
+// Flakes near and far. Some are out of focus.
+Field snow() {
+    Dice dice(831);
+    Field f;
+    constexpr int FLAKES = 60;
+    for (int i = 0; i < FLAKES; i++) {
+        const float away = std::sqrt((float(i) + 0.5f) / FLAKES) * 0.88f * HALF, near = dice.roll(), blur = dice.roll();
+        const float radius = 3 + 16 * near * near * near;
+        spot(f, plus(MIDDLE, times(heading(i * 0.381966), away)), radius, 1 - 0.55f * blur, radius * (0.35f + 0.9f * blur));
+    }
     return fitted(f);
 }
 
@@ -625,11 +719,16 @@ std::span<const Maker> tip_makers() {
         {{"tip-foliage", "Foliage"}, foliage},
         {{"tip-leaf", "Leaf"}, single_leaf},
         {{"tip-grass", "Grass"}, grass},
+        {{"tip-twig", "Twig"}, twig},
         {{"tip-cloud", "Cloud"}, cloud},
         {{"tip-smoke", "Smoke"}, smoke},
         {{"tip-rock", "Rock"}, rock},
         {{"tip-cracks", "Cracks"}, cracks},
+        {{"tip-crack-line", "Long crack"}, crack_line},
         {{"tip-sparkle", "Sparkle"}, sparkle},
+        {{"tip-glow", "Glow"}, glow},
+        {{"tip-light-disc", "Disc of light"}, light_disc},
+        {{"tip-snow", "Snow"}, snow},
         {{"tip-hatching", "Hatching"}, hatching},
         {{"tip-cross-hatching", "Cross-hatching"}, cross_hatching},
         {{"tip-halftone", "Halftone dots"}, halftone},
