@@ -124,17 +124,18 @@ std::vector<Studio::Part> Studio::parts(Panel p) const {
         case Panel::Settings: return setting_parts();
         case Panel::Words: break;
         case Panel::Foot: {
+            constexpr What SLIDERS[] = {What::Size, What::Opacity, What::Pressure};
             constexpr What BUTTONS[] = {What::Clear, What::Examples, What::Before, What::Paper};
-            constexpr int MANY = int(std::size(BUTTONS));
-            const double wide = frame(p).w, button = 50;
-            // What there is no room for is left out, the last things first.
-            const double slider = std::clamp((wide - MANY * button - 16) / 3, 74.0, 120.0);
+            constexpr double LEAST = 74, MOST = 120, BUTTON = 50;
+            const double wide = frame(p).w;
+            // What there is no room for is left out, the last things first. The sliders share what is left over.
+            const int sliders = std::clamp(int((wide - 8) / LEAST), 0, 3);
+            const int buttons = std::clamp(int((wide - 14 - sliders * LEAST) / BUTTON), 0, int(std::size(BUTTONS)));
+            const double slider = std::clamp((wide - 16 - buttons * BUTTON) / std::max(sliders, 1), LEAST, MOST);
             double x = 8;
-            for (What what : {What::Size, What::Opacity, What::Pressure})
-                if (x + slider <= wide) out.push_back({{what}, {x, 0, slider, BAR_H}}), x += slider;
-            const int buttons = std::min(int((wide - 6 - x) / button), MANY);
-            x = wide - 6 - buttons * button;
-            for (int i = 0; i < buttons; i++) out.push_back({{BUTTONS[i]}, {x, 0, button, BAR_H}}), x += button;
+            for (int i = 0; i < sliders; i++) out.push_back({{SLIDERS[i]}, {x, 0, slider, BAR_H}}), x += slider;
+            x = wide - 6 - buttons * BUTTON;
+            for (int i = 0; i < buttons; i++) out.push_back({{BUTTONS[i]}, {x, 0, BUTTON, BAR_H}}), x += BUTTON;
             break;
         }
     }
