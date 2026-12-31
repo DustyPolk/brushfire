@@ -381,7 +381,7 @@ void Desk::take_copy(files::Job job) {
 
 void Desk::finish(uint64_t now_ns) {
     app.let_go();
-    if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: could not save the brushes: %s\n", why.c_str());
+    if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: %s\n", why.c_str());
     if (!cut_off_) return rescue.forget();
     rescue.hurry();
     while (auto job = next_copy(now_ns)) {

@@ -141,6 +141,12 @@ const Entry* find(const Library::Kept& in, const std::string& id) {
     return it == in.entries.end() ? nullptr : &*it;
 }
 
+// Makes a brush what it was before, which may be that it is not there.
+void put_back(Library::Kept& in, const Library::Kept& before, const std::string& id) {
+    std::erase_if(in.entries, [&](const Entry& e) { return e.id == id; });
+    if (const Entry* was = find(before, id)) in.entries.push_back(*was);
+}
+
 // A library that was made of `all`, and again with what is in the lists of that but not known here: a brush that another
 // window is only about to write, one of a newer version, or one whose file cannot be read now. They keep their places.
 Library::Kept with_strangers(Library::Kept known, const Library::Kept& all) {
@@ -435,20 +441,26 @@ Library::Kept Shelf::with_others(const Kept& mine) {
     return all;
 }
 
-void Shelf::save(const Library& library) {
-    if (folder_.empty()) return;
+std::vector<std::string> Shelf::save(const Library& library) {
+    if (folder_.empty()) return {};
     const Kept mine = library.kept();
+    Kept had, shared;  // the folder, and what it had in common with this library, before anything is written
     std::vector<Entry> brushes;
+    std::string why;  // the list cannot be written
     // The list goes first. So another window knows where the brushes belong before their files are there, and so does the next
     // one if the app is ended in the middle of it.
     {
         const Turn turn(*this);
         Kept all = with_others(mine);
-        write_list(all);
+        had = there_;
+        shared = common_;
         brushes = all.entries;
-        there_ = std::move(all);
-        common_ = mine;
-        drop_files();
+        try {
+            write_list(all);
+            there_ = std::move(all);
+            common_ = mine;
+            drop_files();
+        } catch (const BadFile& bad) { why = bad.what(); }
     }
 
     std::erase_if(brushes, [&](const Entry& e) {
@@ -457,8 +469,27 @@ void Shelf::save(const Library& library) {
     });
     // The quick ones first, so that most of them are safe if the app is ended meanwhile.
     std::stable_sort(brushes.begin(), brushes.end(), [](const Entry& a, const Entry& b) { return weight_of(a) < weight_of(b); });
-    for (const Entry& e : brushes) write_brush(e);
-    put_away();
+    std::vector<std::string> faults;
+    for (const Entry& e : brushes) {
+        const auto fault = [&](const std::string& what) {
+            faults.push_back("“" + e.brush.make->name + "”: " + what);
+            // It is still to be saved, whatever others do until then.
+            put_back(there_, had, e.id);
+            put_back(common_, shared, e.id);
+        };
+        try {
+            write_brush(e);
+        } catch (const BadFile& bad) {
+            fault(bad.what());
+        } catch (const std::bad_alloc&) {
+            fault("there is not enough memory");
+        }
+        // If the list does not go either, it is not about this brush.
+        if (!why.empty() && !faults.empty()) break;
+    }
+    if (!why.empty()) throw BadFile(why);
+    if (faults.empty()) put_away();
+    return faults;
 }
 
 void Shelf::write_list(const Kept& all) {

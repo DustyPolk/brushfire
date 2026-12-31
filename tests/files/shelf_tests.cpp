@@ -61,7 +61,7 @@ struct Opened {
     Library& library = loaded.library;
     std::vector<std::string>& faults = loaded.faults;
     explicit Opened(const std::string& folder) : shelf(folder), loaded(shelf.load(shipped())) {}
-    void save() { shelf.save(library); }
+    void save() { CHECK(shelf.save(library).empty()); }
     // Takes over what others have done, as the app does when it has nothing of its own to save.
     void renew() {
         if (auto other = shelf.renewed()) library = std::move(*other);
@@ -109,6 +109,22 @@ public:
 private:
     std::string aside() const { return path_ + ".aside"; }
     std::string path_;
+};
+
+// While it lives, no file can be written that is longer than a few letters. Tests may run as root, who may write anywhere and
+// into the last bit of a disk, so this stands for a full one.
+class FullDisk {
+public:
+    FullDisk() {
+        std::signal(SIGXFSZ, SIG_IGN);
+        ::getrlimit(RLIMIT_FSIZE, &was_);
+        const rlimit small{100, was_.rlim_max};
+        ::setrlimit(RLIMIT_FSIZE, &small);
+    }
+    ~FullDisk() { ::setrlimit(RLIMIT_FSIZE, &was_); }
+
+private:
+    rlimit was_{};
 };
 
 }  // namespace
@@ -403,8 +419,8 @@ TEST_CASE("a window that has not taken over what another one did loses none of i
     CHECK(one.library.find("ink")->brush.size == 22);
 }
 
-// Everything that people do with brushes, at random, in two windows that save whenever they like and that sometimes take over
-// what the other one did. Each thing that is made has a mark of its own.
+// Everything that people do with brushes, at random, in two windows that save whenever they like, also on a full disk, and that
+// sometimes take over what the other one did. Each thing that is made has a mark of its own.
 TEST_CASE("whatever two windows do and whichever saves first, in the end there is all that was made, but for what was removed") {
     std::mt19937 random(11);
     const auto some = [&](const auto& list) { return list[random() % list.size()]; };
@@ -448,6 +464,9 @@ TEST_CASE("whatever two windows do and whichever saves first, in the end there i
             } else if (what == 6 && place.contains(id) && pins.size() < 3) {
                 l.pin(id, true);
                 pins.insert(id);
+            } else if (what == 7 && random() % 3 == 0) {
+                const FullDisk full;
+                try { saved[w] = windows[w].shelf.save(l).empty(); } catch (const files::BadFile&) { saved[w] = false; }
             } else if (what == 7) {
                 windows[w].save();
                 saved[w] = true;
@@ -690,19 +709,52 @@ TEST_CASE("a link in the folder is not followed to write or take away") {
     CHECK(fs::exists(temp / "outside.firebrush"));
 }
 
-TEST_CASE("when a brush cannot be written, that is said and what was there stays") {
+TEST_CASE("a brush that cannot be written is told about, and all the others are saved") {
     const Folder temp;
     Opened o(temp.path);
-    const std::string id = o.library.add(named("Mine"), "basics");
+    const std::string set = o.library.add_set("My set", 0), bad = o.library.add(named("Bad"), set);
+    fs::create_directory(temp / (bad + ".firebrush"));  // in the way
+    Recipe r = named("Good");
+    r.tip = dots(50, 50, "Noise");
+    const std::string good = o.library.add(r, set);
+    o.library.sliders("ink")->size = 33;
+    const std::vector<std::string> faults = o.shelf.save(o.library);
+    REQUIRE(faults.size() == 1);
+    CHECK(faults[0].starts_with("“Bad”: "));
+    Opened second(temp.path);
+    CHECK(set_name(second.library, good) == "My set");
+    CHECK(second.library.find("ink")->brush.size == 33);
+    // It is tried again, and then it is where it was.
+    fs::remove(temp / (bad + ".firebrush"));
     o.save();
-    const std::string file = read(temp / (id + ".firebrush"));
-    const std::string other = o.library.add(named("Other"), "basics");
-    fs::create_directory(temp / (other + ".firebrush"));  // in the way
-    CHECK_THROWS_AS(o.save(), files::BadFile);
-    CHECK(read(temp / (id + ".firebrush")) == file);
+    check_same(Opened(temp.path).library, o.library);
 }
 
-// Tests may run as root, who may write anywhere. A limit on the size of files stands for a full disk.
+TEST_CASE("a brush that could not be written is not lost when another window saves before it is tried again") {
+    const Folder temp;
+    Opened first(temp.path);
+    const std::string old = first.library.add(named("Old"), "basics");
+    first.save();
+    Opened one(temp.path), two(temp.path);
+    const std::string fresh = one.library.add(named("New"), one.library.add_set("My set"));
+    fs::create_directory(temp / (fresh + ".firebrush"));  // in the way
+    CHECK(one.shelf.save(one.library).size() == 1);
+    fs::remove(temp / (fresh + ".firebrush"));
+    one.library.change(old, named("Changed"));
+    {
+        const FullDisk full;
+        CHECK(one.shelf.save(one.library).size() == 2);
+    }
+    two.library.sliders("ink")->size = 33;
+    two.save();
+    one.save();
+    const Library after = Opened(temp.path).library;
+    CHECK(name_of(after, old) == "Changed");
+    CHECK(name_of(after, fresh) == "New");
+    CHECK(set_name(after, fresh) == "My set");
+    CHECK(after.find("ink")->brush.size == 33);
+}
+
 TEST_CASE("a full disk leaves what was there") {
     const Folder temp;
     Opened o(temp.path);
@@ -713,18 +765,12 @@ TEST_CASE("a full disk leaves what was there") {
     Recipe r = named("Mine");
     r.tip = dots(200, 200, "Noise");
     o.library.change(id, r);
-    const pid_t child = ::fork();
-    REQUIRE(child >= 0);
-    if (child == 0) {
-        std::signal(SIGXFSZ, SIG_IGN);
-        const rlimit small{100, 100};
-        ::setrlimit(RLIMIT_FSIZE, &small);
-        try { o.save(); } catch (const files::BadFile&) { ::_exit(0); }
-        ::_exit(1);
+    {
+        const FullDisk full;
+        CHECK(o.shelf.save(o.library).size() == 1);
+        o.library.pin(id, true);
+        CHECK_THROWS_AS(o.shelf.save(o.library), files::BadFile);
     }
-    int status = -1;
-    REQUIRE(::waitpid(child, &status, 0) == child);
-    CHECK(status == 0);
     CHECK(files_in(temp.path) == names);
     CHECK(read(temp / "library.json") == list);
     CHECK(read(temp / (id + ".firebrush")) == file);

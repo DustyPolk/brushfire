@@ -163,6 +163,58 @@ TEST_CASE("that the brushes cannot be saved is told once, and it is tried again"
     CHECK(set(other.app, Tool::Ink).size == 50);
 }
 
+TEST_CASE("a brush that cannot be saved is told about once, and all others are saved") {
+    const Folder folder;
+    Hidden d;
+    d.open_library(folder / "brushes");
+    const std::string bad = d.app.library.add(called("Bad", 20), "basics");
+    const std::string mine = d.app.library.add(called("Mine", 30), d.app.library.add_set("My set"));
+    std::filesystem::create_directories(folder / ("brushes/" + bad + ".firebrush"));  // in the way
+    uint64_t now = SECOND;
+    auto go_on = [&](uint64_t some) {
+        now += some;
+        d.keeper.keep(d.app, now);
+        d.keeper.wait();
+        d.keeper.keep(d.app, now);
+    };
+    go_on(0);
+    go_on(SECOND);
+    CHECK(says(d.app, "Could not save “Bad”: "));
+    d.app.say("");
+    set(d.app, Tool::Ink).size = 50;
+    for (int i = 0; i < 100; i++) go_on(SECOND);
+    CHECK(d.app.note.empty());
+    Hidden other;
+    other.open_library(folder / "brushes");
+    CHECK(other.app.library.set_of(mine)->name == "My set");
+    CHECK(set(other.app, Tool::Ink).size == 50);
+    // It stays in this window, whatever is saved in the other one.
+    other.app.library.add_set("Theirs");
+    other.finish(now);
+    go_on(SECOND);
+    CHECK(d.app.library.find(bad));
+}
+
+TEST_CASE("when the app ends, brushes that are saved already are not written again") {
+    const Folder folder;
+    Hidden d;
+    d.open_library(folder / "brushes");
+    const std::string mine = d.app.library.add(called("Mine", 30), "basics");
+    d.keeper.keep(d.app, SECOND);
+    d.keeper.keep(d.app, 2 * SECOND);
+    CHECK(d.keeper.is_at_it());
+    // The app is left while they are being saved, and something else has changed.
+    set(d.app, Tool::Ink).size = 50;
+    d.keeper.wait();
+    const std::string file = folder / ("brushes/" + mine + ".firebrush");
+    std::filesystem::last_write_time(file, {});
+    d.finish(3 * SECOND);
+    CHECK(std::filesystem::last_write_time(file) == std::filesystem::file_time_type{});
+    Hidden other;
+    other.open_library(folder / "brushes");
+    CHECK(set(other.app, Tool::Ink).size == 50);
+}
+
 TEST_CASE("files of brushes that cannot be read are told about, and what is in them is not lost") {
     const Folder folder;
     const auto lives_with = [&](const std::string& name) {

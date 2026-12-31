@@ -30,9 +30,10 @@ public:
     };
     // Brushes that came with the app are in there too, the way the user left them.
     Loaded load(const std::vector<paint::Library::Shipped>& shipped);
-    // Writes what has changed in the library that came from here, and takes away files of brushes that are gone. Throws
-    // BadFile if that does not work out.
-    void save(const paint::Library& library);
+    // Writes what has changed in the library that came from here, and takes away files of brushes that are gone. A brush that
+    // cannot be written does not keep the others from it: it is told, as in "“Sky”: it is too big". Throws BadFile if the
+    // list cannot be written.
+    std::vector<std::string> save(const paint::Library& library);
     // The library with what others have changed in the folder, if they have. Whoever takes it has saved all of its own before.
     std::optional<paint::Library> renewed();
 

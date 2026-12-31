@@ -29,7 +29,8 @@ std::vector<std::string> Keeper::open(App& app, const std::string& folder) {
     }
     if (folder.empty()) shelf_.reset();
     seen_ = saved_ = app.library.state();
-    told_ = false;
+    fault_.clear();
+    told_.clear();
     return faults;
 }
 
@@ -45,11 +46,9 @@ void Keeper::keep(App& app, uint64_t now_ns) {
     if (!shelf_ || (works_ && !done_)) return;
     if (works_) {
         take_outcome();
-        if (!fault_.empty()) {
-            due_ns_ = now_ns + AGAIN_NS;
-            if (!told_) app.say("Could not save your brushes: " + fault_);
-        }
-        told_ = !fault_.empty();
+        if (!fault_.empty()) due_ns_ = now_ns + AGAIN_NS;
+        if (!fault_.empty() && fault_ != told_) app.say(fault_);
+        told_ = fault_;
     }
     if (const uint64_t now = app.library.state(); now != seen_) {
         seen_ = now;
@@ -58,10 +57,15 @@ void Keeper::keep(App& app, uint64_t now_ns) {
     if (app.is_busy()) return;
     // What is held, typed, picked a file for or open in the studio is one of the brushes that are there now. Nothing is lost
     // meanwhile, as the shelf brings together what is saved.
-    if (seen_ == saved_ && !app.is_holding() && !app.is_writing() && !app.is_waiting() && !app.studio) renew(app);
-    if (seen_ == saved_ || now_ns < due_ns_) return;
+    if (is_done() && !app.is_holding() && !app.is_writing() && !app.is_waiting() && !app.studio) renew(app);
+    if (!is_done() && now_ns >= due_ns_) start(app);
+}
+
+std::optional<uint64_t> Keeper::due() const { return shelf_ && !is_done() ? std::optional(due_ns_) : std::nullopt; }
+
+void Keeper::start(const App& app) {
     copy_ = app.library;
-    copied_ = seen_;
+    copied_ = app.library.state();
     done_ = false;
     works_ = true;
     try {
@@ -71,10 +75,12 @@ void Keeper::keep(App& app, uint64_t now_ns) {
     }
 }
 
-std::optional<uint64_t> Keeper::due() const { return shelf_ && seen_ != saved_ ? std::optional(due_ns_) : std::nullopt; }
-
 void Keeper::save() {
-    fault_ = fault_of([&] { shelf_->save(*copy_); });
+    std::vector<std::string> brushes;
+    const std::string why = fault_of([&] { brushes = shelf_->save(*copy_); });
+    listed_ = why.empty();
+    outcome_ = !why.empty() ? "Could not save your brushes: " + why : brushes.empty() ? "" : "Could not save " + brushes.front();
+    if (const size_t more = brushes.size(); more > 1) outcome_ += ". The same goes for " + std::to_string(more - 1) + " more";
     copy_.reset();
     done_ = true;
 }
@@ -86,16 +92,15 @@ void Keeper::wait() {
 void Keeper::take_outcome() {
     wait();
     works_ = false;
-    if (fault_.empty()) saved_ = copied_;
+    fault_ = outcome_;
+    if (listed_) saved_ = copied_;
 }
 
 std::string Keeper::finish(const App& app) {
     if (!shelf_) return {};
     if (works_) take_outcome();
-    if (app.library.state() == saved_) return {};
-    copy_ = app.library;
-    copied_ = app.library.state();
-    save();
+    if (fault_.empty() && app.library.state() == saved_) return {};
+    start(app);
     take_outcome();
     return fault_;
 }
