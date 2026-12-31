@@ -60,6 +60,13 @@ inline Recipe everything_wet() {
     return r;
 }
 
+// And one that blends with its own tip.
+inline Recipe blended() {
+    Recipe r = everything_wet();
+    r.does = Does::Blend;
+    return r;
+}
+
 inline Brush held(const Recipe& r, float size) {
     Brush b = fresh(std::make_shared<const Recipe>(r));
     b.size = size;

@@ -124,7 +124,7 @@ the same pixels as without it.
 
 - Up to 25 % smoothing it goes all the way to the hand. From there on it goes less far, and from 50 % on not at all: whoever wants that
   much smoothing steers by the trailing tip.
-- Blend does not do this, because what it carries along cannot be taken back.
+- The round Blend brush does not do this, because what it carries along cannot be taken back.
 
 How far the end of the line is behind the pen, in milliseconds, with made-up pens that report 133, 200 and 266 times a second:
 
@@ -146,6 +146,8 @@ It is the Smudge tool. A dab every 5 % of the width, at least one pixel. The fir
     carried = carried * s + was * (1 - s)
 
 All on premultiplied floats, so nothing gets dark at the edge of paint. Flow has no effect.
+
+That is for a plain round tip. How other brushes blend is in `docs/brush-suite.md`.
 
 ## No bands
 

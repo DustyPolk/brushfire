@@ -51,7 +51,7 @@ const char* leans(const Recipe& r) {
                         r.tilt_hue != 0 || r.tilt_saturation != 0 || r.tilt_brightness != 0 || r.tilt_second != 0;
     return counts ? nullptr : "The tilt changes nothing in this brush";
 }
-const char* doubled(const Recipe& r) { return r.does == Does::Blend ? lays(r) : r.second ? nullptr : "There is no second brush"; }
+const char* doubled(const Recipe& r) { return r.second ? nullptr : "There is no second brush"; }
 
 template <auto M> float get(const Recipe& r) { return float(r.*M); }
 template <auto M> void put(Recipe& r, float v) {
@@ -134,7 +134,7 @@ std::vector<Setting> all_settings() {
         part<&R::width_jitter>("width_jitter", "Width jitter", "Makes each stamp narrower by chance."),
     });
     add(Section::Grain, "", {
-        part<&R::paper>("paper", "Paper", "How well the paper of the canvas shows through the stroke.", lays),
+        part<&R::paper>("paper", "Paper", "How well the paper of the canvas shows through the stroke."),
         on<&R::grain_moves>("grain_moves", "Moves with the stroke", "The grain goes along with the brush. Otherwise it lies still on the canvas, and strokes uncover it.", grain),
         row<&R::grain_scale>("grain_scale", "Scale", "How big the grain is.", Unit::Times, 0.05f, 8, 1, grain),
         part<&R::grain_depth>("grain_depth", "Depth", "How strongly the grain shows.", grain),
@@ -159,9 +159,9 @@ std::vector<Setting> all_settings() {
         pick<&R::glaze>("glaze", "Mode",
                         "How stamps add up. Light keeps only the strongest one, Uniform stops at the opacity, Intense goes on, and Heavy goes on faster. "
                         "The two that blend also take up paint from the canvas: see Wet mix.", GLAZES, colors),
-        row<&R::flow>("flow", "Flow", "How much paint each stamp leaves.", Unit::Part, 0.01f, 1, 1, lays),
+        row<&R::flow>("flow", "Flow", "How much paint each stamp leaves.", Unit::Part, 0.01f, 1, 1, always),
         pick<&R::tone>("blend_mode", "Blend mode", "How the stroke goes together with the paint on the layer.", TONES, tones),
-        part<&R::threshold>("threshold", "Threshold", "Cuts away what is covered less than this and makes the rest solid. 0 turns it off.", lays),
+        part<&R::threshold>("threshold", "Threshold", "Cuts away what is covered less than this and makes the rest solid. 0 turns it off."),
     });
     add(Section::Paint, "Edges", {
         part<&R::wet_edges>("wet_edges", "Wet edges", "The rim of the stroke gets clearer.", colors),
@@ -216,7 +216,7 @@ std::vector<Setting> all_settings() {
     add(Section::Pen, "Pressure", {
         sway<&R::pressure_size>("pressure_size", "Size", "Above 0 a light hand makes thin strokes, below 0 a heavy one."),
         sway<&R::pressure_opacity>("pressure_opacity", "Opacity", "Above 0 a light hand makes clear strokes, below 0 a heavy one."),
-        sway<&R::pressure_flow>("pressure_flow", "Flow", "Above 0 a light hand leaves less paint with each stamp, below 0 a heavy one.", lays),
+        sway<&R::pressure_flow>("pressure_flow", "Flow", "Above 0 a light hand leaves less paint with each stamp, below 0 a heavy one."),
         part<&R::pressure_bleed>("pressure_bleed", "Bleed", "Pressure fills up the faint parts of the tip."),
         part<&R::mouse_pressure>("mouse_pressure", "From a mouse", "A mouse has no pressure, so its speed stands in for it: slow strokes press hard, fast ones lightly.", presses),
     });

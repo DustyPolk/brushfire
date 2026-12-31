@@ -3,9 +3,15 @@
 #include <cmath>
 
 #include "paint/eight.hpp"
+#include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
+#include "paint/sample.hpp"
 
 namespace paint {
+
+namespace {
+constexpr int64_t ROOM = 8;  // beside each row that is carried, for blocks of eight that are only partly on it
+}
 
 void refine(float* fine, const Pixels& from, Patch on) {
     for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
@@ -137,6 +143,42 @@ void smear(Finger& finger, const std::vector<Rub>& rubs) {
             auto has_begun = [&](const Rub& r) { return up ? r.y + finger.side > y : r.y < y + BAND; };
             while (from < end && is_done(rubs[from])) from++;
             for (size_t k = from; k < end && has_begun(rubs[k]); k++) rub(finger, rubs[k], y, y + BAND);
+        }
+    }
+}
+
+Carried carry(float extent) {
+    Carried c;
+    c.side = 2 * int64_t(std::ceil(extent)) + 2;
+    c.colors.assign(size_t(4 * c.side * (c.side + 2 * ROOM)), 0);
+    return c;
+}
+
+void smudge(const Planes& to, const Pixels& before, Patch on, const Kit& kit, const Stamp& s, Carried& has, double ox, double oy) {
+    const int64_t side = has.side, stride = side + 2 * ROOM, plane = side * stride;
+    auto corner = [&](double middle, double tile) { return whole_number<int64_t>(std::round(middle - double(side) / 2) - tile); };
+    const int64_t left = corner(s.x, ox), top = corner(s.y, oy);
+    const float middle = float(s.x - ox), flow = has.down ? s.flow : 0, keeps = has.down ? s.keeps : 0;
+    Strength strength(on, kit, s, ox, oy);
+    for (int y = int(std::max<int64_t>(on.y0, top)); y < std::min<int64_t>(on.y1, top + side); y++) {
+        const float half = half_width(s.extent, float(oy + y + 0.5 - s.y));
+        const int from = std::max({on.x0, int(left), int(middle - half)}), end = std::min({on.x1, int(left + side), int(middle + half) + 1});
+        if (from >= end) continue;
+        const float* const much = strength.all_of(y);
+        for (int x = from & ~7; x < end; x += 8) {
+            const int at = y * SIDE + x;
+            float* const carried = has.colors.data() + (y - top) * stride + ROOM + x - left;
+            const U8 old = before.empty() ? all(0u) : load(before.data() + at);
+            const F8 covers = load(to.amount + at), k = load(much + x) * flow;
+            F8 lies[4], laid[4];
+            for (int i = 0; i < 4; i++) lies[i] = load(carried + i * plane), laid[i] = load(to.color + at + i * AREA);
+            store(to.amount + at, covers + (1.0f - covers) * k);
+            for (int i = 0; i < 4; i++) {
+                const F8 now = channel8(old, i * 8) * (i < 3 ? 1 : 1.0f / 255) * (1.0f - covers) + laid[i], next = now + (lies[i] - now) * keeps;
+                store(to.color + at + i * AREA, laid[i] + (lies[i] - laid[i]) * k);
+                // It would never get to 0, but to numbers so small that they take the processor many times as long.
+                store(carried + i * plane, next > 1.0e-20f ? next : all(0.0f));
+            }
         }
     }
 }

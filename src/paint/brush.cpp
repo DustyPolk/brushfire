@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 #include "paint/numbers.hpp"
 #include "paint/tip.hpp"
@@ -86,6 +87,16 @@ float widened(const Recipe& r, float radius, float tilt) { return std::min(radiu
 float reach(const Brush& b, float tilt) {
     const float radius = widened(*b.make, b.size * 0.5f, tilt);
     return b.make->tip ? radius * b.make->tip->reach() : tip_of(radius, b.hard).half;
+}
+
+bool has_finger(const Recipe& r) {
+    if (r.does != Does::Blend || r.spacing != FINGER || r.tip || r.grain || r.second || r.flow < 1 || r.roundness < 1 || r.count > 1) return false;
+    const std::initializer_list<float> amounts = {
+        r.pressure_size, r.tilt_size, r.speed_size, r.size_jitter, r.taper_start, r.taper_end, r.lateral_jitter, r.linear_jitter,
+        r.pressure_roundness, r.tilt_roundness, r.roundness_jitter, r.width_jitter,
+        r.pressure_flow, r.pressure_bleed, r.tilt_bleed, r.paper, r.threshold,
+    };
+    return std::all_of(amounts.begin(), amounts.end(), [](float v) { return v == 0; });
 }
 
 }  // namespace paint

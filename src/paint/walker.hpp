@@ -61,7 +61,9 @@ public:
     Finish finish() const;
     bool is_plain() const;                   // `lay_dab` and `blend` can do all of it
     bool is_wet() const { return wet_; }     // its paint mixes with what is on the canvas, see wet.hpp
-    bool has_inks() const { return inks_ || wet_; }  // its stamps have colors of their own
+    bool smudges() const { return smudges_; }  // it blends, and not like the finger of `smear`
+    float reach() const { return reach_; }     // then no stamp goes farther from its middle than this
+    bool has_inks() const { return inks_ || wet_ || smudges_; }  // its stamps have colors of their own
     bool has_rim() const { return is_.wet_edges > 0 || is_.burnt_edges > 0; }
 
     // Goes over the first `n` of the next steps and adds their stamps. The steps after them are only looked at. Says
@@ -105,6 +107,7 @@ private:
 
     void take_tip(const Seen& seen);
     void take_grain();
+    void take_strength(float opacity);
     void take_colors(Colors colors);
     double far(const Link& a, const Link& b) const;
     bool along(const Link& to, std::vector<Stamp>& out);
@@ -120,6 +123,7 @@ private:
     void turn_tip(Stamp& s, const Here& h, float radius, uint32_t number) const;
     void put_grain(Stamp& s, const Here& h, uint32_t number) const;
     void put_ink(Stamp& s, const Here& h, uint32_t number) const;
+    void put_strength(Stamp& s, const Here& h) const;
     void put_water(Stamp& s, const Here& h, uint32_t number) const;
 
     // The brush, which stays the same for the whole stroke.
@@ -141,12 +145,14 @@ private:
     double fades_ = 0;                  // after so much of the way nothing is left. 0 if it does not fall off
     double clearer_ = std::numeric_limits<double>::infinity();  // where it fades, after so much it is about a hundredth clearer
     bool evens_ = false;                // its gaps may be halved, as its stamps are all alike
+    bool rubs_evenly_ = false;          // the same for a brush that smudges: its gaps are no wider than those of the finger
     bool adds_up_ = false;              // a stamp may count for several
     bool fills_ = false;                // a stamp at full flow leaves nothing to do in its core
     Weave weave_;
     Point offset_{};                    // the texel at which the grain begins
     float ink_[3] = {}, other_[3] = {};  // the color of the stroke and the second one, from 0 to 255
-    bool inks_ = false, wet_ = false;
+    bool inks_ = false, wet_ = false, smudges_ = false;
+    float strength_ = 1, reach_ = 0;    // of a brush that smudges: the slider for its opacity, and how far the largest stamp goes
     Foot foot_;
 };
 

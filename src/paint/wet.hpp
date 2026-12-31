@@ -6,6 +6,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <functional>
 #include <vector>
 
@@ -18,6 +19,12 @@ inline double fade(double x) {
     double v = 1 / (1 + x / 64);
     for (int i = 0; i < 6; i++) v *= v;
     return v;
+}
+// And nearly x to the power of n, for x from 0 to 1. With 1 for n it is x itself.
+inline double power(double x, double n) {
+    if (n <= 0 || x <= 0) return n <= 0 ? 1 : 0;
+    for (int i = 0; i < 6; i++) x = std::sqrt(x);
+    return fade(64 * n * (1 / x - 1));
 }
 
 // Red, green and blue times alpha, up to 255, and alpha, up to 1.

@@ -93,7 +93,7 @@ TEST_CASE("the pixels of a stroke do not depend on which pictures of it were sho
     Recipe r = everything();
     SUBCASE("with everything at once") {}
     SUBCASE("rubbing out") { r.does = Does::Erase; }
-    SUBCASE("blending") { r.does = Does::Blend; }
+    SUBCASE("blending") { r = blended(); }
     SUBCASE("mixing with what is there") { r = everything_wet(); }
     SUBCASE("mixing and going on beyond the opacity, with stamps that go over into each other") {
         r = everything_wet(), r.glaze = Glaze::IntenseBlending;
@@ -459,6 +459,7 @@ TEST_CASE("on a locked layer a pictured tip changes the color of what is there, 
     Recipe r = everything();
     SUBCASE("with dry paint") {}
     SUBCASE("with wet paint") { r = everything_wet(); }
+    SUBCASE("blending") { r = blended(); }
     Drawing d;
     underpaint(d);
     const Drawing before = [] { Drawing copy; underpaint(copy); return copy; }();
@@ -481,14 +482,15 @@ TEST_CASE("on a locked layer a pictured tip changes the color of what is there, 
 }
 
 TEST_CASE("a pictured tip only paints in the selected area") {
-    Drawing d;
-    underpaint(d);
-    const Drawing before = [] { Drawing copy; underpaint(copy); return copy; }();
+    auto in_two_colors = [] { Drawing d; underpaint(d); stripe(d, with(FULL, 30), RED, -150, 250, 60); return d; };
+    Drawing d = in_two_colors();
+    const Drawing before = in_two_colors();
     d.select({{20, 20}, {90, 20}, {90, 90}, {20, 90}}, Joins::New);
     Recipe r = everything();
     SUBCASE("painting") {}
     SUBCASE("painting with wet paint") { r = everything_wet(); }
     SUBCASE("rubbing out") { r.does = Does::Erase; }
+    SUBCASE("blending") { r = blended(); }
     draw(d, held(r, 60), restless(2, 60, {40, 60}));
     bool changed = false;
     for (int64_t y = -100; y < 250; y++) for (int64_t x = -250; x < 350; x++) {
@@ -502,8 +504,8 @@ TEST_CASE("a pictured tip only paints in the selected area") {
 // Back again
 
 TEST_CASE("undoing gives back the exact pixels, and redoing those of the stroke") {
-    std::vector<Recipe> brushes{everything_wet(), everything(), everything(), everything()};
-    brushes[1].does = Does::Erase, brushes[2].does = Does::Blend;
+    std::vector<Recipe> brushes{everything_wet(), blended(), everything(), everything()};
+    brushes[3].does = Does::Erase;
     for (const Recipe& r : brushes) {
         Drawing d;
         underpaint(d);
@@ -523,6 +525,7 @@ TEST_CASE("a shape of any brush leaves nothing behind where it is pulled away fr
     SUBCASE("painting") {}
     SUBCASE("painting with wet paint") { r = everything_wet(); }
     SUBCASE("rubbing out") { r.does = Does::Erase; }
+    SUBCASE("blending") { r = blended(); }
     auto shape = [](double x) { return Shape::line({x, 0}, {x + 90, 100}, false); };
     Drawing d, at_once;
     for (Drawing* one : {&d, &at_once}) underpaint(*one), one->begin_shape(shape(one == &d ? 200 : 0), held(r, 25), PAINTS, 1);
@@ -558,7 +561,10 @@ TEST_CASE("nothing breaks, however fast, far away, large, small or light a strok
     struct Odd { float size, pressure; Point from, to; };
     const std::initializer_list<Odd> strokes = {
         {1, 1, {1e9, -1e9}, {1e9 + 3000, -1e9}}, {1, 0, {}, {3000, 0}}, {500, 0, {}, {300, 0}}, {500, 1, {1e9, -1e9}, {1e9 + 300, -1e9}}};
-    for (const Odd& o : strokes) for (const Recipe& r : {everything(), Recipe{}, everything_wet()}) {
+    std::vector<Recipe> brushes{everything(), everything_wet(), blended(), {}, {}, {}};
+    brushes[4].glaze = Glaze::UniformBlending, brushes[4].attack = brushes[4].blur = 0.5f;
+    brushes[5].does = Does::Blend;
+    for (const Odd& o : strokes) for (const Recipe& r : brushes) {
         CAPTURE(o.size);
         CAPTURE(o.pressure);
         Drawing d;
@@ -582,6 +588,7 @@ TEST_CASE("the pixels of the same stroke are the same far away from the origin")
     Recipe r = everything();
     SUBCASE("with dry paint") {}
     SUBCASE("with wet paint") { r = everything_wet(); }
+    SUBCASE("blending") { r = blended(); }
     // Without anything that goes by chance or by the place, but for the noise.
     for (const Setting& s : settings())
         if (std::string_view(s.key).find("jitter") != std::string_view::npos || s.section == Section::Color) s.put(r, 0);
@@ -600,9 +607,9 @@ TEST_CASE("the pixels of the same stroke are the same far away from the origin")
 // All settings
 
 TEST_CASE("each setting changes the pixels, but for where the table says why it does not") {
-    std::vector<Recipe> brushes{everything(), everything(), everything(), everything(), everything_wet(), {}, {}};
+    std::vector<Recipe> brushes{everything(), everything(), everything(), blended(), everything_wet(), {}, {}};
     brushes[1].grain_moves = false;
-    brushes[2].does = Does::Erase, brushes[3].does = Does::Blend;
+    brushes[2].does = Does::Erase;
     Recipe& rough = brushes[5];  // a round brush that is not flattened
     rough.hard = 0.5f, rough.taper_end = 1, rough.count = 2, rough.lateral_jitter = 0.2f;
 

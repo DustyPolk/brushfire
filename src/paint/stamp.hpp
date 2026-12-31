@@ -47,6 +47,7 @@ struct Stamp {
     // A circle on the canvas that needs no more, see `Disc`. It does not count with colors or a rim, which still change in there.
     struct Core { double x = 0, y = 0, radius = 0; } done;
     Wet wet;
+    float keeps = 0;       // of a brush that blends: how much of what it carries stays in it, see smear.hpp
 };
 
 // What the stamps of a stroke have in common.

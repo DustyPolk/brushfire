@@ -24,13 +24,6 @@ Recipe without_idle(Recipe r) {
     const Recipe usual;
     for (const Setting& s : settings())
         if (s.idle(r)) s.put(r, s.get(usual));
-    if (r.does != Does::Blend) return r;
-    // The finger of `smear` is round and stays as it was set down, and what it has moved cannot be taken back.
-    r.tip = r.grain = {};
-    r.second = {};
-    r.roundness = 1;
-    r.pressure_roundness = r.tilt_roundness = r.roundness_jitter = r.width_jitter = 0;
-    r.taper_start = r.taper_end = r.pressure_bleed = r.tilt_bleed = 0;
     return r;
 }
 
@@ -167,9 +160,13 @@ Walker::Walker(const Brush& b, Colors colors, const Seen& seen, uint32_t seed)
         if (all > 0) clearer_ = std::min(clearer_, all / 100);
 
     const bool rolls = weave_.grain && is_.grain_moves, blends = is_.does == Does::Blend;
+    smudges_ = blends && (flow_ < 1 || !has_finger(is_));
+    if (smudges_) take_strength(b.opacity);
     const bool by_chance = any({is_.size_jitter, is_.opacity_jitter, is_.lateral_jitter, is_.linear_jitter, is_.spacing_jitter, is_.stamp_hue,
                                 is_.stamp_saturation, is_.stamp_lightness, is_.stamp_darkness, is_.stamp_second});
-    evens_ = !blends && !picture_ && !rolls && !by_chance && is_.count == 1 && is_.speed_spacing <= 0 && is_.spacing <= DENSE;
+    const bool alike = !by_chance && is_.count == 1 && is_.speed_spacing <= 0 && is_.spacing <= DENSE;
+    evens_ = !blends && !picture_ && !rolls && alike;
+    rubs_evenly_ = smudges_ && alike && !any({is_.angle_jitter, is_.roundness_jitter, is_.width_jitter}) && !is_.flip_x && !is_.flip_y;
     adds_up_ = !blends && is_.glaze != Glaze::Light && !(is_plain() && is_.spacing >= 0.1f);
     fills_ = !picture_ && !rolls && !has_inks() && !has_rim() && (is_.glaze <= Glaze::Uniform || is_.glaze == Glaze::UniformBlending);
 }
@@ -190,6 +187,12 @@ void Walker::take_tip(const Seen& seen) {
     angle_ = double(is_.angle) / 360;
     if (is_.randomized) angle_ += double(chance(seed_, 0, Luck::StartAngle));
     if (is_.upright) turned_ = (seen.flipped ? seen.lean : -seen.lean) / (2 * std::numbers::pi), mirrored_ = seen.flipped;
+}
+
+void Walker::take_strength(float opacity) {
+    strength_ = opacity;
+    const float radius = widened(is_, size_ / 2, 90);
+    reach_ = picture_ ? 0.75f + std::hypot(std::max(radius * across_, 0.5f), std::max(radius * down_, 0.5f)) * sides_ : tip_of(radius, hard_).extent;
 }
 
 void Walker::take_grain() {
@@ -237,7 +240,7 @@ bool Walker::gets_more(const Link& dot, float pressure) const {
 
 bool Walker::is_plain() const {
     if (picture_ || weave_.grain || is_.second || has_inks() || has_rim() || any({is_.threshold, is_.pressure_bleed, is_.tilt_bleed})) return false;
-    return (is_.glaze == Glaze::Uniform || is_.glaze == Glaze::UniformBlending) && is_.tone == Tone::Normal;
+    return (is_.glaze == Glaze::Uniform || is_.glaze == Glaze::UniformBlending) && is_.tone == Tone::Normal && !smudges_;
 }
 
 Kit Walker::kit() const {
@@ -254,7 +257,7 @@ Finish Walker::finish() const {
     if (is_.does == Does::Paint) f.paint = 0xff000000u;
     for (int i = 0; i < 3 && is_.does == Does::Paint; i++) f.paint |= uint32_t(ink_[i] + 0.5f) << (8 * i);
     f.tone = is_.tone;
-    f.mixes = wet_;
+    f.mixes = wet_ || smudges_;
     f.wet = is_.wet_edges, f.burnt = is_.burnt_edges, f.burnt_tone = is_.burnt_tone;
     f.second = is_.second_cut;
     if (!is_.grain_moves) {
@@ -325,7 +328,7 @@ void Walker::end(std::span<const Move> next, std::vector<Stamp>& out) {
     if (whole < start_ + end_) foot_.widest = start_ * (whole / (start_ + end_));
     go(next, next.size(), out);
     // A last one at the very end, if the one before is not there already.
-    if (is_.does != Does::Blend && is_.spacing <= DENSE && foot_.gone > 0.25) {
+    if ((is_.does != Does::Blend || smudges_) && is_.spacing <= DENSE && foot_.gone > 0.25) {
         int halvings = foot_.halvings;
         for (double part = foot_.gap; part > 1.4 * foot_.gone; part /= 2) halvings++;
         place(foot_.at, foot_.way, halvings, out);
@@ -484,6 +487,7 @@ void Walker::add(const Here& h, uint32_t number, int halvings, std::vector<Stamp
         s.x += h.heading.x * ahead - h.heading.y * beside, s.y += h.heading.y * ahead + h.heading.x * beside;
     }
     s.flow = n.flow, s.opacity = n.opacity, s.gain = h.gain;
+    if (smudges_) put_strength(s, h);
     s.halvings = is_.glaze == Glaze::Light ? 0 : halvings;
     if (picture_) turn_tip(s, h, n.radius, number);
     else {
@@ -491,7 +495,7 @@ void Walker::add(const Here& h, uint32_t number, int halvings, std::vector<Stamp
         s.extent = s.round.extent;
     }
     if (weave_.grain && is_.grain_moves) put_grain(s, h, number);
-    if (has_inks()) put_ink(s, h, number);
+    if (inks_ || wet_) put_ink(s, h, number);
     if (wet_) put_water(s, h, number);
     if (!fills_) return;
     // What the last full stamp covered needs no more from one that is no stronger. Half a pixel inside of it, so that
@@ -557,6 +561,17 @@ void Walker::put_ink(Stamp& s, const Here& h, uint32_t number) const {
     dye(s.ink, other_, c);
 }
 
+// How strongly a stamp rubs. The opacity says that for the gaps of the finger. For each part that the brush lays of its paint it loses
+// so and so much of it, and that does not depend on the gap. So it drags the paint as far with any other one. It always loses some, or
+// a strong brush would drag the same paint for ever.
+void Walker::put_strength(Stamp& s, const Here& h) const {
+    const double strength = double(clamp(s.opacity * strength_, 0.0f, 1.0f));
+    const double lays = 1 - power(1 - strength, h.gap / h.wide / is_.count / double(FINGER));
+    const double loses = strength > 0 ? lays * std::max((1 - strength) / strength, 0.1) : 1;
+    s.flow *= float(lays);
+    s.keeps = float(std::max(1 - loses, 0.0));
+}
+
 // What the settings of wet paint come to for this stamp. docs/brush-suite.md has the formulas.
 void Walker::put_water(Stamp& s, const Here& h, uint32_t number) const {
     Wet& w = s.wet;
@@ -601,6 +616,7 @@ void Walker::measure(const Here& h, uint32_t number) {
         wide /= length({e.x, e.y / double(h.high)});
     }
     double part = double(is_.spacing);
+    if (rubs_evenly_) part = std::min(part, double(FINGER));
     if (is_.spacing_jitter > 0) part *= 1 + 2 * double(is_.spacing_jitter * chance(seed_, number, Luck::Gap));
     if (is_.speed_spacing > 0) part *= 1 + 3 * double(is_.speed_spacing * h.v);
     foot_.square = h.round.square;

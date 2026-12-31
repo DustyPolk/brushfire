@@ -82,6 +82,7 @@ private:
     };
     const Walker& walker() const { return sides_[0].walker; }
     bool blends() const { return walker().recipe().does == Does::Blend; }
+    bool has_finger() const { return blends() && !walker().smudges(); }  // of `smear`, which has its own way with tiles
 
     void run(uint64_t until);
     void walk(uint64_t now);
@@ -102,7 +103,11 @@ private:
     void work_off(bool paints);
     void lay_waiting(Job& job) const;
     void paint_tile(Job& job) const;
-    void soak(size_t from, size_t to);
+    bool in_turn() const { return walker().is_wet() || walker().smudges(); }
+    void lay_in_turn(size_t from, size_t to);
+    void rub(size_t i);
+    void soak(size_t i);
+    template <class F> void change(size_t i, double many, F f);
     Canvas canvas() const;
     bool lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const;
     Planes planes_of(Cover& c, size_t side) const;
@@ -133,6 +138,7 @@ private:
     Finish how_;      // for all tiles, but for where the grain and the noise are there
     std::vector<std::vector<float>> spare_;  // room to set tiles aside, to use again
     Load load_;       // what a brush with wet paint carries
+    Carried carried_, kept_;  // and one that blends, and that as it was before it was painted ahead
     std::optional<Finger> finger_;
     std::vector<Rub> rubs_;  // what it still has to do before anything is shown
     bool loaded_ = false;    // the finger has come by paint
