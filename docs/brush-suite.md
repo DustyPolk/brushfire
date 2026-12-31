@@ -306,9 +306,9 @@ below the pad set the size, the opacity, and how hard the mouse presses there. T
 A second brush begins as a round one or as any brush of the library. Two buttons lead from the settings of one to those of the other, and only what
 counts for a second brush is shown for it.
 
-"Done" saves the brush the way it was on the pad. "Save as new" puts it beside the one that it was made from, which stays as it was. "Reset" leads
-back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the middle of it, what was made of the brush
-is kept as a new one.
+"Done" saves the brush the way it was on the pad, and leaves it in the hand. "Save as new" puts it beside the one that it was made from, which
+stays as it was. "Reset" leads back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the
+middle of it, what was made of the brush is kept as a new one.
 
 A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
 by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it too.

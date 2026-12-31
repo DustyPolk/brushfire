@@ -528,9 +528,11 @@ void App::keep_brush(bool as_new) {
     const Brush on_pad = studio->brush();
     Brush& b = *library.sliders(id);
     b.size = on_pad.size, b.opacity = on_pad.opacity, b.smooth = on_pad.smooth, b.hard = on_pad.hard, b.flow = on_pad.flow;
-    if (id != from.id) say(quoted(r.name) + " is in the library now, and in your hand");
-    if (id != from.id || id == in_hand) take(id);
-    if (id != from.id) show_brush(id);
+    // Another one may be in the hand by now, if a brush was imported meanwhile.
+    take(id);
+    if (id == from.id) return;
+    say(quoted(r.name) + " is in the library now, and in your hand");
+    show_brush(id);
 }
 
 // Keys

@@ -1,5 +1,6 @@
 // The library and the studio, which lead to each other.
 #include "app/acting.hpp"
+#include "app/brush_files.hpp"
 #include "app/studio.hpp"
 #include "files/samples.hpp"
 #include "hidden.hpp"
@@ -178,4 +179,16 @@ TEST_CASE("a picture that is dropped on the studio is for its brush, and brushes
     CHECK(d.app.studio);
     plain(d.app, KEY_ESCAPE);
     CHECK(d.app.library.search("Reed").size() == 1);
+}
+
+TEST_CASE("the brush of the studio is in the hand after Done, also if another one came in meanwhile") {
+    App a = small();
+    a.change_brush("pencil");
+    SUBCASE("changed") { name_it(a, "Mine"); }
+    SUBCASE("or as it was") {}
+    import_brushes(a, {{"Reed.firebrush", {{}, {{paint::Recipe{}, {}}}, {}}, {}}});
+    CHECK(a.in_hand != "pencil");
+    click_in_studio(a, {W::Done}, 1000);
+    REQUIRE_FALSE(a.studio);
+    CHECK(a.in_hand == "pencil");
 }
