@@ -1,5 +1,6 @@
 // Brushfire: a few brushes, a palette, and a canvas without edges.
 #include <signal.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -93,17 +94,28 @@ std::string state_folder() {
     return "";
 }
 
-bool something_waits() { return SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0; }
+size_t waiting() { return size_t(std::max(SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST), 0)); }
 
-// Puts what has happened into SDL's queue, with the times at which it did, see `spread`.
-void read_events(uint64_t before, uint64_t now) {
-    SDL_PumpEvents();
-    std::vector<SDL_Event*> waiting;  // only this thread takes them out, so they stay where they are
-    SDL_FilterEvents([](void* all, SDL_Event* e) { return static_cast<std::vector<SDL_Event*>*>(all)->push_back(e), true; }, &waiting);
+// How far the times of what the hand does have fallen behind SDL's clock since the start. On Wayland they come from the clock that the
+// network keeps right, and SDL's own one is not kept right. If that is a bit too fast, SDL does not make up for it.
+uint64_t lag() {
+    static int64_t least = std::numeric_limits<int64_t>::max();
+    timespec t{};
+    ::clock_gettime(CLOCK_MONOTONIC, &t);
+    const int64_t ahead = int64_t(SDL_GetTicksNS()) - (int64_t(t.tv_sec) * 1'000'000'000 + t.tv_nsec);
+    least = std::min(least, ahead);
+    return uint64_t(ahead - least);
+}
+
+// Gives what has come into SDL's queue behind the first `known` ones the times at which it happened, see `spread`.
+void mend_times(size_t known, uint64_t before, uint64_t now) {
+    std::vector<SDL_Event*> all;  // only this thread takes them out, so they stay where they are
+    SDL_FilterEvents([](void* to, SDL_Event* e) { return static_cast<std::vector<SDL_Event*>*>(to)->push_back(e), true; }, &all);
     std::vector<uint64_t> times;
-    for (const SDL_Event* e : waiting) times.push_back(e->common.timestamp);
+    const uint64_t late = lag();
+    for (size_t i = 0; i < all.size(); i++) times.push_back(all[i]->common.timestamp + (i < known ? 0 : late));
     times = spread(std::move(times), before, now);
-    for (size_t i = 0; i < waiting.size(); i++) waiting[i]->common.timestamp = times[i];
+    for (size_t i = 0; i < all.size(); i++) all[i]->common.timestamp = times[i];
 }
 
 void show(Desk& d) {
@@ -135,10 +147,14 @@ void run(std::vector<std::string> paths) {
         const bool behind = late || d.app.drawing.is_behind();  // then there is no time to wait
         if (const uint64_t now = SDL_GetTicksNS(), next = shown + beat / 2; !behind && now < next) SDL_DelayNS(next - now);
         const uint64_t before = std::exchange(asked, SDL_GetTicksNS());
-        read_events(before, asked);
-        // What happens while it waits is read at once, so the times are right.
-        if (!something_waits() && !behind) SDL_WaitEventTimeout(nullptr, patience(d, copier, shown + beat)), asked = SDL_GetTicksNS();
-        const bool stale = something_waits() || d.app.is_busy();
+        const size_t left = waiting();
+        SDL_PumpEvents();
+        if (!waiting() && !behind) {
+            SDL_WaitEventTimeout(nullptr, patience(d, copier, shown + beat));
+            asked = SDL_GetTicksNS();  // what happens while it waits is read at once
+        }
+        mend_times(left, before, asked);
+        const bool stale = waiting() || d.app.is_busy();
         // All of it before the next picture, unless that takes too long. The rest stays in line.
         const uint64_t until = SDL_GetTicksNS() + TAKING_NS;
         late = false;
@@ -146,7 +162,7 @@ void run(std::vector<std::string> paths) {
         while (!late && SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
             d.take(e);
             known = std::max(known, e.common.timestamp);
-            late = SDL_GetTicksNS() >= until && something_waits();
+            late = SDL_GetTicksNS() >= until && waiting();
         }
         if (d.over) break;
         if (!late) known = std::max(known, asked);
