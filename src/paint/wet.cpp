@@ -76,9 +76,10 @@ void meet(Meeting& m, const Kit& kit, const Stamp& s, Point across, double half,
     m.front = kit.tip ? std::abs(dot(sides.right, wet.along)) + std::abs(dot(sides.down, wet.along)) : double(s.round.extent);
     // The stamps before this one were on the same place some rows farther on. With a small gap several of them come to one row.
     const double rough = std::max(2 * m.front / STEPS, 0.5), gap = double(wet.gap);
-    const int apart = first ? 2 * STEPS + 2 : std::max(int(std::ceil(gap / rough)), 1), many = first ? 1 : std::max(int(rough / gap), 1);
+    const int apart = first ? 2 * STEPS + 2 : std::max(int(std::ceil(gap / rough)), 1);
+    const int many = first ? 1 : int(clamp(rough / gap, 1.0, 1.0e6));  // two places can be as close as rounding lets them
     m.step = first ? rough : gap * many / apart;
-    m.rows = std::min(int(std::ceil(2 * m.front / m.step)), 2 * STEPS + 2);
+    m.rows = int(std::ceil(std::min(2 * m.front / m.step, 2.0 * STEPS + 2)));
 
     std::optional<Reader> picture;
     const double side = 2 * half / LINES;
@@ -99,8 +100,8 @@ void meet(Meeting& m, const Kit& kit, const Stamp& s, Point across, double half,
             const F8 aside = (float(x) + MIDDLES) * float(side) - float(half);
             const F8 tip = picture ? load(m.strong[y] + x) : falloff(s.round, root(aside * aside + ahead * ahead));
             const F8 v = graded(least(tip * s.gain, all(1.0f)), wet.grade), was = y >= apart ? load(left[y - apart] + x) : all(1.0f);
-            F8 rest = was;
-            for (int i = 0; i < many; i++) rest *= 1.0f - v;
+            F8 rest = was, spared = 1.0f - v;
+            for (int n = many; n > 0; n /= 2, spared *= spared) if (n % 2 == 1) rest *= spared;
             store(m.strong[y] + x, v), store(m.fresh[y] + x, was - rest), store(left[y] + x, rest);
             store(m.much + x, load(m.much + x) + (was - rest) * (1.0f / float(first ? 1 : apart)));
         }

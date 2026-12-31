@@ -346,6 +346,17 @@ TEST_CASE("where a wet stroke has fallen off, the canvas is as it was") {
     CHECK(d.pixel(1100, 30) == 0xffff0000);
 }
 
+// The first two stamps are a millionth of a pixel apart.
+TEST_CASE("a wet stroke that gets thinner at both ends is shown at once, though the hand has hardly moved" * doctest::timeout(5)) {
+    Recipe r = loaded();
+    r.taper_start = 0.001f, r.taper_end = 30, r.taper_size = 0.5f;
+    Drawing d;
+    d.press(held(r, 100), BLUE, 1, {0, 0, 1.0f, 0, 0});
+    for (int i = 1; i <= 5; i++) d.follow({0.01 * i, 0, 1.0f, 0, uint64_t(i)}), d.tick(uint64_t(i));
+    d.lift();
+    CHECK(alpha(d, 0, 0) > 200);
+}
+
 TEST_CASE("a wet stroke is the same with every compiler") {
     auto print = [](Glaze glaze, const std::function<void(Recipe&)>& change) {
         Recipe r = everything_wet();
