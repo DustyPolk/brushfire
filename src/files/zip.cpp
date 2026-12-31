@@ -117,10 +117,14 @@ Zip::Zip(std::span<const uint8_t> data) : data_(data) {
 
 bool Zip::has(std::string_view name) const { return std::find(names_.begin(), names_.end(), name) != names_.end(); }
 
-Bytes Zip::read(std::string_view name, size_t most) const {
+const Zip::Entry& Zip::entry(std::string_view name) const {
     const auto it = std::find(names_.begin(), names_.end(), name);
     if (it == names_.end()) throw BadFile("“" + std::string(name) + "” is missing in it");
-    const Entry& e = entries_[size_t(it - names_.begin())];
+    return entries_[size_t(it - names_.begin())];
+}
+
+Bytes Zip::read(std::string_view name, size_t most) const {
+    const Entry& e = entry(name);
     if (number(data_, e.at, 4) != LOCAL) damaged();
     const size_t at = e.at + LOCAL_SIZE + number(data_, e.at + 26, 2) + number(data_, e.at + 28, 2);
     if (at > data_.size() || data_.size() - at < e.packed) damaged();

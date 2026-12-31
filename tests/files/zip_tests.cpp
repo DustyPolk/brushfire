@@ -29,9 +29,11 @@ TEST_CASE("what is put into a zip comes out again") {
     CHECK(z.names() == std::vector<std::string>{"brushes.json", "pictures/ä.png", "empty"});
     for (const Part& p : parts) {
         CHECK(z.has(p.name));
+        CHECK(z.size_of(p.name) == p.data.size());
         CHECK(z.read(p.name, 1 << 20) == p.data);
     }
     CHECK(!z.has("nothing"));
+    CHECK_THROWS_AS(z.size_of("nothing"), BadFile);
     CHECK_THROWS_AS(z.read("nothing", 100), BadFile);
     CHECK_THROWS_AS(z.read("brushes.json", 20002), BadFile);
     CHECK(z.read("brushes.json", 20003).size() == 20003);
@@ -48,6 +50,7 @@ TEST_CASE("a zip that was cut off or changed is refused, or gives what it had") 
                 try {
                     const size_t size = z.read(name, 1 << 20).size();
                     CHECK(size <= 1 << 20);
+                    CHECK(size == z.size_of(name));
                 } catch (const BadFile&) {}
             }
         } catch (const BadFile&) {}
