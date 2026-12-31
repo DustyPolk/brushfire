@@ -84,7 +84,7 @@ void Drawing::tick(uint64_t now_ns) {
 
 void Drawing::lift() {
     end_stroke();
-    if (live_) live_->shape.let_go();
+    if (live_) live_->shape.let_go(), live_->pulled = false;
     let_piece_go();
     history_.close(layers_, references_);
 }
@@ -128,7 +128,7 @@ void Drawing::begin_shape(Shape shape, Brush brush, Colors colors, Seen seen, ui
 void Drawing::reshape(Shape shape) {
     if (!live_) return;
     live_->shape.now = std::move(shape);
-    live_->stale = true;
+    live_->stale = live_->pulled = true;
 }
 
 void Drawing::pull(Grip g, Point from, Point to, bool alter) {
@@ -144,7 +144,7 @@ void Drawing::pull(Grip g, Point from, Point to, bool alter) {
     }
     if (!live_) return;
     live_->shape.pull([&](const Shape& was) { return was.pulled(g, from, to, alter); });
-    live_->stale = true;
+    live_->stale = live_->pulled = true;
 }
 
 std::vector<Handle> Drawing::grips(double unit) const {
@@ -174,19 +174,24 @@ bool Drawing::perfect() {
     return true;
 }
 
+// Paints the shape as it is now. If that takes long it is done over several pictures, and it is seen as it was until then. As long as the
+// hand pulls it, what was begun is brought to its end first. Otherwise nothing would change meanwhile.
 void Drawing::show_shape() {
-    if (!live_ || !live_->stale) return;
-    live_->stroke.redraw(live_->shape.now.outline(), live_->tool);
-    live_->stale = false;
-    history_.note_change();
+    if (!live_) return;
+    Stroke& stroke = live_->stroke;
+    if (live_->stale && !(live_->pulled && stroke.is_behind())) {
+        stroke.redraw(live_->shape.now.outline(), live_->tool);
+        live_->stale = false;
+    }
+    if (stroke.is_behind() && stroke.go_on()) history_.note_change();
 }
 
 // From now on the shape is like any other stroke. The first undo brings back the line that it was made from.
 void Drawing::end_shape() {
     end_piece();
-    show_shape();
     if (!live_) return;
     auto l = std::move(live_);
+    if (l->stale) l->stroke.redraw(l->shape.now.outline(), l->tool);
     auto tiles = l->stroke.finish();
     for (Old& old : l->line) {
         auto same = std::find_if(tiles.begin(), tiles.end(), [&](const Old& t) { return t.key == old.key; });

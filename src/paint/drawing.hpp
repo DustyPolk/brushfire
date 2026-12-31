@@ -59,6 +59,7 @@ public:
     void lift();                 // ends the stroke or whatever else the hand was changing
     void settle();               // the hand is done with all that it was making
     bool is_drawing() const { return stroke_ != nullptr; }
+    bool is_behind() const { return live_ && (live_->stale || live_->stroke.is_behind()); }  // a shape needs more than one picture
     // Where the stroke that is being made has got to, and where the line ends that is shown of it.
     std::optional<Point> tip() const, reached() const;
 
@@ -152,6 +153,7 @@ private:
         Held tool;              // the same everywhere along the shape
         std::vector<Old> line;  // the line drawn by hand that it was made from, as tiles
         bool stale = true;      // it is not painted the way it is now
+        bool pulled = false;    // the hand still changes it
     };
     // What the last stroke was, to make a shape of it. Only good as long as the drawing is in that state.
     struct Last {

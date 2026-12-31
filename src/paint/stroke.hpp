@@ -74,10 +74,13 @@ public:
     void show(bool up_to_the_hand = false);
     std::vector<Old> finish();  // ends the stroke, and gives the tiles as they were
 
-    // For shapes: a stroke along a given way, with the tool held the same everywhere.
+    // For shapes: a stroke along a given way, with the tool held the same everywhere. `redraw` finds out which stamps it has, and
+    // each `go_on` lays some of them, so that nobody has to wait for all. The last one paints them, and says so.
     Way way() const;
     double radius_of(Held h) const;
     void redraw(const std::vector<Point>& way, Held h);
+    bool go_on();
+    bool is_behind() const { return behind_; }  // there is something left to do for `go_on`
 
 private:
     struct Side {  // the brush, or its second one
@@ -85,6 +88,8 @@ private:
         Kit kit;
         std::vector<Stamp> stamps = {};  // those that are not laid yet
         size_t settled = 0;              // the first of them, the others are only painted ahead
+        std::vector<Stamp> later = {};   // the ones of a shape, and which of them is the next to be laid
+        size_t next = 0;
     };
     const Walker& walker() const { return sides_[0].walker; }
     bool blends() const { return walker().recipe().does == Does::Blend; }
@@ -100,6 +105,7 @@ private:
     void wipe();
     void note(const Link& l);
 
+    double work_of(size_t side, const Stamp& s) const;
     void share(size_t side, size_t from);
     void mix(const Stamp& s);
     template <class F> void each_tile(const Stamp& s, F f);
@@ -130,6 +136,8 @@ private:
     std::vector<Side> sides_;
     std::optional<Walker> scout_;  // goes over every step of an airbrush at once, for the clock
     uint64_t sprays_ns_;       // when an airbrush leaves a stamp by itself, if there is none along the way before
+    double work_ = 0, laid_ = 0;  // what the stamps come to that wait, and those that were laid since the last picture, see `work_of`
+    bool behind_ = false;
     bool same_ = false;        // nothing has happened since the last picture, which went up to the hand
     // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder. When a mouse leaves
     // that place it begins again as well, if its pressure is made up, as it sets off lightly.

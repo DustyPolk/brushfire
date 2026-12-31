@@ -465,7 +465,7 @@ void App::tick(uint64_t now_ns) {
         else scroll_library(over_groups(), lists);
     }
     make_room();
-    if (!drawing.is_drawing()) behind_ = !previews.paint(strokes_in_sight());
+    if (!drawing.is_drawing()) behind_ = drawing.is_behind() || !previews.paint(strokes_in_sight());
     if (note_until == 0) note_until = now_ns + NOTE_NS + note.size() * LETTER_NS;
     if (now_ns >= note_until) note.clear();
 }

@@ -90,7 +90,7 @@ public:
     size_t first_report_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
     bool is_busy() const;  // needs one picture after the other
-    bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
+    bool is_behind() const { return behind_; }  // a shape, or the strokes of some brushes that are in sight, are not painted yet
     bool is_holding() const;
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
     std::string name() const;        // of the drawing's file, or what a drawing without one is called

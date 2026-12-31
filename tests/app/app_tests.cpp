@@ -737,6 +737,20 @@ TEST_CASE("a line that is taken back and drawn again is another plank") {
     CHECK(drawn(1000) != first);
 }
 
+TEST_CASE("the app goes on until a large shape is painted, though nothing happens any more") {
+    App a = small();
+    a.take("pooling-watercolor");
+    a.library.sliders("pooling-watercolor")->size = 200;
+    plain(a, 'n');
+    drag(a, 200, 200, 900, 600);
+    int pictures = 0;
+    for (; a.is_busy() && pictures < 100; pictures++) a.tick(2'000'000'000 + uint64_t(pictures) * 16'000'000);
+    CHECK(pictures > 1);
+    CHECK(pictures < 100);
+    CHECK(!a.drawing.is_behind());
+    CHECK(paints_at(a, 550, 400));
+}
+
 TEST_CASE("a shape that is saved halfway is not begun a second time") {
     App a = small();
     plain(a, 'r');

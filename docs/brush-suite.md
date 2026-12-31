@@ -209,6 +209,9 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   uses the loops that were there before, so its pixels stay the same.
 - Each picture is painted ahead to the hand, and that is taken back afterwards. All planes, the walker and what a brush carries take part in this.
   Only the plain round brush that blends does not do it. For the same reason it does not begin again when the pen is pressed harder.
+- The window stays alive with a brush that is slower than the hand. Stamps are laid in portions that take about 10 ms, counted in pixels, so that
+  they are the same each time. After 30 ms of moves there is a picture, and the rest of them waits. Then a line is only shown as far toward the
+  hand as there is time for. A large shape is laid over several pictures, and seen as it was until it is done. No pixel depends on this in the end.
 - What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that tapers or follows a
   direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
   brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
