@@ -84,6 +84,7 @@ private:
 
     void run(uint64_t until);
     void walk(uint64_t now);
+    void hold(uint64_t now);
     void take(const Move& s, uint64_t now);
     void settle();
     void end();
@@ -114,7 +115,8 @@ private:
     std::optional<Walker> scout_;  // goes over every step of an airbrush at once, for the clock
     uint64_t sprays_ns_;       // when an airbrush leaves a stamp by itself, if there is none along the way before
     bool same_ = false;        // nothing has happened since the last picture, which went up to the hand
-    // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder.
+    // As long as a pen is still where it was set down, the stroke begins again whenever it presses harder. When a mouse leaves
+    // that place it begins again as well, if its pressure is made up, as it sets off lightly.
     bool still_ = true;
     std::vector<Link> begun_;  // the way so far
     std::vector<Link> trace_;  // where the tip has been

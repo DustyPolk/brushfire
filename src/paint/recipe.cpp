@@ -42,6 +42,12 @@ const char* tones(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.gla
 const char* rimmed(const Recipe& r) { return dry(r) ? dry(r) : r.burnt_edges > 0 ? nullptr : "The edges are not burnt"; }
 const char* wet(const Recipe& r) { return colors(r) ? colors(r) : is_wet(r.glaze) ? nullptr : "Only for the two glazes that blend"; }
 const char* blurs(const Recipe& r) { return wet(r) ? wet(r) : r.blur > 0 ? nullptr : "There is no blur"; }
+const char* presses(const Recipe& r) {
+    const bool counts = r.pressure_size != 0 || r.pressure_opacity != 0 || r.pressure_flow != 0 || r.pressure_bleed > 0 || r.pressure_roundness != 0 ||
+                        r.grain_depth_pressure != 0 || r.pressure_hue != 0 || r.pressure_saturation != 0 || r.pressure_brightness != 0 ||
+                        r.pressure_second != 0;
+    return counts || (r.second && !presses(*r.second)) ? nullptr : "The pressure changes nothing in this brush";
+}
 const char* leans(const Recipe& r) {
     const bool counts = r.tilt_size > 0 || r.tilt_opacity > 0 || r.tilt_bleed > 0 || r.tilt_roundness != 0 || r.grain_depth_tilt != 0 ||
                         r.tilt_hue != 0 || r.tilt_saturation != 0 || r.tilt_brightness != 0 || r.tilt_second != 0;
@@ -214,6 +220,7 @@ std::vector<Setting> all_settings() {
         sway<&R::pressure_opacity>("pressure_opacity", "Opacity", "Above 0 a light hand makes clear strokes, below 0 a heavy one."),
         sway<&R::pressure_flow>("pressure_flow", "Flow", "Above 0 a light hand leaves less paint with each stamp, below 0 a heavy one.", lays),
         part<&R::pressure_bleed>("pressure_bleed", "Bleed", "Pressure fills up the faint parts of the tip."),
+        part<&R::mouse_pressure>("mouse_pressure", "From a mouse", "A mouse has no pressure, so its speed stands in for it: slow strokes press hard, fast ones lightly.", presses),
     });
     add(Section::Pen, "Tilt", {
         row<&R::tilt_size>("tilt_size", "Size", "How many widths a tilted pen adds.", Unit::Times, 0, 9, 2, always),
@@ -270,8 +277,8 @@ bool counts_in_second(const Setting& s) {
         case Section::Stroke: return key != "sprays";
         case Section::Taper:
         case Section::Shape:
-        case Section::Dynamics:
-        case Section::Pen: return true;
+        case Section::Dynamics: return true;
+        case Section::Pen: return key != "mouse_pressure";
         case Section::Grain: return key != "paper";
         case Section::Paint: return key == "glaze" || key == "flow";
         case Section::Limits: return key == "upright";

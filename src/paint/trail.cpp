@@ -19,6 +19,9 @@ constexpr double SPEED_MS = 80;
 constexpr int STRETCHES = 4;               // of that are measured straight: with one, a small loop would seem slow
 constexpr int LOOKS = 100;                 // of a while are enough, however often a mouse reports
 constexpr double ROPE = 60, STRAYS = 2.5;  // pixels of the screen
+// A mouse sets off with half of its pressure. At so many pixels of the screen per millisecond it has that as well, and it
+// takes so many of them to get used to another speed, or its strokes would end in a blot when the hand slows down.
+constexpr double SETS_OFF = 0.5, HALF = 2.5, STRETCH = 80;
 constexpr int PIECES = 16;                 // of the rope are told apart
 
 double ms(uint64_t ns) { return double(ns) / 1e6; }
@@ -182,7 +185,8 @@ std::vector<Link> Rope::pull_in() {
 }
 
 Trail::Trail(const Steady& how, const Touch& t)
-    : how_(how), pen_(t.pressure.has_value()), hand_(held(t)), goal_(hand_), tip_(hand_), down_ns_(t.at_ns), at_ns_(t.at_ns), now_ns_(t.at_ns),
+    : how_(how), pen_(t.pressure.has_value()), hand_(held(t)), goal_(hand_), tip_(hand_), down_(place(hand_)), down_ns_(t.at_ns), at_ns_(t.at_ns),
+      now_ns_(t.at_ns),
       lasts_ns_(uint64_t((std::max(SPEED_MS, pressure_ms(how)) + mean_ms(how)) * 1e6) + LOOK_NS), moved_ns_(t.at_ns),
       held_(hand_, std::max(SPEED_MS, pressure_ms(how)), LOOKS), a_(tip_), b_(tip_) {
     if (how.motion_filtering > 0) rope_.emplace(how, hand_);
@@ -223,9 +227,19 @@ void Trail::follow(const Touch& t, std::vector<Link>& way) {
     hand_.toward = float(turn_between(was.toward, t.toward, part));
     hand_.twist = float(turn_between(was.twist, t.twist, part));
     pen_ = t.pressure.has_value();
+    if (makes_up()) hand_.pressure = made_up(was);
     at_ns_ = std::max(at_ns_, t.at_ns);
     now_ns_ = std::max(now_ns_, at_ns_);
     chase(steadied(), at_ns_, way);
+}
+
+// How hard a mouse presses: fully as long as it only makes a dot, and then the harder the slower it goes.
+float Trail::made_up(const Link& was) {
+    if (!firm_ && length(minus(place(hand_), down_)) * how_.zoom <= STAYS) return 1;
+    const double far = length(minus(place(hand_), place(was))) * how_.zoom, speed = double(was.speed) * how_.zoom;
+    const double now = firm_.value_or(SETS_OFF);
+    firm_ = now + (HALF / (HALF + speed) - now) * (1 - std::exp(-far / STRETCH));
+    return 1 - how_.mouse_pressure * (1 - float(*firm_));
 }
 
 // Where the hand is by now, steadied by all but the slider.

@@ -624,9 +624,9 @@ TEST_CASE("each setting changes the pixels, but for where the table says why it 
         }
     }
     for (const Setting& s : settings()) {
-        // These steady the hand, or only say where a slider begins, or need a hand that rests. Wet mix is not there yet.
+        // These steady the hand, or only say where a slider begins, or need a hand that rests, or a mouse. Wet mix is not there yet.
         const std::string_view key = s.key;
-        if (s.section == Section::Steady || s.section == Section::Wet || key == "sprays") continue;
+        if (s.section == Section::Steady || s.section == Section::Wet || key == "sprays" || key == "mouse_pressure") continue;
         if (key.starts_with("least_") || key.starts_with("most_")) continue;
         CAPTURE(key);
         CHECK(works.contains(key));

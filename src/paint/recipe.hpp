@@ -133,6 +133,7 @@ struct Recipe {
     float pressure_size = 0;  // 1: nothing is left without pressure, -1: nothing is left under full pressure
     float pressure_opacity = 0, pressure_flow = 0;
     float pressure_bleed = 0;  // faint parts of the tip fill up under pressure
+    float mouse_pressure = 0;  // a mouse has none, so its speed stands in for it: this much of the way
     float tilt_from = 30;      // degrees from upright where the tilt begins to count. 30 more, and it counts fully
     float tilt_size = 0;       // so many widths wider with its side
     float tilt_opacity = 0;    // and so much clearer

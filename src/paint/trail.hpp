@@ -19,7 +19,7 @@ struct Touch {
     float tilt = 0;                 // degrees from upright; 0 if unknown
     uint64_t at_ns = 0;
     float toward = 0;               // which way its top leans on the canvas: 0 to the right, a quarter down, and so on
-    float twist = 0;                // how far it is turned around itself, in whole turns as well
+    float twist = 0;                // how far it is turned around itself, clockwise, in whole turns as well
 };
 struct Link {  // a place on the way, and how the tool was held there
     double x, y;
@@ -35,7 +35,10 @@ struct Steady {
     float smooth = 0;  // the slider of the brush
     float stabilization = 0, motion_filtering = 0, expression = 0, pressure_smoothing = 0;
     double zoom = 1;   // some of it goes by pixels of the screen
+    float mouse_pressure = 0;  // how far the speed stands in for the pressure of whoever tells none
 };
+constexpr double STAYS = 3;  // pixels of the screen that a hand may slip while it only makes a dot
+
 
 constexpr uint64_t NEVER = std::numeric_limits<uint64_t>::max();
 
@@ -88,6 +91,7 @@ class Trail {
 public:
     Trail(const Steady& how, const Touch& t);
 
+    bool makes_up() const { return !pen_ && how_.mouse_pressure > 0; }  // the pressure, from the speed
     Link tip() const { return tip_; }    // where the smoothed tip is
     Link hand() const { return hand_; }  // and the hand
     void grip();                         // the tip is held like the hand at once, though it may not be there yet
@@ -107,6 +111,7 @@ public:
 private:
     uint64_t looks() const;
     uint64_t catches_up() const;
+    float made_up(const Link& was);
     Link steadied();
     Link averaged(const Link& l);
     void note(Past& past, const Link& l) const;
@@ -123,6 +128,8 @@ private:
     Steady how_;
     bool pen_;
     Link hand_, goal_, tip_;            // the goal is where the steadied hand is, and the tip goes after that
+    Point down_;                        // where the hand was put down
+    std::optional<double> firm_;        // how hard a mouse presses by its speed, once it has left that place
     uint64_t down_ns_, at_ns_;          // of the first report and the last one
     uint64_t now_ns_, lasts_ns_;        // up to when all is worked out, and how long it goes on once the hand rests
     uint64_t moved_ns_;                 // when the goal was at a new place

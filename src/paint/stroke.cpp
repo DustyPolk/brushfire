@@ -28,7 +28,7 @@ uint32_t seed_of(const Touch& t) {
 
 Steady steady(const Brush& b, const Seen& seen) {
     const Recipe& r = *b.make;
-    return {b.smooth, r.stabilization, r.motion_filtering, r.expression, r.pressure_smoothing, seen.zoom};
+    return {b.smooth, r.stabilization, r.motion_filtering, r.expression, r.pressure_smoothing, seen.zoom, r.mouse_pressure};
 }
 
 // The box around a stamp, on a tile.
@@ -81,16 +81,15 @@ void Stroke::follow(Touch t) {
     run(t.at_ns);
     trail_.follow(t, way_);
     walk(t.at_ns);
-    if (const Link tip = trail_.tip(); last_.x == tip.x && last_.y == tip.y) {  // it may be held differently now
-        if (!rest_.empty() && rest_.back().what == Move::Held) rest_.pop_back();
-        take({Move::Held, tip}, t.at_ns);
-        settle();
-    }
+    hold(t.at_ns);
+    if (!still_) return;
     const Link hand = trail_.hand();
-    if (still_ && (length(minus({hand.x, hand.y}, {down_.x, down_.y})) * seen_.zoom > 3 || begun_.size() > STILL)) still_ = false;
-    if (!still_ || blends() || hand.pressure <= down_.pressure) return;
-    if (std::none_of(sides_.begin(), sides_.end(), [&](const Side& s) { return s.walker.gets_more(down_, hand.pressure); })) return;
-    // As if the pen had pressed that hard from the start.
+    still_ = length(minus({hand.x, hand.y}, {down_.x, down_.y})) * seen_.zoom <= STAYS && begun_.size() <= STILL;
+    if (blends()) return;
+    const bool harder = hand.pressure > down_.pressure &&
+                        std::any_of(sides_.begin(), sides_.end(), [&](const Side& s) { return s.walker.gets_more(down_, hand.pressure); });
+    if (still_ ? !harder : !trail_.makes_up()) return;
+    // As if it had been pressed that hard from the start.
     trail_.grip();
     wipe();
     way_.swap(begun_);
@@ -114,6 +113,7 @@ void Stroke::run(uint64_t until) {
         if (trail <= spray) {
             trail_.go_on(way_);
             walk(trail);
+            hold(trail);
         } else {
             take({Move::Spray, trail_.tip()}, spray);
             settle();
@@ -130,6 +130,15 @@ void Stroke::walk(uint64_t now) {
         note(to);
     }
     way_.clear();
+    settle();
+}
+
+// A tip that has not moved may be held differently now.
+void Stroke::hold(uint64_t now) {
+    const Link tip = trail_.tip();
+    if (last_.x != tip.x || last_.y != tip.y) return;
+    if (!rest_.empty() && rest_.back().what == Move::Held) rest_.pop_back();
+    take({Move::Held, tip}, now);
     settle();
 }
 

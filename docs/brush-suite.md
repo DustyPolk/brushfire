@@ -40,7 +40,7 @@ Each place on the way of the hand gives these numbers:
 
 | | |
 | --- | --- |
-| `p` | pressure from 0 to 1, bent by the line of the brush. A mouse has 1 |
+| `p` | pressure from 0 to 1, bent by the line of the brush. A mouse has 1, or what is made up from its speed, see "Steadiness" |
 | `lean` | the tilt from 0 to 1: `smoothstep(tilt_from, tilt_from + 30°, tilt)` |
 | `v` | the speed from 0 to 1: `s / (s + 1.2)`, with `s` in pixels of the screen per millisecond |
 | `way`, `left` | how far it is from the start of the stroke and from its end |
@@ -153,6 +153,11 @@ moves each pixel toward the mean around it.
 Motion filtering is a rope: the tip only follows once the hand has pulled it taut, up to 60 px of the screen, and expression lets it follow
 earlier. Pressure smoothing gives the pressure a delay of up to 0.4 s. When the hand lets go, the line goes on to where it was.
 
+**Mouse.** Whoever cannot tell a pressure presses fully, or with `mouse_pressure` `a` by `1 - a (1 - m)`. `m` heads for `2.5 / (2.5 + s)`, with the
+speed `s` in pixels of the screen per millisecond, and goes `1 - e^(-d / 80)` of the way there while the hand goes `d` pixels. So a stroke does not
+end in a blot when the hand slows down. It sets off with `m` at a half. As long as the hand is within 3 px of where it began, `m` is 1, so a dot is
+as big as the brush.
+
 ## How a stroke is made
 
 `Trail` turns reports of the hand into a smooth way. A `Walker` for each of the two brushes goes along it and decides on stamps. `lay_stamp`
@@ -239,8 +244,8 @@ counts for a second brush is shown for it.
 back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the middle of it, what was made of the brush
 is kept as a new one.
 
-A mouse has no pressure. If the user turns it on, the app makes it up from the speed: slow is firm and fast is light, with a soft start. That is off at
-first, so a mouse paints as it did.
+A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
+by pressure do that, but for the six first ones, so that a mouse paints with them as it did.
 
 ## What comes with the app
 
