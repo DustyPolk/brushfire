@@ -89,6 +89,23 @@ The old app has none of these. They work much like in Procreate, because the use
 - **21, pictures.** On Wayland the app no longer waits for the screen after each picture, since that made a line up to two pictures old. It
   counts the time itself, and draws at most about two pictures for each one of the screen. On X11 it waits as before.
 
+## A library of brushes
+
+The old app has its six brushes and no others. `docs/brush-suite.md` says how the library and the studio work. What follows from the library
+elsewhere:
+
+- **18.1 and 19.2, panels.** The Brush panel has a row for each pinned brush, and one more for a brush in the hand that is not pinned. When it
+  gets higher, the panels below make room, also those that the user has put there, and the Layers panel can do with one row. The room for the
+  brush that is not pinned stays after that, so that nothing jumps about. The library and the report are above the other panels and below the bar.
+- **18.2, notes.** One that is too wide for the window is broken into lines, and it is above the buttons of the library if that is in its way.
+- **18.4, strokes** of brushes are painted at the scale of the window, some milliseconds for each picture, and only those that are in sight. So the
+  first picture of the window can be without some of them.
+- **19.7, keys.** `1` to `9` take the pinned brushes, and `Shift+B` and `Ctrl+B` are new. Escape closes the report first and the library last,
+  unless the pointer is on it. Tab closes both and does not open them.
+- **21.4, dropped files.** Those with brushes come in wherever they are dropped, and pictures become brushes on the library.
+- **22.1, the start.** More than one file can be given: brushes, and one drawing.
+- **22.2, the loop.** Before each picture it looks whether the brushes have to be saved, or were changed by another window of the app.
+
 ## Better than the old app, as the specification asks
 
 - **14.2.** Saving keeps the access rights of a file, and its owner where that is allowed. The old app makes a new file with the usual rights.
