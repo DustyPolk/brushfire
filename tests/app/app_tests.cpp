@@ -211,6 +211,21 @@ TEST_CASE("a line is seen between the pointer and a line that trails it") {
     CHECK(!a.tether());
 }
 
+TEST_CASE("a line that trails the pointer is seen as well if the brush itself steadies the hand") {
+    for (float paint::Recipe::*steadies : {&paint::Recipe::stabilization, &paint::Recipe::motion_filtering}) {
+        App a = small();
+        paint::Recipe r;
+        r.size = 8, r.*steadies = 1;
+        a.take(a.library.add(r, ""));
+        a.press(Button::Left, hand(200, 300, 0));
+        for (uint64_t i = 1; i <= 20; i++) a.follow(hand(200 + double(i) * 10, 300, i * 8));
+        const auto t = a.tether();
+        REQUIRE(t);
+        CHECK(t->to.x < 380);
+        a.release(Button::Left, hand(400, 300, 170));
+    }
+}
+
 TEST_CASE("the bracket keys always change the size") {
     App a = small();
     plain(a, '1');
@@ -1363,6 +1378,19 @@ TEST_CASE("shift and a click draw a straight line from where the last stroke end
     // What was undone does not move the place that the next line comes from.
     shift_click(a, 300, 500);
     CHECK(alpha_at(a, 400, 500) == 255);
+}
+
+TEST_CASE("a straight line gets to the hand and is as wide everywhere, whatever the brush does otherwise") {
+    App a = small();
+    paint::Recipe r;
+    r.size = 20, r.stabilization = r.motion_filtering = r.pressure_smoothing = 1;
+    r.pressure_size = r.mouse_pressure = 1;
+    a.take(a.library.add(r, ""));
+    click(a, 200, 300);
+    a.key(KEY_SHIFT, {.shift = true}, false);
+    a.press(Button::Left, hand(600, 300, 100));
+    a.tick(1'160'000'000);
+    for (int x : {210, 400, 595}) for (int y : {292, 307}) CHECK(alpha_at(a, x, y) == 255);
 }
 
 TEST_CASE("the straight line does not trail the hand, and the stroke goes on with the button") {

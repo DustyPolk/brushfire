@@ -66,7 +66,10 @@ const Make& basic(Tool t) {
     return all[size_t(t)];
 }
 
-Brush fresh(const Make& make) { return {make, make->size, make->opacity, make->smooth, make->hard, make->flow}; }
+Brush fresh(const Make& make) {
+    const Recipe& r = *make;
+    return {make, std::max(std::min(r.size, r.most_size), r.least_size), std::max(std::min(r.opacity, r.most_opacity), r.least_opacity), r.smooth, r.hard, r.flow};
+}
 
 const std::array<Brush, TOOLS> FRESH = {fresh(basic(Tool::Ink)), fresh(basic(Tool::Pencil)), fresh(basic(Tool::Marker)),
                                         fresh(basic(Tool::Air)), fresh(basic(Tool::Eraser)), fresh(basic(Tool::Blend))};

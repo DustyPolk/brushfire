@@ -34,10 +34,12 @@ private:
     struct Known {  // about a pen. SDL only tells what changes, and does not begin again when a pen comes back
         SDL_PenID pen;
         float right = 0, near = 0;  // how far it is tilted to the right and towards the hand, in degrees
+        float twist = 0;            // around itself, in whole turns
         bool told_pressure = false;
         int silent_moves = 0;       // with the tip down
     };
     Known& known(SDL_PenID pen);
+    paint::Point lean(SDL_PenID pen) const;  // how far the top of the pen is beside its tip, for each part of its height
     // What all events of a pen tell but its coming and going.
     struct Pen {
         SDL_PenID which;

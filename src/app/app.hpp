@@ -35,6 +35,8 @@ struct Hand {
     float tilt = 0;                      // of a pen, in degrees from upright
     bool eraser = false;                 // the pen is held the other way round
     uint64_t at_ns = 0;
+    float toward = 0;                    // which way the top of the pen leans: 0 to the right, a quarter down, and so on
+    float twist = 0;                     // how far it is turned around itself, clockwise, in whole turns as well
 };
 
 // What the app needs done outside of its window. The last two are for the studio, which wants a picture for its brush.

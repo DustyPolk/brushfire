@@ -588,7 +588,7 @@ void Studio::zoom_by(double factor, const Hand& hand) {
 Touch Studio::touch(const Hand& hand) const {
     const Frame p = paper();
     const Point at = pad.camera.to_canvas(hand.x - p.x, hand.y - p.y);
-    return {.x = at.x, .y = at.y, .pressure = hand.pressure, .tilt = hand.tilt, .at_ns = hand.at_ns};
+    return {.x = at.x, .y = at.y, .pressure = hand.pressure, .tilt = hand.tilt, .at_ns = hand.at_ns, .toward = hand.toward, .twist = hand.twist};
 }
 
 // Keys

@@ -432,7 +432,7 @@ Walker::Here Walker::here(const Link& l, double way) {
     if (picture_) {
         h.angle = angle_ + double(is_.rotation) * on_screen(foot_.turn);
         if (is_.turned_by == Turner::Lean) h.angle += on_screen(double(l.toward));
-        if (is_.turned_by == Turner::Twist) h.angle += on_screen(double(l.twist));
+        if (is_.turned_by == Turner::Twist) h.angle += turned_ + double(mirrored_ ? -l.twist : l.twist);
         h.high = std::max(is_.roundness * swayed(is_.pressure_roundness, h.p) * swayed(is_.tilt_roundness, 1 - h.lean), THINNEST);
     } else h.round = round_of(h.nib.radius);
 

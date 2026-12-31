@@ -20,7 +20,7 @@ struct Brush {
     float flow = 1;  // how much each stamp leaves of what the opacity allows
     bool operator==(const Brush&) const = default;
 };
-// A brush that was never held before: its sliders stand where its maker put them.
+// A brush that was never held before: its sliders stand where its maker put them, as far as its limits allow.
 Brush fresh(const Make& make);
 extern const std::array<Brush, TOOLS> FRESH;  // of the six, in the order of `Tool`
 

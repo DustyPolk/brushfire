@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include "paint/turns.hpp"
+
 namespace app {
 
 // The app knows some keys by SDL's codes, without knowing SDL.
@@ -39,15 +41,17 @@ Button tip_of(SDL_PenInputFlags state) {
 }
 
 constexpr int SILENT = 3;  // moves with the tip down
+constexpr double DEGREE = std::numbers::pi / 180;
 
 }  // namespace
 
-float Input::tilt(SDL_PenID pen) const {
+paint::Point Input::lean(SDL_PenID pen) const {
     const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
-    if (k == pens_.end() || (k->right == 0 && k->near == 0)) return 0;
-    constexpr double ONE = std::numbers::pi / 180;
-    return float(std::atan(std::hypot(std::tan(double(k->right) * ONE), std::tan(double(k->near) * ONE))) / ONE);
+    if (k == pens_.end()) return {};
+    return {std::tan(double(k->right) * DEGREE), std::tan(double(k->near) * DEGREE)};
 }
+
+float Input::tilt(SDL_PenID pen) const { return float(std::atan(paint::length(lean(pen))) / DEGREE); }
 
 Input::Known& Input::known(SDL_PenID pen) {
     const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
@@ -60,7 +64,8 @@ Hand Input::hand_of(const Pen& pen) {
     // SDL does not say whether a pen can tell its pressure, and on Wayland tells it only after the touch. One that is still
     // silent after a few moves cannot, and presses fully like a mouse.
     const bool full = !k.told_pressure && k.silent_moves >= SILENT;
-    return {double(pen.x) * density, double(pen.y) * density, full ? std::nullopt : std::optional(pressure_), tilt(pen.which), eraser, pen.at_ns};
+    return {double(pen.x) * density, double(pen.y) * density, full ? std::nullopt : std::optional(pressure_), tilt(pen.which), eraser, pen.at_ns,
+            float(paint::turns_of(lean(pen.which))), k.twist};
 }
 
 // The pen takes hold of something.
@@ -101,8 +106,9 @@ void Input::pass_axis(App& a, const SDL_PenAxisEvent& e) {
         // While it touches, a pen that only presses harder has not moved, but it still paints.
         if (grasp_ == Button::Left) a.follow(hand_of(pen_of(e)));
     }
-    if (e.axis != SDL_PEN_AXIS_XTILT && e.axis != SDL_PEN_AXIS_YTILT) return;
     Known& k = known(e.which);
+    if (e.axis == SDL_PEN_AXIS_ROTATION) k.twist = e.value / 360;
+    if (e.axis != SDL_PEN_AXIS_XTILT && e.axis != SDL_PEN_AXIS_YTILT) return;
     // Nothing is flatter than flat.
     (e.axis == SDL_PEN_AXIS_XTILT ? k.right : k.near) = std::clamp(e.value * tilt_unit, -89.0f, 89.0f);
 }

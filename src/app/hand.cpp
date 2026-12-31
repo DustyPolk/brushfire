@@ -6,6 +6,7 @@
 #include "app/studio.hpp"
 #include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
+#include "paint/turns.hpp"
 
 namespace app {
 
@@ -43,7 +44,13 @@ Touch App::touch(const Hand& hand) const {
     // With a brush of one pixel a mouse means the pixel it is on, not the corner of it, where four of them meet.
     const bool aims = !hand.pressure && held_brush().size <= 1;
     const Point p = aims ? place_at(std::floor(hand.x) + 0.5, std::floor(hand.y) + 0.5) : place_at(hand.x, hand.y);
-    return {p.x, p.y, hand.pressure, hand.tilt, hand.at_ns};
+    // The canvas may be turned, and it may be in a mirror.
+    auto on_canvas = [&](double turns) {
+        const Point way = heading(turns);
+        return turns_of(minus(place_at(hand.x + way.x, hand.y + way.y), place_at(hand.x, hand.y)));
+    };
+    // A pen that is not twisted faces upward.
+    return {p.x, p.y, hand.pressure, hand.tilt, hand.at_ns, float(on_canvas(double(hand.toward))), float(on_canvas(double(hand.twist) - 0.25) + 0.25)};
 }
 
 // Which way the hand is from the middle of the window.
@@ -145,14 +152,18 @@ void App::put_down(const Hand& hand, std::optional<Point> from) {
     hold_ = Stroking{};
     Brush b = held_brush();
     library.use(turned_ ? rubber() : in_hand);
-    Touch t = touch(hand);
-    if (from) b.smooth = 0, t.x = from->x, t.y = from->y;
     const uint32_t c = use_color();
-    drawing.press(b, c, seen(), t);
+    Touch t = touch(hand);
     if (from) {
-        drawing.follow(touch(hand));
+        // Nothing is steadied, and no speed tells how hard a mouse presses.
+        Recipe r = *b.make;
+        r.stabilization = r.motion_filtering = r.pressure_smoothing = r.mouse_pressure = 0;
+        b.make = std::make_shared<const Recipe>(std::move(r));
+        b.smooth = 0;
+        drawing.press(b, c, seen(), {from->x, from->y, t.pressure, t.tilt, t.at_ns, t.toward, t.twist});
+        drawing.follow(t);
         drawing.tick(hand.at_ns + PRESS_NS);  // as if it rested, so that the line does not bend toward where the hand goes next
-    }
+    } else drawing.press(b, c, seen(), t);
     left_off_ = place_at(hand.x, hand.y);
 }
 
@@ -521,7 +532,7 @@ std::optional<App::Tether> App::tether() const {
     const Point to = camera.to_window(tip->x, tip->y);
     const Brush b = held_brush();
     const double off = far(to, *pointer) - double(reach(b, tilt_)) * camera.zoom;
-    if (b.smooth <= 0 || off < 10) return {};
+    if ((b.smooth <= 0 && b.make->stabilization <= 0 && b.make->motion_filtering <= 0) || off < 10) return {};
     return Tether{*pointer, to, float(std::clamp((off - 10) / 20, 0.0, 1.0))};
 }
 

@@ -530,3 +530,42 @@ TEST_CASE("a line drawn with the side of the pencil keeps that when S makes it p
     CHECK(t.a.drawing.has_shape());
     CHECK(t.rows() > 55);
 }
+
+TEST_CASE("a tip can point where the pen leans, or turn as the pen is twisted, however the canvas is turned") {
+    // How many pixels a dot of a very flat tip takes up across and down on the screen.
+    auto dot = [](paint::Turner by, float right, float near, float degrees, double turn, bool flipped) {
+        Tester t;
+        paint::Recipe r;
+        r.size = 60, r.roundness = 0.1f, r.turned_by = by;
+        t.a.take(t.a.library.add(r, ""));
+        if (flipped) t.a.camera.flip(400, 300);
+        t.a.camera.turn_to(400, 300, turn);
+        t.tilt_pen(0, right, near);
+        t.pen_axis(SDL_PEN_AXIS_ROTATION, degrees);
+        t.pen_moves_to(0, 400, 300);
+        t.pen_touches(true, 0, 400, 300);
+        t.pen_axis(SDL_PEN_AXIS_PRESSURE, 1, 1, 400, 300);
+        t.pen_touches(false, 10, 400, 300);
+        std::pair<int, int> seen{0, 0};
+        for (int i = -40; i < 40; i++) {
+            auto is_on = [&](double x, double y) {
+                const Point p = t.a.camera.to_canvas(x + 0.5, y + 0.5);
+                return alpha_at(t.a, int64_t(std::floor(p.x)), int64_t(std::floor(p.y))) >= 128;
+            };
+            seen.first += is_on(400 + i, 300), seen.second += is_on(400, 300 + i);
+        }
+        return seen;
+    };
+    for (double turn : {0.0, 0.7}) for (bool flipped : {false, true}) {
+        CAPTURE(turn);
+        CAPTURE(flipped);
+        const auto right = dot(paint::Turner::Lean, 50, 0, 0, turn, flipped), near = dot(paint::Turner::Lean, 0, 50, 0, turn, flipped);
+        CHECK(right.first > 50);
+        CHECK(right.second < 10);
+        CHECK(near.first < 10);
+        CHECK(near.second > 50);
+        const auto twisted = dot(paint::Turner::Twist, 0, 0, 90, turn, flipped), not_twisted = dot(paint::Turner::Twist, 0, 0, 0, turn, flipped);
+        CHECK(twisted.second > 50);
+        CHECK(not_twisted.first > 50);
+    }
+}
