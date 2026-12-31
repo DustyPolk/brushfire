@@ -34,7 +34,8 @@ constexpr const char* SECOND = "Sub01/";
 constexpr size_t MOST_BRUSHES = 512;
 constexpr size_t MOST_SETTINGS = 1u << 20;    // bytes of the settings of one brush, which mostly have 9 kB, and of the list of a set
 constexpr size_t MOST_UNPACKED = 512u << 20;  // bytes of all that is unpacked
-constexpr size_t MOST_PIXELS = 1u << 30;      // of all pictures together
+constexpr size_t MOST_PIXELS = 1u << 30;      // of all pictures together, as they are in the file
+constexpr size_t MOST_KEPT = 512u << 20;      // and of what they become. A file of ours has room for as many, so whatever comes in can go out
 constexpr size_t BIGGEST = 32'000'000;        // pixels of the biggest picture that `decode_image` reads
 constexpr int MOST_DEEP = 3;                  // files that lie in other files
 
@@ -341,7 +342,7 @@ public:
         if (sets_.size() == 1) box_.name = sets_[0];
         const bool several = box_.brushes.size() > 1;
         if (box_.name.empty() && several) box_.name = name;  // files that were packed together by hand have no list
-        for (const std::string& line : lost_.lines(several)) say(line);
+        for (const std::string& line : lost_.lines(count_ > 1)) say(line);
         return std::move(box_);
     }
 
@@ -365,7 +366,8 @@ private:
                 take(unpack(zip, part, MOST_UNPACKED), as_name(file.substr(0, file.rfind('.'))), deep + 1);
             } catch (const BadFile& bad) {
                 count_++;
-                lose(file, bad.what());
+                if (why_.empty()) why_ = bad.what();
+                say(file + " could not be read: " + bad.what());
             }
         }
         if (count_ == before) throw BadFile("there is no brush in it");
@@ -427,15 +429,12 @@ private:
         try {
             box_.brushes.push_back({brush(zip, folder), {}});
         } catch (const BadFile& bad) {
-            lose(lost_.brush, bad.what());
+            if (why_.empty()) why_ = bad.what();
+            lost_.add("The whole brush: " + std::string(bad.what()));
         }
     }
     void say(const std::string& line) {
         if (std::find(box_.left_out.begin(), box_.left_out.end(), line) == box_.left_out.end()) box_.left_out.push_back(line);
-    }
-    void lose(const std::string& name, const std::string& why) {
-        if (why_.empty()) why_ = why;
-        say(name + " could not be read: " + why);
     }
 
     Recipe brush(const Zip& zip, const std::string& folder) {
@@ -732,6 +731,11 @@ private:
         return zip.has(folder + own) ? folder + own : "";
     }
 
+    static void take(size_t& left, size_t pixels) {
+        if (pixels > left) throw BadFile("its pictures need too much memory");
+        left -= pixels;
+    }
+
     // Many brushes of a set have the same grain, and then they share one picture.
     paint::Picture picture(const Zip& zip, const std::string& part, const Look& look) {
         const Bytes file = unpack(zip, part, MOST_UNPACKED);
@@ -739,11 +743,12 @@ private:
         paint::Picture& made = made_[{print, look}];
         if (!made) {
             // Each counts as the biggest until its size is known, and a damaged one does so for good.
-            if (pixels_ < BIGGEST) throw BadFile("its pictures are too big");
-            pixels_ -= BIGGEST;
+            take(pixels_, BIGGEST);
             const Image image = decode_image(file).image;
             pixels_ += BIGGEST - size_t(image.w) * image.h;
-            made = seen(image, look, lost_.brush);
+            paint::Picture its = seen(image, look, lost_.brush);
+            take(to_keep_, its->pixels().size());
+            made = std::move(its);
         }
         return made;
     }
@@ -767,6 +772,7 @@ private:
     size_t count_ = 0;                  // of brushes, with those that could not be read
     size_t room_ = MOST_UNPACKED;       // bytes that may still be unpacked
     size_t pixels_ = MOST_PIXELS;       // and pixels that may still come
+    size_t to_keep_ = MOST_KEPT;        // and stay
     Lost lost_;                         // what could not be taken over, and the name of the brush that is being read
     std::map<std::pair<size_t, Look>, paint::Picture> made_;
 };

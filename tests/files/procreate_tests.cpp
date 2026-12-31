@@ -445,8 +445,8 @@ TEST_CASE("a set comes with its name and in its order, and tells which of its br
     CHECK(box.name == "My inks");
     CHECK(names_in(box) == Lines{"Ink C", "Ink A", "Ink E"});  // one that the list does not know comes last
     REQUIRE(box.left_out.size() == 2);
-    CHECK(box.left_out[0] == "Brush 1 could not be read: it is damaged");
-    CHECK(box.left_out[1].starts_with("Ink B could not be read: "));
+    CHECK(box.left_out[0] == "The whole brush: it is damaged (“Brush 1”)");
+    CHECK(box.left_out[1] == "The whole brush: the image format is not supported (“Ink B”)");
 }
 
 TEST_CASE("the list of a set may be in XML, and the brushes come without it too") {
@@ -501,7 +501,7 @@ TEST_CASE("the first 512 brushes of a file are read, and it is told if there are
     all.push_back({"D.brush", brush({})});
     const Box box = opened(zip(all));
     CHECK(box.brushes.size() == 511);
-    CHECK(box.left_out == Lines{"Brush 1 could not be read: it is damaged", "Only the first 512 brushes were read"});
+    CHECK(box.left_out == Lines{"Only the first 512 brushes were read", "The whole brush: it is damaged (“Brush 1”)"});
 }
 
 TEST_CASE("brushes of a set that have the same grain share one picture") {
@@ -510,6 +510,20 @@ TEST_CASE("brushes of a set that have the same grain share one picture") {
         for (Part& p : parts(std::string(name) + "/", {{"name", {name}}}, {GRAIN})) all.push_back(std::move(p));
     const Box box = opened(zip(all));
     CHECK(box.brushes[0].recipe.grain.get() == box.brushes[1].recipe.grain.get());
+}
+
+TEST_CASE("the pictures of a file get 512 MB, and the brushes that would need more are left out and told in one line") {
+    Bytes grain = encode_gray_png(2048, 2048, Bytes(2048 * 2048, 200));
+    std::vector<Part> all;
+    for (int i = 100; i < 231; i++) {
+        const std::string name = std::to_string(i);
+        grain.push_back(0);  // behind the end of the picture, so that it is another file
+        for (Part& p : parts(name + "/", {{"name", {name}}}, i < 230 ? std::vector<Part>{{"Grain.png", grain}} : std::vector<Part>{})) all.push_back(std::move(p));
+    }
+    const Box box = opened(zip(all));
+    CHECK(box.brushes.size() == 129);
+    CHECK(box.brushes.back().recipe.name == "230");
+    CHECK(box.left_out == Lines{"The whole brush: its pictures need too much memory (“228”, “229”)"});
 }
 
 TEST_CASE("what a brush loses is told in words, each thing once") {
