@@ -136,6 +136,7 @@ struct Walker::Here {
     double wide = 1;               // for wet paint: how far the tip goes while it is over a pixel
     double pass = 0;               // how much of that time each stamp stands for
     double blurs = 0;              // and the same for its blur
+    bool rests = false;            // it is the end, where the last stamp only does what is missing
     Point heading{1, 0};           // of the stroke
     float gain = 1;                // see `Stamp`
     double xx = 0, xy = 0, yx = 0, yy = 0;  // from the canvas to texels of the grain
@@ -380,7 +381,7 @@ bool Walker::along(const Link& to, std::vector<Stamp>& out) {
 
 void Walker::place(const Link& l, double way, int halvings, std::vector<Stamp>& out, bool rests) {
     Here h = here(l, way);
-    h.way = way, h.gap = rests ? 0 : way - std::exchange(foot_.last, way);
+    h.way = way, h.rests = rests, h.gap = rests ? 0 : way - std::exchange(foot_.last, way);
     h.wide = std::max(2 * double(h.nib.radius), 1.0);
     h.pass = (rests ? std::max(1 - way / h.wide, 0.0) : h.gap / h.wide) / is_.count;
     // A blur has no edges that anybody could see. So where stamps lie close, only some of them do it, and for the others as well.
@@ -597,6 +598,7 @@ void Walker::put_water(Stamp& s, const Here& h, uint32_t number) const {
     }
 
     if (is_.attack < 1) s.flow *= 1 - float(fade(0.7 * double(is_.attack / (1 - is_.attack)) * std::ldexp(h.pass, std::max(s.halvings, 0))));
+    else if (h.rests) s.flow = 0;  // all of the paint has stuck at once
     if (is_.blur <= 0 || h.blurs <= 0) return;
     const float runs = is_.blur * (1 - is_.blur_jitter * chance(seed_, number, Luck::Blur));
     w.blur = std::max(std::max(runs / 4, 1.0f / 16) * float(h.wide), 1.0f);

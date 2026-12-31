@@ -261,6 +261,18 @@ TEST_CASE("the less sticks to the canvas, the clearer the stroke, and a dot is a
     CHECK(last == 255);
 }
 
+TEST_CASE("a dot of thin paint is as clear as a line, also if the paint runs") {
+    for (float blur : {0.0f, 0.3f}) {
+        CAPTURE(blur);
+        Recipe r = loaded();
+        r.dilution = 0.6f, r.blur = blur;
+        Drawing d;
+        draw(d, r, 100, RED, {0, 0}, {600, 0});
+        hands::draw(d, held(r, 100), RED, 1.0f, {{0, 300}});
+        CHECK(double(alpha(d, 0, 300)) == doctest::Approx(double(alpha(d, 300, 0))).epsilon(0.1));
+    }
+}
+
 TEST_CASE("wet paint runs into what is around it by its blur, on all sides of a stroke and of a dot") {
     int last[] = {-1, -1, -1};
     for (float blur : {0.0f, 0.3f, 0.6f, 1.0f}) {
