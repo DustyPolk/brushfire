@@ -35,11 +35,14 @@ A file can be a drawing, or one with brushes, which are put into the library.
 
 ## Brushes
 
+![The studio with a flat oil brush. Its strokes go over bands of color and take some of it along](docs/studio.webp)
+
 Shift + `B` opens the library. A click takes a brush, and a double click opens it in the studio. To make one of your own:
 
 1. Click **New brush** in the library. The studio opens with a round brush.
-2. Choose a section on the left, and move its sliders. The strokes on the pad change with them, and you can paint on it yourself. The line below the
-   settings says what the one under the pointer does. The wheel scrolls the settings, and with Ctrl it moves the slider under the pointer.
+2. Choose a section on the left, and move its sliders. The strokes on the pad change with them, and you can paint on it yourself. Hold **Before** to
+   see what they were like. The line below the settings says what the one under the pointer does. The wheel scrolls the settings, and with Ctrl it
+   moves the slider under the pointer.
 3. For another tip, choose **Shape** and click the picture of the tip. It can come from the list, from a picture file, or from what is painted on
    the marked layer. A tip that shows something, like a leaf, needs more **Spacing** in the section **Stroke**, about 100 %.
 4. Click the name at the top to change it, and then **Done**. The brush is in the library and in your hand.
@@ -103,7 +106,8 @@ whole set as a `.firebrush` file.
     ./check.sh          all tests with GCC, Clang and the sanitizers
 
 `src/paint` is the engine and depends on nothing. `src/files` reads and writes, `src/look` draws the panels, and `src/app` is the app with its
-window. `src/drive` runs the app by a script, without a screen: see `scripts/`. `src/bench` tells how long the engine takes for stamps and tiles.
+window. `src/drive` runs the app by a script, without a screen: see `scripts/`. `src/bench` tells how long the engine takes for stamps and tiles, and
+`tools/pace.cpp` how long for a picture with each brush.
 
 - `docs/spec.md` says in full how the app works, and `NOTES.md` where it does something else by now.
 - `docs/brush-suite.md` says what a brush is made of, what each setting does, and how the library, the studio and the files of brushes work.

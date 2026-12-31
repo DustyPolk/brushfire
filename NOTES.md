@@ -180,6 +180,8 @@ No tablet, pen or touch screen was there, and every pen event in the tests was m
 - whether the line keeps up with a real pen, and whether its end is calm while it runs ahead;
 - how the brushes feel: pressure, smoothing, the airbrush, and the blending brush. The numbers come from measurements of Photoshop that others
   made (`docs/brushes.md`), not from Photoshop beside this app;
+- the brushes of the library: how they follow the pressure, the lean and the twist of a pen, and how near the ones of other programs come to what
+  they are there;
 - a touch screen: painting with a finger until a pen was seen, and moving the canvas with a finger after that;
 - a screen with another scale, and moving the window from one screen to another;
 - pasting from the browser and the file manager in daily use. The tests used GTK and `wl-copy` in their place;

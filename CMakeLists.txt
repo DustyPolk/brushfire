@@ -112,7 +112,7 @@ module_tests(app app)
 module_tests(shell shell)
 
 # Tools for checking the app, also beside the old one. The app itself does not need them.
-foreach(tool repack pixels fuzz)
+foreach(tool repack pixels fuzz pace)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} PRIVATE files)
 endforeach()
