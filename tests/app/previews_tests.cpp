@@ -35,6 +35,16 @@ int thickness(const Preview& p, int x) {
     return n;
 }
 
+// How much more blue than red there is in a column, where that is most.
+int blue(const Preview& p, int x) {
+    int most = 0;
+    for (int y = 0; y < p.h; y++) {
+        const uint32_t at = p.pixels[size_t(y) * size_t(p.w) + size_t(x)];
+        most = std::max(most, int(at >> 16 & 255) - int(at & 255));
+    }
+    return most;
+}
+
 }  // namespace
 
 TEST_CASE("a stroke goes over the whole row, and nothing of it is cut off") {
@@ -81,19 +91,19 @@ TEST_CASE("a brush that rubs out is shown on something that it can rub out") {
 
 TEST_CASE("a brush that blends is shown on two colors, which it mixes") {
     const auto p = stroke_of(paint::basic(paint::Tool::Blend));
-    // How much more blue than red there is.
-    auto blue = [&](int x) {
-        int most = 0;
-        for (int y = 0; y < p->h; y++) {
-            const uint32_t at = p->pixels[size_t(y) * size_t(p->w) + size_t(x)];
-            most = std::max(most, int(at >> 16 & 255) - int(at & 255));
-        }
-        return most;
-    };
-    CHECK(blue(p->w / 5) == 0);
-    CHECK(blue(4 * p->w / 5) > 100);
-    CHECK(blue(p->w / 2) > 0);
-    CHECK(blue(p->w / 2) < blue(4 * p->w / 5));
+    CHECK(blue(*p, p->w / 5) == 0);
+    CHECK(blue(*p, 4 * p->w / 5) > 100);
+    CHECK(blue(*p, p->w / 2) > 0);
+    CHECK(blue(*p, p->w / 2) < blue(*p, 4 * p->w / 5));
+}
+
+TEST_CASE("a wet brush is shown with some paint that it takes along, also if it has none of its own") {
+    for (float charge : {0.0f, 1.0f}) {
+        CAPTURE(charge);
+        const auto p = stroke_of(brush([&](Recipe& r) { r.glaze = paint::Glaze::UniformBlending, r.charge = charge; }));
+        CHECK(blue(*p, p->w / 5) == 0);
+        CHECK(blue(*p, p->w / 2) > 20);
+    }
 }
 
 TEST_CASE("many strokes are painted bit by bit, so that nobody has to wait for all of them") {
