@@ -243,8 +243,9 @@ TEST_CASE("tips and grains never change, or brushes that name them would paint d
         {"grain-clouds", "1ccec684ae572aec"},
         {"grain-bristles", "e6a93ed04f6d9051"},
         {"grain-sponge", "f21a02b8d562538b"},
-        {"grain-halftone", "0623d63ad08bb325"},
+        {"grain-halftone", "8174fb58a6723325"},
         {"grain-lines", "35ef1fc9070f772a"},
+        {"grain-crossed-lines", "6120585c1b5e46fc"},
         {"grain-speckles", "801ff206226c6c25"},
         {"grain-scratches", "8a95f9b73ded23ec"},
     };

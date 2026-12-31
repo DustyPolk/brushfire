@@ -1,7 +1,9 @@
 // The grains that come with the app. They go on over their sides without a seam. The brightest places take paint first.
 //
 // All of them go from black to white and have a mean of a half. So a grain shows at a low depth already, and at full depth it
-// leaves half of the paint. Most have a spread between 0.18 and 0.26. Halftone dots and lines are clearer, with about 0.39.
+// leaves half of the paint. Most have a spread between 0.18 and 0.26. Lines are clearer, with about 0.39. Halftone dots and crossed
+// lines have as much of each gray. So with "Hard mix" they cover as much of an area as the paint is strong: weak paint leaves
+// points and thin lines, and they grow with it.
 #include "paint/makers.hpp"
 #include "paint/turns.hpp"
 
@@ -265,7 +267,8 @@ Field halftone() {
         const float ox = 1 - std::abs(dx), oy = 1 - std::abs(dy);
         v = -std::min(dx * dx + dy * dy, ox * ox + oy * oy);
     });
-    return settled(std::move(f), 0.22f);
+    even(f);
+    return f;
 }
 
 Field lines() {
@@ -277,6 +280,26 @@ Field lines() {
         v = std::abs((place - std::floor(place)) * 2 - 1) + 0.03f * ink.at[i];
     });
     return settled(std::move(f), 0.2f);
+}
+
+// Lines of a pen in three directions. Those of the first take paint before the others do. So a light tone has lines side by side,
+// a darker one has lines across them, and the darkest has all three.
+Field crossed_lines() {
+    struct Way { int across, down; float from, over; };  // how many lines there are from side to side, and when they begin and are full
+    constexpr Way WAYS[] = {{32, 44, 0, 1}, {-52, 14, 0.3f, 0.9f}, {12, -53, 0.62f, 0.7f}};
+    Field f(WIDE, -1e9f);
+    uint32_t seed = 1461;
+    for (const Way& w : WAYS) {
+        const Field shake = noise(6, 6, 2, seed), ink = noise(14, 14, 3, seed + 1);
+        seed += 10;
+        each(f, [&](float& v, float x, float y, size_t i) {
+            const float place = (x + 1) / 2 * float(w.across) + (y + 1) / 2 * float(w.down) + 0.12f * shake.at[i] + 200;
+            const float beside = std::abs((place - std::floor(place)) * 2 - 1);
+            v = std::max(v, -(w.from + w.over * beside + 0.07f * ink.at[i]));
+        });
+    }
+    even(f);
+    return f;
 }
 
 Field speckles() {
@@ -327,6 +350,7 @@ std::span<const Maker> grain_makers() {
         {{"grain-sponge", "Sponge"}, sponge},
         {{"grain-halftone", "Halftone dots"}, halftone},
         {{"grain-lines", "Lines"}, lines},
+        {{"grain-crossed-lines", "Crossed lines"}, crossed_lines},
         {{"grain-speckles", "Speckles"}, speckles},
         {{"grain-scratches", "Scratches"}, scratches},
     };
