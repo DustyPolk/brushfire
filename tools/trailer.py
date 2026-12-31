@@ -18,7 +18,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 DRIVE = ROOT / "build" / "release" / "drive"
-FONT = "/usr/share/fonts/noto/NotoSans-{}.ttf"
+FONTS = ["/usr/share/fonts/noto/NotoSans-{}.ttf", "/usr/share/fonts/truetype/noto/NotoSans-{}.ttf"]  # on Arch Linux, on Debian and Ubuntu
+FONT = next((f for f in FONTS if Path(f.format("Bold")).exists()), FONTS[0])
 
 W, H, SCALE, FPS = 1600, 900, 1.25, 60
 INK, PENCIL, MARKER, AIR, ERASER, BLEND = range(1, 7)
@@ -545,13 +546,11 @@ def draw_frame(folder):
         "-alpha", "off", "-compose", "CopyOpacity", "-composite", "-depth", 8, "frame.png", cwd=folder)
 
 
-def finish(f, folder):
-    """Both of them with the words: trailer.mp4, and trailer.webp for the README."""
-    draw_frame(folder)
-    steps = "[0:v]pad=1920:1080:160:32[v];[v][1:v]overlay=format=gbrp"
-    ends = [start / FPS for start, _, _ in f.captions[1:]] + [f.pictures / FPS + 9]  # the last one stays
-    for i, ((start, large, small), end) in enumerate(zip(f.captions, ends)):
-        start /= FPS
+def words(captions, end, folder):
+    """The steps for FFmpeg that write each caption below the window: from which second on, the large line, the small line."""
+    steps = ""
+    ends = [start for start, _, _ in captions[1:]] + [end]
+    for i, ((start, large, small), end) in enumerate(zip(captions, ends)):
         shows = f"min(1\\,({end:.3f}-t)/0.2)"
         if i > 0:
             shows = f"min(1\\,(t-{start:.3f})/0.25)*{shows}"
@@ -560,6 +559,14 @@ def finish(f, folder):
             (folder / name).write_text(text)
             steps += (f",drawtext=fontfile={FONT.format(font)}:textfile={name}:expansion=none:fontsize={size}:fontcolor={color}"
                       f":x=(w-text_w)/2:y={y}:y_align=font:enable='between(t,{start:.3f},{end:.3f})':alpha='{shows}'")
+    return steps
+
+
+def finish(f, folder):
+    """Both of them with the words: trailer.mp4, and trailer.webp for the README."""
+    draw_frame(folder)
+    steps = "[0:v]pad=1920:1080:160:32[v];[v][1:v]overlay=format=gbrp"
+    steps += words([(start / FPS, large, small) for start, large, small in f.captions], f.pictures / FPS + 9, folder)  # the last one stays
     run("ffmpeg", "-v", "error", "-y", "-i", "raw.mkv", "-i", "frame.png", "-filter_complex", steps + ",format=yuv420p[out]", "-map", "[out]",
         "-c:v", "libx264", "-preset", "medium", "-crf", 20, "-tune", "animation", "-color_primaries", "bt709", "-color_trc", "bt709",
         "-colorspace", "bt709", "-movflags", "+faststart", "trailer.mp4", cwd=folder)
