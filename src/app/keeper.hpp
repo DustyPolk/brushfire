@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <thread>
@@ -21,8 +22,8 @@ public:
     Keeper& operator=(const Keeper&) = delete;
 
     // Gives the app the brushes that are in a folder, and keeps them there from now on. An empty path keeps nothing. Tells
-    // what could not be read, for people.
-    std::vector<std::string> open(App& app, const std::string& folder);
+    // what could not be read, for people. As long as it reads, it calls `meanwhile` over and over.
+    std::vector<std::string> open(App& app, const std::string& folder, const std::function<void()>& meanwhile = {});
     // Saves the library beside the app, if it has changed and nothing more has happened to it for a moment. If another window
     // of the app has saved other brushes meanwhile, the app gets those.
     void keep(App& app, uint64_t now_ns);

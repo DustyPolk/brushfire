@@ -35,7 +35,8 @@ public:
     void load(const std::string& path);  // or what was not saved of it when an app ended too early
     void add_ref_file(const std::string& path);
     // The brushes come from this folder, and are kept there from now on. Without it they are gone when the app ends.
-    void open_library(const std::string& folder);
+    // `meanwhile` is called over and over as long as they are being read.
+    void open_library(const std::string& folder, const std::function<void()>& meanwhile = {});
     void import_brushes(const std::vector<std::string>& paths);  // begins to read them beside the app
     // Brushes that come in open the library. Nobody wants that while drawing a line, typing a name or answering a question.
     bool can_take_brushes() const { return !app.is_holding() && !app.is_writing() && !app.is_waiting() && !app.drawing.is_behind(); }

@@ -318,9 +318,9 @@ void Desk::export_to(const std::string& path) {
 
 // Brushes
 
-void Desk::open_library(const std::string& folder) {
+void Desk::open_library(const std::string& folder, const std::function<void()>& meanwhile) {
     const std::vector<std::string> back = folder.empty() ? std::vector<std::string>{} : bring_back_brushes(folder);
-    const std::vector<std::string> faults = keeper.open(app, folder);
+    const std::vector<std::string> faults = keeper.open(app, folder, meanwhile);
     std::vector<std::string> lines;
     for (const std::string& id : back)
         if (const paint::Entry* e = app.library.find(id))

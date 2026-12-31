@@ -79,6 +79,24 @@ TEST_CASE("what is done to the brushes is still there when the app is started ag
     CHECK_FALSE(a.frame(Panel::Report));
 }
 
+TEST_CASE("the window can be shown while the brushes are read, and all of them are there after that") {
+    const Folder folder;
+    {
+        Hidden d;
+        d.open_library(folder / "brushes");
+        for (int i = 0; i < 20; i++) d.app.library.add(called("Mine " + std::to_string(i), 77), d.app.library.sets()[0].id);
+        d.app.library.pin(d.app.library.sets()[0].brushes.back(), true);
+        d.finish(SECOND);
+    }
+    Hidden d, other;
+    d.open_library(folder / "brushes", [&] { (void)d.seen(5, 5); });
+    other.open_library(folder / "brushes");
+    CHECK(d.app.library.sets() == other.app.library.sets());
+    CHECK(d.app.library.pins() == other.app.library.pins());
+    CHECK(d.app.library.find(d.app.library.pins().back())->brush.make->name == "Mine 19");
+    CHECK(d.app.note.empty());
+}
+
 TEST_CASE("a name that is typed halfway is kept when the app ends") {
     const Folder folder;
     {

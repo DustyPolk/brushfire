@@ -25,6 +25,7 @@ using namespace app;
 constexpr uint64_t LOOK_NS = 40'000'000, COPY_LOOK_NS = 4'000'000, FOREVER = std::numeric_limits<uint64_t>::max();
 // So long a picture waits for what has happened before it. A brush may need longer for each move than the hand does.
 constexpr uint64_t TAKING_NS = 30'000'000;
+constexpr uint64_t MOMENT_NS = 300'000'000;  // nobody minds an empty window that long
 
 // Makes the copies of what is not saved beside the app, so that nobody has to wait for the disk.
 class Copier {
@@ -123,11 +124,28 @@ void show(Desk& d) {
     d.view.present();
 }
 
+// Hundreds of brushes with large pictures take seconds. The window says so meanwhile, and what the user does stays in line.
+void open_library(Desk& d) {
+    const uint64_t since = SDL_GetTicksNS();
+    d.open_library(files::Shelf::usual_folder(), [&] {
+        SDL_DelayNS(COPY_LOOK_NS);
+        if (SDL_GetTicksNS() < since + MOMENT_NS) return;
+        SDL_PumpEvents();
+        const View::Size s = d.view.size();
+        d.app.resize(s.w, s.h, s.scale);
+        d.app.say("Opening your brushes…");
+        d.app.tick(SDL_GetTicksNS());
+        show(d);
+        SDL_DelayNS(LOOK_NS);
+    });
+    d.app.note.clear();
+}
+
 // `paths` are files to begin with: brushes, and a drawing.
 void run(std::vector<std::string> paths) {
     Desk d(find_font(), 1280, 800);
     d.rescue = files::Rescue(state_folder(), ::getpid());
-    d.open_library(files::Shelf::usual_folder());
+    open_library(d);
     const auto rest = std::stable_partition(paths.begin(), paths.end(), is_brush_file);
     if (rest != paths.end()) d.load(*rest);
     else d.bring_back("");

@@ -4,6 +4,7 @@
 
 #include "app/faults.hpp"
 #include "app/studio.hpp"
+#include "app/worker.hpp"
 
 namespace app {
 
@@ -14,19 +15,23 @@ constexpr uint64_t AGAIN_NS = 20'000'000'000;  // after a fault
 
 }  // namespace
 
-std::vector<std::string> Keeper::open(App& app, const std::string& folder) {
+std::vector<std::string> Keeper::open(App& app, const std::string& folder, const std::function<void()>& meanwhile) {
     finish(app);
+    struct Reading {
+        std::optional<files::Shelf> shelf;
+        std::optional<files::Shelf::Loaded> loaded;
+        std::string why;
+    };
+    Worker<Reading> reader([](Reading& r) { r.why = fault_of([&] { r.loaded = r.shelf->load(paint::shipped_brushes()); }); });
+    reader.add({files::Shelf(folder), {}, {}});
+    while (meanwhile && !reader.is_done()) meanwhile();
+    Reading r = reader.take();
+    shelf_ = std::move(r.shelf);
+    const bool is_read = r.loaded.has_value();
+    app.show_library(is_read ? std::move(r.loaded->library) : paint::Library(paint::shipped_brushes()));
     std::vector<std::string> faults;
-    shelf_.emplace(folder);
-    const std::string why = fault_of([&] {
-        files::Shelf::Loaded loaded = shelf_->load(paint::shipped_brushes());
-        app.show_library(std::move(loaded.library));
-        faults = std::move(loaded.faults);
-    });
-    if (!why.empty()) {
-        faults.push_back("The brushes in " + folder + " could not be read: " + why);
-        app.show_library(paint::Library(paint::shipped_brushes()));
-    }
+    if (is_read) faults = std::move(r.loaded->faults);
+    else faults.push_back("The brushes in " + folder + " could not be read: " + r.why);
     if (folder.empty()) shelf_.reset();
     seen_ = saved_ = app.library.state();
     fault_.clear();
