@@ -40,6 +40,7 @@ Ships air_brushes() {
             r.glaze = Glaze::Light;
             r.pressure_size = 0.4f;
             r.mouse_pressure = 1;
+            r.most_size = 200;
         }),
         ship("stencil-shade", SET, "Stencil shade", [](Recipe& r) {
             r.note = "Crisp left of the stroke and fading to its right, for folds and ribbons.";
