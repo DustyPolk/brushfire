@@ -23,8 +23,7 @@ using Idle = const char* (*)(const Recipe&);
 const char* always(const Recipe&) { return nullptr; }
 const char* round_tip(const Recipe& r) { return r.tip ? "Only a round tip can be harder or softer" : nullptr; }
 const char* turns(const Recipe& r) {
-    const bool flat = r.roundness < 1 || r.pressure_roundness != 0 || r.tilt_roundness != 0 || r.roundness_jitter > 0 || r.width_jitter > 0;
-    return r.tip || flat ? nullptr : "A round tip looks the same however it is turned";
+    return r.tip || is_flat(r) ? nullptr : "A round tip looks the same however it is turned";
 }
 const char* many(const Recipe& r) { return r.count > 1 ? nullptr : "There is only one stamp on each place"; }
 const char* tapers(const Recipe& r) { return r.taper_start > 0 || r.taper_end > 0 ? nullptr : "Both ends are 0 long"; }
@@ -252,6 +251,15 @@ bool grows(const Setting& s) { return s.unit == Unit::Places || (s.unit == Unit:
 
 }  // namespace
 
+bool is_flat(const Recipe& r) {
+    return r.roundness < 1 || r.pressure_roundness != 0 || r.tilt_roundness != 0 || r.roundness_jitter > 0 || r.width_jitter > 0;
+}
+
+const Recipe& plain() {
+    static const Recipe r;
+    return r;
+}
+
 const char* name_of(Section s) {
     constexpr const char* NAMES[SECTIONS] = {"Stroke", "Steadiness", "Taper", "Shape", "Grain", "Rendering", "Wet mix", "Color dynamics", "Dynamics", "Pen",
                                              "Dual brush", "Properties"};
@@ -289,15 +297,14 @@ bool counts_in_second(const Setting& s) {
 }
 
 Recipe as_second(Recipe r) {
-    const Recipe usual;
     for (const Setting& s : settings())
-        if (!counts_in_second(s)) s.put(r, s.get(usual));
+        if (!counts_in_second(s)) s.put(r, s.get(plain()));
     r.second = {};
     return r;
 }
 
 void Setting::set(Recipe& r, float value) const {
-    if (!(value == value)) value = get(Recipe{});
+    if (!(value == value)) value = get(plain());
     value = std::clamp(value, least, most);
     put(r, unit == Unit::Count || unit == Unit::Choice ? std::round(value) : value);
 }

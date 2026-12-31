@@ -153,6 +153,8 @@ struct Recipe {
     bool operator==(const Recipe&) const = default;
 };
 using Make = std::shared_ptr<const Recipe>;
+const Recipe& plain();           // the one that a new brush begins with
+bool is_flat(const Recipe& r);  // whether something flattens the tip: always, by the pen, or by chance
 
 // The settings, as the studio shows them and files name them
 

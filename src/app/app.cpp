@@ -19,8 +19,6 @@ constexpr uint64_t ROW_NS = 120'000'000;    // how long a row takes to go by whi
 constexpr double STOP = 0.05;               // a canvas that is turned by hand stops this close to upright, in radians
 constexpr double LEAST = 4;                 // units that the hand has to go for a part of the canvas
 
-std::string quoted(const std::string& name) { return "“" + name + "”"; }
-
 template <class T>
 size_t index_of(const std::vector<T>& all, uint64_t id) {
     return size_t(std::find_if(all.begin(), all.end(), [&](const T& t) { return t.id == id; }) - all.begin());
@@ -531,7 +529,7 @@ void App::keep_brush(bool as_new) {
     const Brush on_pad = studio->brush();
     Brush& b = *library.sliders(id);
     b.size = on_pad.size, b.opacity = on_pad.opacity, b.smooth = on_pad.smooth, b.hard = on_pad.hard, b.flow = on_pad.flow;
-    if (id != from.id) say("“" + r.name + "” is in the library now, and in your hand");
+    if (id != from.id) say(quoted(r.name) + " is in the library now, and in your hand");
     if (id != from.id || id == in_hand) take(id);
     if (id != from.id) show_brush(id);
 }

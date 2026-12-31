@@ -23,13 +23,6 @@ constexpr uint32_t SIDE_PANEL = 0x353535, WELL = 0x262626, PLAIN_BUTTON = 0x5555
 constexpr uint32_t OWN = 0xb0b0ff;  // marks what is not as in a new brush
 constexpr double DIM = 0.4;         // is left of what does nothing right now
 
-const paint::Recipe& plain() {
-    static const paint::Recipe r;
-    return r;
-}
-
-std::string in_percent(float part) { return std::to_string(std::lround(part * 100)) + "%"; }
-
 // Files know the choices of a setting by the same words, but without the big letter.
 std::string choice_of(const paint::Setting& s, size_t i) {
     std::string out = s.choices[i];
@@ -221,7 +214,7 @@ struct State {
     float value;
     bool works, changed;
 };
-State state_of(const paint::Recipe& r, const paint::Setting& s) { return {s.get(r), s.idle(r) == nullptr, s.get(r) != s.get(plain())}; }
+State state_of(const paint::Recipe& r, const paint::Setting& s) { return {s.get(r), s.idle(r) == nullptr, s.get(r) != s.get(paint::plain())}; }
 
 void Column::button(const Part& p, const std::string& text, bool down, bool works) const {
     draw_button(b, p.at, down, on(p.spot), works);
@@ -247,7 +240,7 @@ void Column::slider(const Part& p) const {
     const double t = paint::place_of(s, is.value), from = s.least < 0 ? paint::place_of(s, 0) : 0;
     b.rect(x, y - 1, w, 2, 1, {0x202020, 0.8});
     b.rect(x + w * std::min(t, from), y - 1, w * std::abs(t - from), 2, 1, {is.changed ? OWN : TEXT, alpha});
-    if (is.changed) b.rect(x + w * paint::place_of(s, s.get(plain())) - 0.75, y - 4, 1.5, 8, 0.5, {SOFT, alpha});
+    if (is.changed) b.rect(x + w * paint::place_of(s, s.get(paint::plain())) - 0.75, y - 4, 1.5, 8, 0.5, {SOFT, alpha});
     if (on(p.spot)) b.disc(x + w * t, y, 9, {WHITE, 0.15});
     b.disc(x + w * t, y, 5.5, {TEXT, 1});
     if (!is.works) b.disc(x + w * t, y, 5.5, {PANEL, 1 - DIM});
@@ -319,7 +312,7 @@ void Column::thumbnail(const Part& p) const {
     const paint::Picture& pic = face.pictures[before];
     // One that is not made yet leaves its place empty.
     if (!pic && !none) return box(b, p.at, 3, {WELL});
-    draw_picture(b, p.at, grain, pic, plain(), on(p.spot), pic == (grain ? face.recipe.grain : face.recipe.tip));
+    draw_picture(b, p.at, grain, pic, paint::plain(), on(p.spot), pic == (grain ? face.recipe.grain : face.recipe.tip));
 }
 
 // The line for the pressure, over the straight one.

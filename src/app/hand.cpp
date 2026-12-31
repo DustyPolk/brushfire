@@ -170,7 +170,7 @@ void App::put_down(const Hand& hand, std::optional<Point> from) {
 // Whether painting on the marked layer does anything. If not, it says why.
 bool App::layer_takes_paint() {
     const Layer& l = drawing.layer();
-    const std::string name = "“" + l.name + "”";
+    const std::string name = quoted(l.name);
     const bool empty = l.sheet.count() == 0;
     const Does does = held_brush().make->does;
     if (!l.shows()) {
@@ -179,7 +179,7 @@ bool App::layer_takes_paint() {
     }
     const Layer& base = drawing.base_of(drawing.at());
     if (!base.shows()) {
-        say(name + " is clipped to “" + base.name + "”, which cannot be seen. Show that in the Layers panel to paint here");
+        say(name + " is clipped to " + quoted(base.name) + ", which cannot be seen. Show that in the Layers panel to paint here");
         return false;
     }
     if (l.locked && (empty || does == Does::Erase)) {
@@ -192,7 +192,7 @@ bool App::layer_takes_paint() {
         return false;
     }
     // It is painted all the same, and shows once there is something below.
-    if (base.id != l.id && base.sheet.count() == 0) say("There is nothing on “" + base.name + "” yet, so what you paint on " + name + " does not show. J unclips it.");
+    if (base.id != l.id && base.sheet.count() == 0) say("There is nothing on " + quoted(base.name) + " yet, so what you paint on " + name + " does not show. J unclips it.");
     return true;
 }
 
@@ -201,7 +201,7 @@ void App::fill_at(const Hand& hand) {
     const Point p = place_at(hand.x, hand.y);
     const uint32_t rgb = color.rgb();
     const bool clears = held_brush().make->does == Does::Erase;
-    const std::string name = "“" + drawing.layer().name + "”";
+    const std::string name = quoted(drawing.layer().name);
     const auto with = clears ? std::nullopt : std::optional(swapped(rgb));
     switch (drawing.fill(whole_number<int64_t>(std::floor(p.x)), whole_number<int64_t>(std::floor(p.y)), with, sight())) {
         case Filled::Done:
@@ -344,7 +344,7 @@ void App::perfect() {
 // Whether something of the layer can be taken up. If not, it says why.
 bool App::can_select() {
     const Layer& l = drawing.layer();
-    const std::string name = "“" + l.name + "”";
+    const std::string name = quoted(l.name);
     if (!drawing.shows(drawing.at())) say(name + " cannot be seen. Show it in the Layers panel to move something on it.");
     else if (l.locked) say(name + " has its alpha locked, so nothing on it can be moved. K unlocks it.");
     else if (l.sheet.count() == 0) say("There is nothing on " + name + " to select");
@@ -448,7 +448,7 @@ void App::delete_piece() {
         if (!drawing.area() || !can_select()) return;
         switch (drawing.take_up()) {
             case Picked::Done: break;
-            case Picked::Nothing: return say("There is nothing of “" + drawing.layer().name + "” in the selected area");
+            case Picked::Nothing: return say("There is nothing of " + quoted(drawing.layer().name) + " in the selected area");
             case Picked::Vast: return say("There is too much in there to delete at once");
         }
     }

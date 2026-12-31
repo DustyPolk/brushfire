@@ -20,8 +20,6 @@ namespace {
 constexpr double NOTE_H = 34;
 constexpr double STROKE_X = PANEL_W - 6 - SAMPLE_W;  // where the strokes on the Brush panel begin
 
-std::string in_percent(float part) { return std::to_string(std::lround(part * 100)) + "%"; }
-
 const char* icon_of(Draws d) {
     switch (d) {
         case Draws::Free: return icons::FREEHAND;

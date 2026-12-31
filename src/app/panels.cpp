@@ -207,6 +207,7 @@ Spot spot_on(Panel p, const std::vector<Part>& parts, double x, double y) {
 }
 
 float whole_percent(double t) { return float(std::round(std::clamp(t, 0.0, 1.0) * 100)) / 100; }
+std::string in_percent(float part) { return std::to_string(std::lround(part * 100)) + "%"; }
 
 float size_at(const paint::Recipe& r, double t) {
     const double least = double(r.least_size), most = double(r.most_size);

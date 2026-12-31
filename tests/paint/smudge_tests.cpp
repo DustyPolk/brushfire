@@ -213,20 +213,22 @@ TEST_CASE("each setting of a brush that blends does something, or the table says
         d.lift();
         return hash_of(d);
     };
-    const Recipe r = blended();
-    const uint64_t was = pixels(r);
-    for (const Setting& s : settings()) {
-        const std::string_view key = s.key;
-        if (key == "does" || key == "mouse_pressure" || key.starts_with("least_") || key.starts_with("most_")) continue;
-        CAPTURE(key);
-        const float value = s.get(r);
-        const double place = place_of(s, value);
-        Recipe other = r;
-        if (s.unit == Unit::Choice) s.set(other, value < s.most ? value + 1 : 0);
-        else if (s.unit == Unit::Switch) s.set(other, 1 - value);
-        else s.set(other, value_at(s, place > 0.5 ? place - 0.45 : place + 0.45));
-        const bool same = pixels(other) == was, idle = s.idle(r) != nullptr;
-        CHECK(same == idle);
+    // The one that everybody begins with blends like a finger, unless one of its settings needs more than that.
+    for (const Recipe& r : {blended(), *basic(Tool::Blend)}) {
+        const uint64_t was = pixels(r);
+        for (const Setting& s : settings()) {
+            const std::string_view key = s.key;
+            if (key == "does" || key == "mouse_pressure" || key.starts_with("least_") || key.starts_with("most_")) continue;
+            CAPTURE(key);
+            const float value = s.get(r);
+            const double place = place_of(s, value);
+            Recipe other = r;
+            if (s.unit == Unit::Choice) s.set(other, value < s.most ? value + 1 : 0);
+            else if (s.unit == Unit::Switch) s.set(other, 1 - value);
+            else s.set(other, value_at(s, place > 0.5 ? place - 0.45 : place + 0.45));
+            const bool same = pixels(other) == was, idle = s.idle(r) != nullptr;
+            CHECK(same == idle);
+        }
     }
 }
 

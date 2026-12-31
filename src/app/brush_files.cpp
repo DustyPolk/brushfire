@@ -12,8 +12,6 @@ namespace {
 
 constexpr const char* FOR_SINGLES = "Imported";  // the set for brushes that come alone, unless another one is open
 
-std::string quoted(const std::string& name) { return "“" + name + "”"; }
-
 // Puts one brush into a set, and gives its id.
 std::string add(App& app, const files::Kept& k, const std::string& set, size_t at, const std::string& file) {
     paint::Recipe now = k.recipe, first = k.origin.value_or(k.recipe);

@@ -40,11 +40,6 @@ Make as_held(const Brush& b) {
 // Whether paint of this color, 0xBBGGRR, could hardly be seen on white paper.
 bool is_light(uint32_t c) { return double(c & 255) * 0.3 + double(c >> 8 & 255) * 0.59 + double(c >> 16 & 255) * 0.11 > 200; }
 
-const Recipe& plain() {
-    static const Recipe r;
-    return r;
-}
-
 std::span<const Source> sources(bool grain) { return grain ? grain_sources() : tip_sources(); }
 
 // Changes a setting. The two ends of a slider cannot pass each other, so one takes the other along.

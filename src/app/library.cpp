@@ -13,14 +13,6 @@ namespace {
 constexpr double ENDS = 12;  // units at the ends of a list where the rows begin to go by while something is dragged
 constexpr const char* TO_GET_BACK = " can be brought back until the app is closed.";
 
-// A name in a message. Nobody could read a message with one that goes on and on.
-std::string quoted(const std::string& name) {
-    constexpr size_t MOST = 48;
-    size_t end = 0;
-    while (end < name.size() && end < MOST) end = right_of(name, end);
-    return "“" + name.substr(0, end) + (end < name.size() ? "…”" : "”");
-}
-
 template <class T>
 size_t place_in(const std::vector<T>& all, const T& one) { return size_t(std::find(all.begin(), all.end(), one) - all.begin()); }
 

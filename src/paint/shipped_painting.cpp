@@ -3,21 +3,6 @@
 
 namespace paint {
 
-namespace {
-
-// Streaks that go along with the stroke, as the hairs of a brush leave them. A larger brush has thicker hairs.
-void hairs(Recipe& r, float scale, Cut cut, float depth) {
-    r.grain = source_of("grain-bristles");
-    r.grain_moves = true;
-    r.grain_rotation = 1;
-    r.grain_scale = scale;
-    r.grain_zoom = 1;
-    r.grain_cut = cut;
-    r.grain_depth = depth;
-}
-
-}  // namespace
-
 Ships painting_brushes() {
     const char* const SET = "Painting";
     return {

@@ -21,9 +21,8 @@ constexpr float DENSE = 0.25f;     // with a wider spacing than this, each stamp
 
 // A recipe without what changes nothing in it. The table of the settings knows what that is.
 Recipe without_idle(Recipe r) {
-    const Recipe usual;
     for (const Setting& s : settings())
-        if (s.idle(r)) s.put(r, s.get(usual));
+        if (s.idle(r)) s.put(r, s.get(plain()));
     return r;
 }
 
@@ -186,7 +185,7 @@ Walker::Walker(const Brush& b, Colors colors, const Seen& seen, uint32_t seed)
 }
 
 void Walker::take_tip(const Seen& seen) {
-    flat_ = is_.roundness < 1 || is_.pressure_roundness != 0 || is_.tilt_roundness != 0 || is_.roundness_jitter > 0 || is_.width_jitter > 0;
+    flat_ = is_flat(is_);
     if (is_.tip) {
         picture_ = is_.tip;
         const float longer = float(std::max(picture_->w(), picture_->h()));

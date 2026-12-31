@@ -326,7 +326,7 @@ void Desk::export_brushes(const std::string& path) {
     if (box.brushes.empty()) return;
     const std::string name = last_part(path), what = box.name.empty() ? box.brushes.front().recipe.name : box.name;
     auto write = [&] { files::write_file(path, files::pack_brushes(box), true); };
-    if (managed("Could not export " + name, write)) app.say("Exported “" + what + "” as " + name);
+    if (managed("Could not export " + name, write)) app.say("Exported " + quoted(what) + " as " + name);
 }
 
 // Files are dropped on the window. Brushes come in wherever that is. A picture may be meant for something else, so it only

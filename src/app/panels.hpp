@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "look/color.hpp"
@@ -113,6 +114,7 @@ Spot spot_on(Panel p, const std::vector<Part>& parts, double x, double y);
 
 // The nearest whole percent, from none to all.
 float whole_percent(double t);
+std::string in_percent(float part);  // "35%"
 
 // The sliders for the size and the opacity go from one limit of the brush to the other. Each step along the first one
 // makes the brush bigger by the same part.

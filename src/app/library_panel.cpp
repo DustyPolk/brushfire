@@ -25,7 +25,6 @@ constexpr uint32_t MARK = 0x9c9cf4;                // where something goes that 
 constexpr Act BRUSH_BUTTONS[] = {Act::Change, Act::Copy, Act::SendBrush, Act::Pin, Act::NameBrush, Act::DeleteBrush};
 constexpr Act SET_BUTTONS[] = {Act::NameSet, Act::SendSet, Act::DeleteSet};
 
-std::string quoted(const std::string& name) { return "“" + name + "”"; }
 // "1 brush", "2 brushes", "3 sets".
 std::string many(size_t n, const std::string& what) { return std::to_string(n) + " " + what + (n == 1 ? "" : what.back() == 'h' ? "es" : "s"); }
 
