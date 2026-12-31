@@ -39,17 +39,22 @@ Shift + `B` opens the library. A click takes a brush, and a double click opens i
 
 1. Click **New brush** in the library. The studio opens with a round brush.
 2. Choose a section on the left, and move its sliders. The strokes on the pad change with them, and you can paint on it yourself. The line below the
-   settings says what the one under the pointer does.
+   settings says what the one under the pointer does. The wheel scrolls the settings, and with Ctrl it moves the slider under the pointer.
 3. For another tip, choose **Shape** and click the picture of the tip. It can come from the list, from a picture file, or from what is painted on
-   the marked layer.
+   the marked layer. A tip that shows something, like a leaf, needs more **Spacing** in the section **Stroke**, about 100 %.
 4. Click the name at the top to change it, and then **Done**. The brush is in the library and in your hand.
 
-To bring in brushes of other programs, click **Import** in the library, or drop the files on the window: `.brush` and `.brushset` of Procreate, `.abr`
-of Photoshop, `.gbr` and `.gih` of GIMP. They paint much like there, but not the same, and the app says what it had to leave out. A picture that is
-dropped on the library becomes a brush as well.
+**Reset** in the studio sets all settings back to how the brush came. **Bring back the app's brushes** in the library returns those that you deleted.
+
+To bring in brushes, click **Import** in the library, or drop the files on the window: `.firebrush` files of this app, `.brush` and `.brushset` of
+Procreate, `.abr` of Photoshop, `.gbr` and `.gih` of GIMP. Brushes of other programs paint much like there, but not the same, and the app says what it
+had to leave out. A picture that is dropped on the library becomes a brush as well.
 
 A mouse has no pressure, but a brush can make one up from its speed: slow strokes press hard, and fast ones lightly. That is **From a mouse** in the
 section **Pen** of the studio. Most brushes that go by the pressure have it on. The first six do not.
+
+A brush can also vary between two colors. That is **Second color** in the section **Color dynamics**. To choose the second one, press `X`, take a
+color, and press `X` again.
 
 ## Keys
 
@@ -69,6 +74,7 @@ section **Pen** of the studio. Most brushes that go by the pressure have it on. 
 | `M` | select an area; Shift + `M` changes between a free line, a rectangle and an ellipse |
 | `K`, `J` | alpha lock and clipping mask of the marked layer |
 | `B`, `C`, `L`, `V` | the panels: brush, colors, layers, references |
+| Space or the middle button | move the view; the wheel zooms |
 | `+`, `-`, `,`, `.`, `H` | zoom, turn and mirror the view |
 | `F`, Ctrl + `0` | show all of the drawing; zoom to 100 % |
 | Ctrl + `Z`, Ctrl + Shift + `Z` | undo and redo |

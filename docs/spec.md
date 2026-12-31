@@ -2243,7 +2243,7 @@ Before saving or exporting, `settle()`: a stroke that is being made belongs to t
 
 `drive SCRIPT` runs the real app by a script, without a screen and without a hand, and saves what came out. It is how the two apps are compared as a whole, so build it early. Run it with `SDL_VIDEODRIVER=offscreen`.
 
-The app gets the same SDL events as from a real hand, by `SDL_PushEvent`, and its clock is the script's. The driver does not do what the app wishes for (22.4): Ctrl+S or Ctrl+V only leave a wish, which `clock` shows. Files come and go by the commands below.
+The app gets the same SDL events as from a real hand, by `SDL_PushEvent`, and its clock is the script's. What the app wishes for (22.4) is done, as in the window: Ctrl+S starts the file picker, and Ctrl+V takes what is in the clipboard. Files also come and go by the commands below.
 
 ### 23.1 Commands
 

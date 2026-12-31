@@ -96,7 +96,7 @@ The old app has its six brushes and no others. `docs/brush-suite.md` says how th
 elsewhere:
 
 - **8.6, shapes.** A large one is laid in portions over several pictures, and seen as it was until then. While the hand pulls it, one that was
-  begun is brought to its end first.
+  begun is brought to its end first. A click or a key that comes after it waits for its end, and pictures go on meanwhile.
 - **18.1 and 19.2, panels.** The Brush panel has a row for each pinned brush, and one more for a brush in the hand that is not pinned. When it
   gets higher, the panels below make room, also those that the user has put there, and the Layers panel can do with one row. The room for the
   brush that is not pinned stays until the library closes, so that nothing jumps about. While the library is open, no panel goes to a new
@@ -107,20 +107,24 @@ elsewhere:
 - **18.2, notes.** One that is too wide for the window is broken into lines, and it is above the buttons of the library if that is in its way.
 - **18.4, strokes** of brushes are painted at the scale of the window, some milliseconds for each picture, and only those that are in sight. So the
   first picture of the window can be without some of them.
+- **19.5, the opacity slider** goes from the least opacity of the brush to its largest, as a brush can have limits. For the first six that is from
+  1 % to 100 %, and in the old app it was from 0. So the same click can give 1 % more.
 - **19.7, keys.** `1` to `9` take the pinned brushes, and `Shift+B`, `Ctrl+B`, `Shift+E`, `U` and `X` are new. Escape closes the report first and the
   library last, unless the pointer is on it. Tab closes both and does not open them. Enter on the number pad does what the other one does.
 - **19.7, typing.** Only Enter, Tab and Escape end it, and all other keys are for the line. With Ctrl, Backspace, Delete, Left and Right go word
   by word, `Ctrl+V` puts in the text of the clipboard, and what a line does not know does nothing. In the old app such a key ends the typing and is
   carried out: a word could not be taken out with `Ctrl+Backspace`, and `Ctrl+Z` undid the last stroke.
 - **21.4, dropped files.** Those with brushes come in wherever they are dropped, and pictures become brushes on the library.
-- **22.1, the start.** More than one file can be given: brushes, and one drawing.
+- **22.1, the start.** More than one file can be given: brushes, and one drawing. A library with many large pictures takes a second or more to
+  open. The window is there meanwhile and says so, and what the user does waits until the brushes are there.
 - **22.1, the end.** The window closes once the brushes are saved, and asks if they cannot be. If the session ends, the copy of the drawing is made
   first and the brushes are saved after that, since many of them take a while. What cannot be saved then is told on the error output.
 - **22.2, the loop.** Before each picture it looks whether the brushes have to be saved, or were changed by another window of the app. It takes
   events for at most 30 ms, and what is left of them waits for the next picture. So the window stays alive with a brush that is slower than the hand.
 - **22.2, times.** On X11 SDL tells when it read an event, not when that happened. After a picture that took long, the hand would seem to have
   jumped, and a line that is steadied would cut its corners. So `spread` in `input` spreads what SDL read all at once evenly over the time since it
-  was asked before. Wayland tells the times, and they stay.
+  was asked before. Wayland tells the times, but by a clock that is kept right over the network, and the one of SDL is not. After hours the times
+  can be behind that by so much that a line gets corners. So `mend_times` in `main` adds what they are behind.
 - **22.3, the picker.** Its filters also have the endings in capitals, as other programs write them. More than one file with brushes can be picked.
 
 ## Better than the old app, as the specification asks

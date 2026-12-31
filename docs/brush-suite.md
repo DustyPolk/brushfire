@@ -215,7 +215,8 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   Only the plain round brush that blends does not do it. For the same reason it does not begin again when the pen is pressed harder.
 - The window stays alive with a brush that is slower than the hand. Stamps are laid in portions that take about 10 ms, counted in pixels, so that
   they are the same each time. After 30 ms of moves there is a picture, and the rest of them waits. Then a line is only shown as far toward the
-  hand as there is time for. A large shape is laid over several pictures, and seen as it was until it is done. No pixel depends on this in the end.
+  hand as there is time for. A large shape is laid over several pictures, and seen as it was until it is done. A click or a key that comes after it waits
+  for that. No pixel depends on this in the end.
 - What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that tapers or follows a
   direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
   brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
@@ -323,6 +324,9 @@ of them can be on. It is a state of the app and not of the brush: the library st
 is chosen or the studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed. E takes the brush that
 erased last, or the first one of the library that does, and leads back to the brush before it.
 
+The sliders below the rows set the hardness and the flow of the brush in the hand. If it has no such thing, the slider is dimmed: a tip that is a
+picture has no hardness, and a plain round brush that blends has no flow.
+
 The Color panel has a **second color**, which brushes can vary toward. A small pair of swatches in its corner shows both, the first one in front.
 A click on it or `X` swaps them. Everything else on the panel, the dropper and fill take the first one. The second one begins as white.
 
@@ -332,15 +336,18 @@ studio, and dragging puts it elsewhere or into another set. The line at the foot
 a search field, and buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted last can be brought back until the app is
 closed, and so can every brush that came with the app at any time. A set with more than 512 brushes cannot be exported, as no file has more.
 
-Files come in with the Import button, from the command line, or by dropping them on the window. A picture that is dropped on the library becomes a
-brush, and one that is dropped on the studio becomes the tip or the grain there. Files are read beside the app, so painting goes on, and a note says so
-if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
+Files come in with the Import button, from the command line, or by dropping them on the window. A picture (PNG, JPEG, WebP, BMP, or GIF) that is
+dropped on the library becomes a brush, and one that is dropped on the studio becomes the tip or the grain there. Files are read beside the app, so
+painting goes on, and a note says so if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
 line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in. Brushes are exported
 beside the app as well, as they were when that was asked for. If the app is closed before their file is there, it ends once the file is written.
 
 A set becomes a new set above the others, named after what is in the file or after the file. A brush that comes alone goes into the set that is open,
 or else into one named "Imported", and into the hand. One thing that could not be taken over is told in a note, and more of them in a list that stays
 until it is closed.
+
+A library with many large pictures takes a second or more to open. The window is there meanwhile and says so. What the user does waits, and is done
+once the brushes are there.
 
 The library is saved a second after the last change, when the user goes to another window, and when the app ends. Two windows of the app have the
 same brushes: whoever comes back to one finds what was done in the other. While the studio is open, something is typed or the hand is down, that
@@ -354,9 +361,10 @@ whether to try again, to close anyway, or to stay.
 The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
 is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at
 first there are some on it already, drawn with rising and falling pressure. So somebody with a mouse sees what a pen would do. Below the
-settings a line says what the one under the pointer does, and why it does nothing if that is so: because of what the brush is like, or because the
-hand holds a mouse, which cannot tilt and may have no pressure. Numbers can be typed. A double click takes a setting back to what a new brush has.
-Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is drawn on the canvas.
+settings a line says what the one under the pointer does, and why it does nothing if that is so: because of what the brush is like, because the
+hand holds a mouse, which cannot tilt and may have no pressure, or because the color is a gray, which has no hue. Numbers can be typed. A double click
+takes a setting back to what a new brush has. The wheel scrolls the settings, and with Ctrl it moves the slider under the pointer. Changes can be
+undone. Tips and grains come from a list that is built in, from a picture file, or from what is drawn on the canvas.
 
 A brush that erases, blends, paints wet or has a blend mode finds bands of color on the pad, as nothing could be seen of it on empty paper. Sliders
 below the pad set the size, the opacity, and how hard the mouse presses there. The paper can be dark.
@@ -368,8 +376,11 @@ Its keys are Ctrl+Z and Ctrl+Shift+Z to undo and redo, [ and ] for the size, + a
 moves the pad. Escape closes the list that is open, or else the studio. While something is typed, all keys but Enter, Tab and Escape are for that.
 
 "Done" saves the brush the way it was on the pad, and leaves it in the hand. "Save as new" puts it beside the one that it was made from, which
-stays as it was. "Reset" leads back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the
-middle of it, what was made of the brush is kept as a new one.
+stays as it was. If their settings differ, the new one gets no note, as that is about the other one. "Reset" sets all settings back to how the brush
+came. Its name stays, and so do the size and the opacity that the user paints with. Cancel and Escape ask first if something was changed.
+
+If the session ends in the middle of it, what was made of the brush is kept as a new one. If the app is killed, it comes back at the next start, into
+the set "Found", as it was at most ten seconds before.
 
 A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
 by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it
@@ -385,9 +396,12 @@ formulas of our own when they are first asked for, so there is no picture whose 
 - Wet paint and blending go stamp by stamp, so they are the slowest. If such a brush cannot keep up with the hand, its stroke trails behind and is
   there a moment after the hand has let go. That happens far zoomed out, where a large brush covers a lot of the canvas.
 - A stroke like that also takes a lot of memory while it is painted: over 2 GB for one of four seconds, 500 px wide, at a zoom of 5 %.
+- A straight line with Shift is laid all at once. With one of the slowest brushes, 500 px wide, that holds the window up for up to 0.2 s at 100 %. Far
+  zoomed out it takes one second across a small window, and two and a half across one of 2560x1440.
+- Whoever comes back to a window after another one has taken in dozens of brushes with large pictures waits for up to a second until they are read.
 - At 500 px a round tip that blends leaves faint copies of edges, and the pictures of Broken color, Watercolor blots and Thrown paint can be seen to
   repeat.
-- Flat bristle, Fan brush, Stencil shade and Wood plank knot in turns that are tighter than the brush is wide.
+- The stamps of Flat bristle, Fan brush, Stencil shade and Wood plank clump in turns that are tighter than the brush is wide.
 - If a tip turns with the stroke and with the lean of the pen, the two turns add up.
 
 ## What is left out for now
