@@ -101,15 +101,18 @@ std::string title_of(const Imported& i) {
     return i.faults.empty() ? "Imported, but not quite the same" : "Not everything was imported";
 }
 
+paint::Recipe as_it_stands(const paint::Brush& b) {
+    paint::Recipe out = *b.make;
+    out.size = b.size, out.opacity = b.opacity, out.smooth = b.smooth, out.hard = b.hard, out.flow = b.flow;
+    return out;
+}
+
 files::Box box_for(const App& app, const App::Parcel& parcel) {
     files::Box out;
     auto put = [&](const std::string& id) {
         const paint::Entry* e = app.library.find(id);
         if (!e) return;
-        // A file has no sliders beside the recipe, only where they stand when the brush is taken for the first time.
-        const paint::Brush& b = e->brush;
-        paint::Recipe now = *b.make;
-        now.size = b.size, now.opacity = b.opacity, now.smooth = b.smooth, now.hard = b.hard, now.flow = b.flow;
+        paint::Recipe now = as_it_stands(e->brush);
         const bool is_changed = !(now == *e->origin);
         out.brushes.push_back({std::move(now), is_changed ? std::optional(*e->origin) : std::nullopt});
     };

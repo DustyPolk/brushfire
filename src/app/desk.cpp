@@ -70,6 +70,8 @@ std::string folder_of(const std::string& path) { return path.substr(0, path.rfin
 
 // How long something may take before a note says what the app is at.
 constexpr uint64_t MOMENT_NS = 300'000'000;
+// How long it takes at least from one copy of the brush in the studio to the next.
+constexpr uint64_t DRAFT_REST_NS = 10'000'000'000;
 
 // Whether something is about to begin with this, and not only to go on or to stop.
 bool begins(const SDL_Event& e) {
@@ -104,7 +106,8 @@ Desk::Desk(look::Font font, int w, int h)
       app(app_for(view)),
       input(view.density(), tilt_unit()),
       importer([](std::vector<BrushFile>& files) { std::for_each(files.begin(), files.end(), read); }),
-      exporter(write) {}
+      exporter(write),
+      drafter([](BrushFile& f) { f.fault = fault_of([&] { files::write_private(f.path, files::pack_brushes(f.box)); }); }) {}
 
 void Desk::take(const SDL_Event& e) {
     if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
@@ -312,8 +315,32 @@ void Desk::export_to(const std::string& path) {
 // Brushes
 
 void Desk::open_library(const std::string& folder) {
+    const std::vector<std::string> back = folder.empty() ? std::vector<std::string>{} : bring_back_brushes(folder);
     const std::vector<std::string> faults = keeper.open(app, folder);
-    if (!faults.empty()) app.tell(Report::of("Some of your brushes could not be read", faults, view.font()));
+    std::vector<std::string> lines;
+    for (const std::string& id : back)
+        if (const paint::Entry* e = app.library.find(id))
+            lines.push_back(quoted(e->brush.make->name) + " is in the library now, in the set " + quoted(app.library.set_of(id)->name));
+    const char* const title = lines.empty() ? "Some of your brushes could not be read" : "Brought back what you had not saved in the studio";
+    lines.insert(lines.end(), faults.begin(), faults.end());
+    if (!lines.empty()) app.tell(Report::of(title, lines, view.font()));
+}
+
+// Brushes that were open in the studio when an app was killed. The library finds them in its folder, like any others that somebody
+// puts there. Gives their ids.
+std::vector<std::string> Desk::bring_back_brushes(const std::string& folder) {
+    namespace fs = std::filesystem;
+    std::vector<std::string> out;
+    for (const std::string& file : rescue.left_brushes()) {
+        const std::string id = "unsaved-" + fs::path(file).stem().string(), to = folder + "/" + id + files::BRUSH_ENDING;
+        std::error_code e;
+        fs::create_directories(folder, e);
+        if (e || fs::exists(to, e)) continue;
+        fs::rename(file, to, e);
+        if (e == std::errc::cross_device_link && fs::copy_file(file, to, e)) fs::remove(file, e);
+        if (!e) out.push_back(id);
+    }
+    return out;
 }
 
 void Desk::import_brushes(const std::vector<std::string>& paths) {
@@ -401,8 +428,35 @@ void Desk::stay() {
     app.go_away(false);
 }
 
+std::optional<uint64_t> Desk::draft_due() const {
+    if (!app.studio || !app.studio->is_changed() || app.studio->brush().make == drafted_ || rescue.brush_copy().empty()) return {};
+    return draft_after_ns_;
+}
+
+void Desk::keep_draft(uint64_t now_ns) {
+    if (drafter.is_at_it() && !drafter.is_done()) return;
+    if (drafter.is_at_it()) drafter.take();
+    if (const auto due = draft_due(); due && now_ns >= *due && !app.is_busy()) {
+        drafted_ = app.studio->brush().make;
+        draft_after_ns_ = now_ns + DRAFT_REST_NS;
+        drafter.add({rescue.brush_copy(), {{}, {{as_it_stands(app.studio->brush()), {}}}, {}}, {}});
+    }
+    // Once the studio is closed, the brush is in the library, which has to be saved as well.
+    if (drafted_ && !(app.studio && app.studio->is_changed()) && !keeper.due() && !keeper.is_at_it()) drop_draft();
+}
+
+void Desk::drop_draft() {
+    drafter.wait();
+    std::error_code ignored;
+    if (drafted_) std::filesystem::remove(rescue.brush_copy(), ignored);
+    drafted_.reset();
+}
+
 void Desk::keep_brushes(uint64_t now_ns) {
-    if (!ends_) return keeper.keep(app, now_ns);
+    if (!ends_) {
+        keeper.keep(app, now_ns);
+        return keep_draft(now_ns);
+    }
     if (!saving_since_) saving_since_ = now_ns;
     const std::string saving = "Saving brushes…";
     if (now_ns >= *saving_since_ + MOMENT_NS && app.note != saving) app.say(saving);
@@ -446,8 +500,10 @@ void Desk::finish(uint64_t now_ns) {
             take_copy(std::move(*job));
         }
     } else rescue.forget();
-    if (!gives_up_)
+    if (!gives_up_) {
         if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: %s\n", why.c_str());
+        else drop_draft();
+    }
     // Whoever exports brushes and then closes the window wants the file as well.
     while (exporter.is_at_it())
         if (const BrushFile f = exporter.take(); !f.fault.empty())

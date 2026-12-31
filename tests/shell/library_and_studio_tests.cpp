@@ -1,4 +1,6 @@
 // The library and the studio, which lead to each other.
+#include <fstream>
+
 #include "app/acting.hpp"
 #include "app/brush_files.hpp"
 #include "app/studio.hpp"
@@ -12,6 +14,7 @@ using W = Studio::What;
 namespace {
 
 constexpr Panel LIBRARY = Panel::Library;
+constexpr uint64_t SECOND = 1'000'000'000;
 
 void click_in_studio(App& a, Studio::Spot spot, uint64_t ms = 0) {
     REQUIRE(a.studio);
@@ -145,6 +148,77 @@ TEST_CASE("whoever is cut off while a brush is changed in the studio finds it in
     REQUIRE(d.app.library.find("ink"));
     CHECK(d.app.library.find("ink")->brush.make->name == "Ink");
     CHECK(d.app.library.count() == paint::shipped_brushes().size() + 1);
+}
+
+// Makes it look as if a process with this number were running.
+void begin(const Folder& folder, int pid) {
+    std::filesystem::create_directories(folder / "proc/" + std::to_string(pid));
+    std::ofstream(folder / "proc/" + std::to_string(pid) + "/stat") << pid << " (a) S 1 1 1 0 -1 4194304 81 0 0 0 0 0 0 0 20 0 1 0 100 4022272 610\n";
+}
+size_t copies_in(const Folder& folder) {
+    std::error_code none;
+    return size_t(std::distance(std::filesystem::directory_iterator(folder / "state", none), {}));
+}
+
+TEST_CASE("a brush that is open in the studio when the app is killed comes back the next time") {
+    const Folder folder;
+    begin(folder, 7);
+    begin(folder, 8);
+    {
+        Hidden d;
+        d.rescue = files::Rescue(folder / "state", 7, folder / "proc");
+        d.open_library(folder / "brushes");
+        with_ctrl(d.app, 'b');
+        name_it(d.app, "Half done");
+        CHECK(d.draft_due());
+        while (d.app.is_busy()) d.app.tick(1);  // it paints with the new brush first
+        d.keep_brushes(1);
+        CHECK_FALSE(d.draft_due());
+        // It ends here, without a word to anybody.
+    }
+    // As long as it runs, the brush is its own.
+    CHECK(files::Rescue(folder / "state", 8, folder / "proc").left_brushes().empty());
+    std::filesystem::remove(folder / "proc/7/stat");
+    for (int i = 0; i < 2; i++) {
+        Hidden d;
+        d.rescue = files::Rescue(folder / "state", 8, folder / "proc");
+        d.open_library(folder / "brushes");
+        const std::vector<std::string> ids = d.app.library.search("Half done");
+        REQUIRE(ids.size() == 1);
+        CHECK(d.app.library.set_of(ids[0])->name == "Found");
+        CHECK(d.app.library.count() == paint::shipped_brushes().size() + 1);
+        CHECK(d.app.frame(Panel::Report).has_value() == (i == 0));
+        CHECK(copies_in(folder) == 0);
+        d.finish(1);
+    }
+}
+
+TEST_CASE("the copy of a brush in the studio is gone once the brush is saved or not wanted") {
+    for (const size_t answer : {0u, 1u}) {
+        CAPTURE(answer);
+        const Folder folder;
+        begin(folder, 7);
+        Hidden d;
+        d.rescue = files::Rescue(folder / "state", 7, folder / "proc");
+        d.open_library(folder / "brushes");
+        with_ctrl(d.app, 'b');
+        name_it(d.app, "Half done");
+        while (d.app.is_busy()) d.app.tick(1);
+        d.keep_brushes(1);
+        d.drafter.wait();
+        CHECK(copies_in(folder) == 1);
+        d.app.key(KEY_ESCAPE, {}, false);
+        click_in_studio(d.app, {W::Answer, answer}, 1000);
+        REQUIRE_FALSE(d.app.studio);
+        d.keep_brushes(2);
+        // Until the library is saved, there is only the copy.
+        CHECK(copies_in(folder) == (answer == 0 ? 1 : 0));
+        d.keep_brushes(3 * SECOND);
+        d.keeper.wait();
+        d.keep_brushes(3 * SECOND + 1);
+        CHECK(copies_in(folder) == 0);
+        CHECK(d.app.library.search("Half done").size() == (answer == 0 ? 1 : 0));
+    }
 }
 
 TEST_CASE("a picture that is dropped on the studio is for its brush, and brushes go into the library") {

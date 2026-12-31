@@ -246,6 +246,16 @@ std::vector<Rescue::Left> Rescue::left_behind() const {
     return out;
 }
 
+std::vector<std::string> Rescue::left_brushes() const {
+    std::vector<std::string> out;
+    std::error_code error;
+    for (std::filesystem::directory_iterator i(folder_, error), end; !error && i != end; i.increment(error)) {
+        const std::string stem = i->path().stem().string(), pid = pid_of(stem);
+        if (i->path().extension() == BRUSH_ENDING && !pid.empty() && name_of(pid) != stem) out.push_back(i->path().string());
+    }
+    return out;
+}
+
 void Rescue::brought_back(const std::string& copy, uint64_t no) {
     forget();
     former_ = {no, copy};

@@ -76,6 +76,8 @@ int patience(const Desk& d, const Copier& copier, uint64_t next) {
     if (d.picker) wait = LOOK_NS;
     if (copier.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
     else if (const auto due = d.copy_due()) until(*due);
+    if (d.drafter.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
+    else if (const auto due = d.draft_due()) until(*due);
     if (d.keeper.is_at_it()) wait = std::min(wait, COPY_LOOK_NS);
     else if (const auto due = d.keeper.due()) until(*due);
     if (d.exporter.is_at_it() || (d.importer.is_at_it() && d.can_take_brushes())) wait = std::min(wait, LOOK_NS);

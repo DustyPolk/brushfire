@@ -43,6 +43,8 @@ std::string in_short(const Imported& i);
 // What stands above a list of all that.
 std::string title_of(const Imported& i);
 
+// What a file holds of a brush. It has no sliders beside the recipe, only where they stand when the brush is taken for the first time.
+paint::Recipe as_it_stands(const paint::Brush& b);
 // What goes into a file for the brush or the set that is to be exported. Without a brush if there is no such one.
 files::Box box_for(const App& app, const App::Parcel& parcel);
 // A name for that file, without its folder.

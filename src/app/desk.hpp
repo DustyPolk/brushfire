@@ -49,6 +49,7 @@ public:
     std::optional<uint64_t> copy_due() const;  // when the copy has to be made again
     std::optional<files::Job> next_copy(uint64_t now_ns);
     void take_copy(files::Job job);
+    std::optional<uint64_t> draft_due() const;  // the same for the copy of the brush in the studio
     // Keeps the brushes in their folder. When the app is about to end, it does so once they are saved, and says that it is at
     // it if that takes a while. If they cannot be saved, it asks what to do.
     void keep_brushes(uint64_t now_ns);
@@ -62,12 +63,16 @@ public:
     files::Rescue rescue;
     Worker<std::vector<BrushFile>> importer;  // reads files that are to come in together
     Worker<BrushFile> exporter;
+    Worker<BrushFile> drafter;  // makes that copy
     Keeper keeper;
     std::unique_ptr<Picker> picker;
     bool over = false;  // the app is done
 
 private:
     template <class F> bool managed(const std::string& what, F f);
+    std::vector<std::string> bring_back_brushes(const std::string& folder);
+    void keep_draft(uint64_t now_ns);
+    void drop_draft();
     void end();
     void stay();
     void pick(Picking picking);
@@ -88,6 +93,8 @@ private:
     std::optional<uint64_t> saving_since_;  // while it ends, as far as anybody has looked
     std::vector<std::string> dropped_;  // files that are dropped on the window, until all of them are
     std::string brush_folder_;          // that brushes were picked from last, or put into. It ends with a slash
+    paint::Make drafted_;               // the brush in the studio, as the copy has it. None if there is no copy
+    uint64_t draft_after_ns_ = 0;       // the next one is not made before this time
     std::optional<uint64_t> at_brushes_since_;  // reading or writing them, as far as anybody has looked
 };
 
