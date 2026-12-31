@@ -252,6 +252,20 @@ TEST_CASE("a name that is typed halfway is kept when brushes are dropped") {
     CHECK(d.app.library.sets()[1].name == "Mine");
 }
 
+TEST_CASE("a brush that lacks nothing comes in with a note alone, however long its name is") {
+    const Folder folder;
+    std::string name;
+    for (int i = 0; i < 100; i++) name += "ж";
+    write(folder / "a.firebrush", box_of("", {name.c_str()}));
+    write(folder / "b.firebrush", box_of(name, {"One", "Two"}));
+    for (const char* file : {"a.firebrush", "b.firebrush"}) {
+        Hidden d;
+        d.picked(Picking::ImportBrushes, folder / file);
+        CHECK_FALSE(d.app.frame(Panel::Report));
+        CHECK(d.app.note.starts_with("Imported “жжж"));
+    }
+}
+
 // Beside the app
 
 TEST_CASE("the app goes on while brushes are read, and all of them come in at once when the hand is free") {

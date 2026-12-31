@@ -323,11 +323,11 @@ void Desk::wait_for_brushes() {
 void Desk::put_brushes_in() {
     const Imported i = app::import_brushes(app, importer.take());
     at_brushes_since_.reset();
-    if (const std::string all = in_short(i); !all.empty()) return app.say(all);
-    app.say(summary_of(i));
+    const std::string all = in_short(i);
+    app.say(all.empty() ? summary_of(i) : all);
     std::vector<std::string> lines = i.faults;
     lines.insert(lines.end(), i.left_out.begin(), i.left_out.end());
-    app.tell(Report::of(title_of(i), lines, view.font()));
+    if (all.empty() && !lines.empty()) app.tell(Report::of(title_of(i), lines, view.font()));
 }
 
 void Desk::export_brushes(const std::string& path) {
