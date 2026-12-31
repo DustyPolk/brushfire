@@ -25,6 +25,9 @@ public:
     Desk(look::Font font, int w, int h);  // in a new window. Throws NoWindow
 
     void take(const SDL_Event& e);  // something happened
+    // Whether this has to wait until the last shape is painted. What the user does next mostly sets that down first, and to paint the
+    // rest of it at once would hold up the window, with a slow brush for seconds.
+    bool has_to_wait(const SDL_Event& e) const;
     void attend();                  // looks whether a file was picked, and does what the app wishes for
     // A file was picked, or none if there is no path. Those with brushes may be several, each on a line of its own.
     void picked(Picking picking, const std::string& path);
@@ -35,7 +38,7 @@ public:
     void open_library(const std::string& folder);
     void import_brushes(const std::vector<std::string>& paths);  // begins to read them beside the app
     // Brushes that come in open the library. Nobody wants that while drawing a line, typing a name or answering a question.
-    bool can_take_brushes() const { return !app.is_holding() && !app.is_writing() && !app.is_waiting(); }
+    bool can_take_brushes() const { return !app.is_holding() && !app.is_writing() && !app.is_waiting() && !app.drawing.is_behind(); }
     // Takes in those that are read by now, and says which files with brushes are written. If either takes a while, a note says that too.
     void take_brushes(uint64_t now_ns);
     void wait_for_brushes();  // until all of that is done, whatever the user is doing

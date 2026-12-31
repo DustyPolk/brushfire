@@ -207,6 +207,33 @@ TEST_CASE("two things wished for before the next picture are both done") {
     CHECK(d.app.note == "Nothing in the clipboard is an image");
 }
 
+TEST_CASE("what the user does next waits until the last shape is painted, and what only moves does not") {
+    Hidden d;
+    auto waits = [&](Uint32 type) {
+        SDL_Event e = blank_event();
+        e.type = type;
+        return d.has_to_wait(e);
+    };
+    d.app.take("pooling-watercolor");
+    d.app.library.sliders("pooling-watercolor")->size = 500;
+    for (int i = 0; i < 5; i++) plain(d.app, '-');
+    plain(d.app, 'r');
+    drag(d.app, 100, 100, 700, 500);
+    REQUIRE(d.app.drawing.is_behind());
+    for (Uint32 begins : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_PEN_DOWN, SDL_EVENT_KEY_DOWN, SDL_EVENT_WINDOW_CLOSE_REQUESTED}) CHECK(waits(begins));
+    for (Uint32 other : {SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_WHEEL, SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED, SDL_EVENT_QUIT}) CHECK(!waits(other));
+    int pictures = 0;
+    while (d.app.drawing.is_behind() && pictures < 10'000) d.app.tick(1'000'000'000), pictures++;
+    CHECK(pictures > 1);
+    CHECK(!waits(SDL_EVENT_MOUSE_BUTTON_DOWN));
+    CHECK(!waits(SDL_EVENT_KEY_DOWN));
+    // While a shape is pulled the hand has to be able to let go.
+    d.app.press(Button::Left, hand(200, 200, 0));
+    d.app.follow(hand(600, 400, 10));
+    REQUIRE(d.app.drawing.is_behind());
+    CHECK(!waits(SDL_EVENT_KEY_DOWN));
+}
+
 TEST_CASE("Ctrl+V puts the text of the clipboard into what is typed, in the studio as well") {
     Hidden d;
     d.app.open_library();

@@ -122,6 +122,10 @@ void Desk::take(const SDL_Event& e) {
     if (app.wish != Wish::Nothing) attend();
 }
 
+bool Desk::has_to_wait(const SDL_Event& e) const {
+    return app.drawing.is_behind() && !app.is_holding() && (begins(e) || e.type == SDL_EVENT_KEY_DOWN);
+}
+
 // Does something with a file. If it cannot be done, says `what` and why.
 template <class F> bool Desk::managed(const std::string& what, F f) {
     const std::string why = fault_of(f);

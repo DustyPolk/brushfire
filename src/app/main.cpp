@@ -159,9 +159,13 @@ void run(std::vector<std::string> paths) {
         const uint64_t until = SDL_GetTicksNS() + TAKING_NS;
         late = false;
         SDL_Event e;
-        while (!late && SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
-            d.take(e);
-            known = std::max(known, e.common.timestamp);
+        while (!late && SDL_PeepEvents(&e, 1, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
+            if (d.has_to_wait(e)) d.app.drawing.tick(known);  // it does not have to wait as long if not every bit is shown
+            else {
+                SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST);
+                d.take(e);
+                known = std::max(known, e.common.timestamp);
+            }
             late = SDL_GetTicksNS() >= until && waiting();
         }
         if (d.over) break;
