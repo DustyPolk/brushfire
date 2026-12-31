@@ -3,7 +3,6 @@
 
 #include <atomic>
 #include <cstdint>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <thread>
@@ -39,8 +38,7 @@ private:
     void save();
     void take_outcome();
 
-    std::string folder_;
-    std::optional<files::Shelf> shelf_;
+    std::optional<files::Shelf> shelf_;  // belongs to the thread while it is at it
     uint64_t seen_ = 0, saved_ = 0;  // the state of the library when it was looked at last, and that of the one in the folder
     uint64_t due_ns_ = 0;
     bool told_ = false;              // that it cannot be saved
@@ -48,7 +46,6 @@ private:
     std::optional<paint::Library> copy_;
     uint64_t copied_ = 0;            // its state
     std::string fault_;
-    std::optional<std::filesystem::file_time_type> changed_;  // when the folder was changed last, as far as this app knows
     std::atomic<bool> done_ = false;
     bool works_ = false;             // nobody has looked yet what came of the last time
     std::thread thread_;

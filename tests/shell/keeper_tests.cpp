@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "app/acting.hpp"
+#include "app/studio.hpp"
 #include "files/samples.hpp"
 #include "hidden.hpp"
 
@@ -29,6 +30,11 @@ std::vector<std::string> names_in(const App& a, const paint::Set& set) {
     return out;
 }
 using Names = std::vector<std::string>;
+Names names_in(const App& a, const std::string& set) {
+    for (const paint::Set& s : a.library.sets())
+        if (s.name == set) return names_in(a, s);
+    return {"no such set"};
+}
 
 }  // namespace
 
@@ -189,7 +195,10 @@ namespace {
 struct Window : Hidden {
     uint64_t now = SECOND;
     explicit Window(const std::string& folder) { open_library(folder); }
-    void look() { keeper.keep(app, now); }  // as with everything that happens in the window
+    void look() {  // as with everything that happens in the window
+        while (app.is_busy()) app.tick(now += SECOND / 60);
+        keeper.keep(app, now);
+    }
     void leave() {
         look();
         SDL_Event e = blank_event();
@@ -228,6 +237,89 @@ TEST_CASE("what is done to the brushes in one window of the app is there in the 
     CHECK(one.app.library.find(id_of(Tool::Ink))->brush.make->name == "Quill");
     CHECK(one.app.library.sets()[0].name == "My set");
     CHECK(Window(folder / "brushes").app.library.sets() == one.app.library.sets());
+}
+
+TEST_CASE("a window whose studio or search is open loses nothing of the other one, and gets it after that") {
+    for (const bool in_studio : {true, false}) {
+        CAPTURE(in_studio);
+        const Folder folder;
+        Window one(folder / "brushes"), two(folder / "brushes");
+        App& a = one.app;
+        if (in_studio) {
+            with_ctrl(a, 'b');
+            REQUIRE(a.studio);
+        } else {
+            a.open_library();
+            click_on(a, Panel::Library, {What::Search});
+            a.write("ink");
+        }
+        const std::string set = two.app.library.add_set("Portraits", 0), theirs = two.app.library.add(called("Theirs", 77), set);
+        two.app.library.pin(theirs, true);
+        two.leave();
+        one.look();
+        // Whatever is saved from here does not know of that yet.
+        a.library.rename(id_of(Tool::Marker), "Felt pen");
+        one.leave();
+        if (in_studio) {
+            plain(a, KEY_ESCAPE);
+            REQUIRE_FALSE(a.studio);
+        } else plain(a, KEY_ENTER);
+        one.look();
+        const Window next(folder / "brushes");
+        for (const App* b : {&next.app, static_cast<const App*>(&a)}) {
+            CHECK(names_in(*b, "Portraits") == Names{"Theirs"});
+            CHECK(b->library.pins().back() == theirs);
+            CHECK(b->library.find(id_of(Tool::Marker))->brush.make->name == "Felt pen");
+        }
+    }
+}
+
+TEST_CASE("a damaged file among the brushes does not keep two windows from each other") {
+    const Folder folder;
+    std::filesystem::create_directories(folder / "brushes");
+    std::ofstream(folder / "brushes/broken.firebrush") << "half a file";
+    Window one(folder / "brushes"), two(folder / "brushes");
+    one.app.library.add(called("Mine", 77), one.app.library.add_set("My set", 0));
+    one.leave();
+    two.look();
+    CHECK(two.app.library.sets()[0].name == "My set");
+    set(two.app, Tool::Ink).size = 50;
+    two.leave();
+    one.look();
+    CHECK(one.app.library.sets()[0].name == "My set");
+    CHECK(set(one.app, Tool::Ink).size == 50);
+}
+
+TEST_CASE("brushes that are made while the folder cannot be read are told about, and come to the others once it can") {
+    const Folder folder;
+    const std::string brushes = folder / "brushes";
+    {
+        Window before(brushes);
+        before.app.library.add(called("Mine", 77), before.app.library.add_set("My set", 0));
+        before.leave();
+    }
+    std::filesystem::rename(brushes, folder / "elsewhere");
+    std::ofstream(brushes) << "a file where the folder should be";
+    Window one(brushes);
+    one.app.library.add(called("New", 33), one.app.library.add_set("New set", 0));
+    one.look();
+    one.now += SECOND;
+    one.look();
+    one.keeper.wait();
+    one.look();
+    CHECK(says(one.app, "Could not save your brushes: "));
+    std::filesystem::remove(brushes);
+    std::filesystem::rename(folder / "elsewhere", brushes);
+    one.now += 20 * SECOND;
+    one.look();
+    one.keeper.wait();
+    one.look();
+    const Window next(brushes);
+    for (const App* a : {&next.app, static_cast<const App*>(&one.app)}) {
+        CHECK(names_in(*a, "New set") == Names{"New"});
+        CHECK(names_in(*a, "My set") == Names{"Mine"});
+    }
+    CHECK_FALSE(one.keeper.due());
 }
 
 TEST_CASE("what was deleted can be brought back although another window has changed the brushes meanwhile") {

@@ -332,12 +332,14 @@ Library::Kept Library::kept() const {
     k.pins = pins_;
     k.recent = recent_;
     k.removed.assign(removed_.begin(), removed_.end());
+    k.next = next_;
     return k;
 }
 
 Library Library::of(Kept kept, std::vector<Shipped> shipped) {
     Library l;
     l.shipped_ = std::move(shipped);
+    l.next_ = kept.next;
     for (Entry& e : kept.entries) {
         if (e.id.empty() || !e.brush.make) continue;
         if (!e.origin) e.origin = e.brush.make;

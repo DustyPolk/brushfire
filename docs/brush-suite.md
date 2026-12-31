@@ -263,6 +263,13 @@ there, comes into a set named "Found". Files are replaced in one step, so a cras
 another kind, or with several brushes, is moved into `taken/` once its brushes have files of their own. What the app could not
 read, or did not write itself, is never written over or deleted: it gets another name that ends in `.kept` or `-kept.firebrush`.
 
+Several windows of the app may save into the folder, one after the other. Before one of them writes `library.json`, it looks whether that is still the
+one it knows. If not, it reads the folder and brings both together, by the ids of the sets and the brushes: what was changed in this window
+counts, and all else is as the others have it. So all that is new in one of them is there, and what was removed in one is gone. A brush that was
+removed in one and changed in another stays. One whose recipe was changed in both becomes two: the other one goes into "Found". Only the order of
+a list, a name or a slider that both have changed is that of the window which saves last. The list is written before the files of the brushes. So
+whoever reads the folder meanwhile knows already where the brushes will be. They keep their places in the list, also those that cannot be read.
+
 ## The library and the studio
 
 The **Brush panel** keeps its place and its look. Its rows are the pinned brushes, at first the six that were there before, on the keys 1 to 9. A
@@ -289,8 +296,12 @@ A set becomes a new set above the others, named after what is in the file or aft
 or else into one named "Imported", and into the hand. One thing that could not be taken over is told in a note, and more of them in a list that stays
 until it is closed.
 
-The library is saved a second after the last change, when the user goes to another window, and when the app ends. If its folder cannot be read at all,
-nothing is written there. Two windows of the app have the same brushes: whoever comes back to one finds what was done in the other.
+The library is saved a second after the last change, when the user goes to another window, and when the app ends. Two windows of the app have the
+same brushes: whoever comes back to one finds what was done in the other. While the studio is open, something is typed or the hand is down, that
+waits.
+
+What cannot be saved is told, and tried again every 20 seconds. That is the same if the folder could not be read at the start: nothing is written
+over, and once it can be read, both come together.
 
 The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
 is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at
