@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
 
 #include "app/faults.hpp"
 #include "files/format.hpp"
@@ -96,8 +97,14 @@ std::string title_of(const Imported& i) {
 files::Box box_for(const App& app, const App::Parcel& parcel) {
     files::Box out;
     auto put = [&](const std::string& id) {
-        if (const paint::Entry* e = app.library.find(id))
-            out.brushes.push_back({*e->brush.make, e->is_changed() ? std::optional(*e->origin) : std::nullopt});
+        const paint::Entry* e = app.library.find(id);
+        if (!e) return;
+        // A file has no sliders beside the recipe, only where they stand when the brush is taken for the first time.
+        const paint::Brush& b = e->brush;
+        paint::Recipe now = *b.make;
+        now.size = b.size, now.opacity = b.opacity, now.smooth = b.smooth, now.hard = b.hard, now.flow = b.flow;
+        const bool is_changed = !(now == *e->origin);
+        out.brushes.push_back({std::move(now), is_changed ? std::optional(*e->origin) : std::nullopt});
     };
     if (!parcel.is_set) {
         put(parcel.id);

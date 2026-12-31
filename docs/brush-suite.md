@@ -244,6 +244,7 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
     }
 
 - `set` is only there for a set. `second` is written like a brush, and so is `origin`: what "Reset" leads back to, if that is not the same.
+- A brush that is exported begins the way its sliders stand: they are written as its size, opacity, smoothing, hardness and flow.
 - Settings are named by their keys, choices are words, and what is as in a new recipe is left out. What is missing is as in a new recipe, a key that
   this version does not know is passed over, and a number beyond its limits is taken to them.
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
