@@ -314,7 +314,7 @@ by pressure do that, but for the six first ones, so that a mouse paints with the
 
 ## What comes with the app
 
-About fifty brushes in sets: Basics (the six), Inking, Sketching, Painting, Wet, Airbrushes, Textures and Effects. Their tips and grains are made by
+69 brushes in eight sets: Basics (the six), Inking, Sketching, Painting, Wet, Airbrushes, Textures and Effects. Their tips and grains are made by
 formulas of our own when they are first asked for, so there is no picture whose license could be in doubt.
 
 ## What is left out for now

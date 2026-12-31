@@ -173,7 +173,6 @@ constexpr Same SAME_OF_GRAIN[] = {
     {"textureDepthTilt", "grain_depth_tilt"},
 };
 constexpr Same SAME_IF_WET[] = {
-    {"dynamicsMix", "dilution"},
     {"dynamicsBlur", "blur"},
     {"dynamicsBlurJitter", "blur_jitter"},
     {"dynamicsWetnessJitter", "wetness_jitter"},
@@ -613,24 +612,27 @@ private:
             r.glaze = type == 2 ? Glaze::Light : type == 3 ? Glaze::IntenseBlending : Glaze::Intense;
             if (s.number("dynamicsRenderType") && type != 3) water = 0;
         }
+        // Previews are about as clear as the root says.
+        const float clearness = std::sqrt(1 - std::clamp(water, 0.0f, 1.0f));
         if (is_wet(r.glaze) && water <= 0) {
             // Most brushes of Procreate blend, and as long as there is no water in the paint they cover like dry ones.
             r.glaze = r.glaze == Glaze::UniformBlending ? Glaze::Uniform : Glaze::Intense;
         } else if (is_wet(r.glaze)) {
             take_over(SAME_IF_WET, s, r);
+            put(r, "dilution", 1 - clearness);
             const float load = s.number("dynamicsLoad", 0.5f);
             put(r, "charge", load > 0 ? load : 1);  // the slider says that it is off, so the paint does not run out
-            // A new brush has 0 of this and paints all the same, so there must be some left at 0.
-            put(r, "attack", 0.5f + 0.5f * s.number("dynamicsPressureMix", 0));
             put(r, "pull", s.number("dynamicsWetAccumulation", 0.5f));
-            put(r, "grade", -s.number("dynamicsMixSoftening", 0));  // theirs gets smooth to the right
+            // Theirs gets smooth to the right. In previews of ProCraft it does nothing.
+            if (!s.is_of_procraft()) put(r, "grade", -s.number("dynamicsMixSoftening", 0));
+            // Their attack is left out: a new brush has 0 of it and still covers like ours with all of it.
         } else if (water > 0) {
-            // It makes the paint clearer, but stamps that lie over each other undo a part of that. Previews are about as clear as the root
-            // says. If the water went into each stamp here, those that add up would undo all of it.
-            start_at(r.opacity * std::sqrt(1 - std::min(water, 1.0f)), r);
+            // Stamps that lie over each other would undo a part of that if the water went into each of them.
+            start_at(r.opacity * clearness, r);
             miss("it does not mix with the paint on the canvas");
         }
-        put(r, "wet_edges", shown(s.number("wetEdgesAmount", 0)) / 2);  // the rims in previews are about as soft as ours with half of it
+        // The rims in previews are about as soft as ours with half of it. Wet paint has none there.
+        if (!is_wet(r.glaze)) put(r, "wet_edges", shown(s.number("wetEdgesAmount", 0)) / 2);
         if (s.on("alphaThreshold")) put(r, "threshold", std::max(s.number("alphaThresholdAmount", 0.2f), 0.01f));
     }
 
@@ -641,7 +643,6 @@ private:
         if (stroke == BEHIND) miss("painting behind what is there was left out");
         if (r.burnt_edges > 0) r.burnt_tone = tone_of(mode(s, {"burntEdgesBlendModeExtended", "burntEdgesBlendMode"}, 1));
         if (s.on("blendGammaCorrect")) miss("blending by luminance was left out");
-        // Previews of Procreate show no wet edges in wet paint either, so those are not told.
         for (const char* key : {"burnt_edges", "blend_mode", "threshold"}) {
             const paint::Setting& ours = *paint::setting(key);
             if (ours.get(r) != 0 && ours.idle(r)) miss(std::string("“") + ours.name + "” does nothing in wet paint");

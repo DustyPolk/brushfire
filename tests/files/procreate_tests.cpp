@@ -276,13 +276,15 @@ TEST_CASE("a brush that blends covers like a dry one as long as there is no wate
     CHECK(read(blends).glaze == paint::Glaze::Intense);
     CHECK(lost(blends).empty());
     Values wet = blends;
-    wet.push_back({"dynamicsMix", {0.4}});
+    wet.insert(wet.end(), {{"dynamicsMix", {0.75}}, {"dynamicsMixSoftening", {0.5}}, {"wetEdgesAmount", {0.8}}});
     const Recipe r = read(wet);
     CHECK(r.glaze == paint::Glaze::IntenseBlending);
-    CHECK(r.dilution == 0.4f);
+    CHECK(r.dilution == 0.5f);  // so the paint is about as clear as with the same water in a glaze
+    CHECK(r.grade == -0.5f);
+    CHECK(r.wet_edges == 0);  // previews of wet paint show none
     CHECK(r.charge == 0.25f);
     CHECK(r.pull == 0.9f);
-    CHECK(r.attack > 0);  // a new brush of Procreate has 0 there, and paints
+    CHECK(r.attack == 1);  // a new brush of Procreate has 0 there, and covers all the same
     CHECK(lost(wet).empty());
     wet.insert(wet.end(), {{"burntEdgesAmount", {0.5}}, {"blendMode", {2.0}}});
     CHECK(lost(wet) == Lines{"Oil: “Blend mode” does nothing in wet paint"});
