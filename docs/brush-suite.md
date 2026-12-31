@@ -205,6 +205,16 @@ settings a line says what the one under the pointer does, and why it does nothin
 setting back to what a new brush has. Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is
 drawn on the canvas.
 
+A brush that erases, blends, paints wet or has a blend mode finds bands of color on the pad, as nothing could be seen of it on empty paper. Sliders
+below the pad set the size, the opacity, and how hard the mouse presses there. The paper can be dark.
+
+A second brush begins as a round one or as any brush of the library. Two buttons lead from the settings of one to those of the other, and only what
+counts for a second brush is shown for it.
+
+"Done" saves the brush the way it was on the pad. "Save as new" puts it beside the one that it was made from, which stays as it was. "Reset" leads
+back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the middle of it, what was made of the brush
+is kept as a new one.
+
 A mouse has no pressure. If the user turns it on, the app makes it up from the speed: slow is firm and fast is light, with a soft start. That is off at
 first, so a mouse paints as it did.
 
