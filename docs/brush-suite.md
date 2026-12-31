@@ -81,7 +81,7 @@ the stamp. `count` stamps lie on each place, of which `count_jitter` leaves out 
 than both together, both shrink so that they fit. So a short stroke is a leaf, and a dot is a whole stamp. With `x` from 0 at the very end to 1
 where the taper stops, `q = x (2 - x)` and `e = (1 - tip) q + tip √q`, so the outline has no corner there. The width gets `1 - taper_size (1 - e)`,
 and the opacity the same with `taper_opacity`. A stroke that is all taper has a whole stamp where it is widest, or a dot for which the hand slipped a
-little would be two thin ends.
+little would be two thin ends. A closed shape has no ends, so it does not taper.
 
 **Fall off.** The opacity gets `max(0, 1 - way / (size · (0.5 + 60 (1 - fall_off)²)))`.
 

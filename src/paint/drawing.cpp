@@ -20,6 +20,15 @@ template <class... C> std::vector<Change> changes_of(C... c) {
     return out;
 }
 
+// The same brush for a way that goes round, and so has no ends that could get thin.
+Make without_tapers(const Make& make) {
+    if (!make) return {};
+    Recipe r = *make;
+    r.taper_start = r.taper_end = 0;
+    r.second = without_tapers(r.second);
+    return std::make_shared<const Recipe>(std::move(r));
+}
+
 }  // namespace
 
 Drawing::Drawing(std::vector<Layer> layers, size_t at, std::vector<Reference> references)
@@ -104,6 +113,7 @@ void Drawing::add_tiles(std::vector<Old> tiles) {
 // Shapes
 
 void Drawing::go_live(Shape shape, Brush brush, Colors colors, Seen seen, Held tool, std::vector<Old> line) {
+    if (shape.is_closed()) brush.make = without_tapers(brush.make);
     // Where it goes is told by the shape alone. The state stands in for a time, so that each gets noise of its own.
     Stroke stroke(std::move(brush), colors, layer().locked, seen, Touch{.pressure = {}, .at_ns = history_.state()}, paper_grain(), layers_[at_].sheet, area_.get());
     live_ = std::make_unique<Live>(Live{{std::move(shape)}, std::move(stroke), tool, std::move(line)});

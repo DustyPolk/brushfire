@@ -1,9 +1,11 @@
 // Shapes on the canvas while they can still be changed, and what undoing makes of them.
 #include "doctest.h"
 #include "hands.hpp"
+#include "recipes.hpp"
 #include "shaky.hpp"
 
 using namespace hands;
+using recipes::held;
 using shaky::arc;
 using shaky::near;
 
@@ -93,6 +95,35 @@ TEST_CASE("a perfect circle is as wide and as thick everywhere") {
     CHECK(std::abs(up - low) <= 1);
     CHECK(up >= 6);
     CHECK(up <= 10);
+}
+
+TEST_CASE("a line has thin ends with a brush that tapers, and a closed shape has none") {
+    Recipe even, second;
+    second.spacing = 0.1f;
+    even.second = std::make_shared<const Recipe>(second), even.second_cut = Cut::Multiply;
+    Recipe tapers = even;
+    second.taper_start = 2, second.taper_opacity = 1;
+    tapers.taper_start = 1, tapers.taper_end = 3, tapers.taper_opacity = 0.5f, tapers.second = std::make_shared<const Recipe>(second);
+    auto drawn = [](const Recipe& r, const Shape& s) {
+        Drawing d;
+        d.begin_shape(s, held(r, 20), BLACK, 1);
+        d.settle();
+        return hash_of(d);
+    };
+    CHECK(drawn(tapers, Shape::line({50, 50}, {350, 100}, false)) != drawn(even, Shape::line({50, 50}, {350, 100}, false)));
+    for (Form form : {Form::Rectangle, Form::Ellipse, Form::Triangle}) {
+        const Shape shape = Shape::formed(form, {50, 50}, {350, 250}, false);
+        CHECK(drawn(tapers, shape) == drawn(even, shape));
+    }
+    // It is the same with a ring that was drawn by hand.
+    auto made_perfect = [](const Recipe& r) {
+        Drawing d;
+        draw_circle(d, held(r, 20));
+        CHECK(d.perfect());
+        d.settle();
+        return hash_of(d);
+    };
+    CHECK(made_perfect(tapers) == made_perfect(even));
 }
 
 TEST_CASE("a shape leaves nothing behind where it is pulled away from") {

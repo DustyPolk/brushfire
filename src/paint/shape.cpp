@@ -106,6 +106,14 @@ Shape Shape::turned(double by) const {
     return out;
 }
 
+bool Shape::is_closed() const {
+    return std::visit(Cases{
+        [](const Straight& s) { return s.closed; },
+        [](const Curve& c) { return c.is_loop(); },
+        [](const Formed&) { return true; },
+    }, is);
+}
+
 std::vector<Point> Shape::outline() const {
     return std::visit(Cases{
         [](const Straight& s) {
