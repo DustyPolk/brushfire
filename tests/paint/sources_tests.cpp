@@ -1,0 +1,245 @@
+// The tips and grains that come with the app.
+#include <doctest.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <iomanip>
+#include <latch>
+#include <map>
+#include <set>
+#include <span>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+#include "paint/sources.hpp"
+
+using namespace paint;
+
+namespace {
+
+std::vector<std::string> keys_of(std::span<const Source> sources) {
+    std::vector<std::string> out;
+    for (const Source& s : sources) out.push_back(s.key);
+    return out;
+}
+std::vector<std::string> all_keys() {
+    std::vector<std::string> out = keys_of(tip_sources());
+    for (const std::string& key : keys_of(grain_sources())) out.push_back(key);
+    return out;
+}
+
+int at(const Gray& g, int x, int y) { return g.pixels()[size_t(y) * size_t(g.w()) + size_t(x)]; }
+
+// The box around all that is not black.
+struct Box {
+    int left, top, right, bottom;
+};
+Box box_of(const Gray& g) {
+    Box b{g.w(), g.h(), 0, 0};
+    for (int y = 0; y < g.h(); y++)
+        for (int x = 0; x < g.w(); x++)
+            if (at(g, x, y) > 0) b = {std::min(b.left, x), std::min(b.top, y), std::max(b.right, x + 1), std::max(b.bottom, y + 1)};
+    return b;
+}
+
+std::string print_of(const Gray& g) {
+    uint64_t h = 0xcbf29ce484222325;
+    for (uint8_t v : g.pixels()) h = (h ^ v) * 0x100000001b3;
+    std::ostringstream out;
+    out << std::hex << std::setw(16) << std::setfill('0') << h;
+    return out.str();
+}
+
+}  // namespace
+
+// This one comes first, because only the first ones to ask have to wait for a picture.
+TEST_CASE("threads that ask for a picture at the same time all get the same one") {
+    constexpr int THREADS = 4;
+    const std::vector<std::string> keys = all_keys();
+    std::vector<std::vector<Picture>> got(THREADS);
+    std::latch start(THREADS);
+    std::vector<std::thread> threads;
+    for (std::vector<Picture>& mine : got)
+        threads.emplace_back([&] {
+            start.arrive_and_wait();
+            for (const std::string& key : keys) mine.push_back(source_of(key));
+        });
+    for (std::thread& t : threads) t.join();
+    for (size_t i = 0; i < keys.size(); i++) {
+        CAPTURE(keys[i]);
+        REQUIRE(got[0][i] != nullptr);
+        for (const std::vector<Picture>& other : got) CHECK(other[i].get() == got[0][i].get());
+        CHECK(source_of(keys[i]).get() == got[0][i].get());
+    }
+}
+
+TEST_CASE("every tip and grain has a key for brushes and a name for people") {
+    CHECK(tip_sources().size() >= 28);
+    CHECK(grain_sources().size() >= 20);
+    std::set<std::string> keys;
+    for (const auto& [kind, sources] : {std::pair{"tip-", tip_sources()}, std::pair{"grain-", grain_sources()}}) {
+        std::set<std::string> names;
+        for (const Source& s : sources) {
+            const std::string key = s.key, name = s.name;
+            CAPTURE(key);
+            CHECK(keys.insert(key).second);
+            CHECK(names.insert(name).second);
+            CHECK(key.starts_with(kind));
+            CHECK(key.find_first_not_of("abcdefghijklmnopqrstuvwxyz-") == std::string::npos);
+            REQUIRE(name.size() >= 4);
+            CHECK(std::isupper(static_cast<unsigned char>(name[0])));
+            CHECK(source_of(key)->name() == name);
+        }
+    }
+}
+
+TEST_CASE("there is no picture for a key that nothing has") {
+    CHECK(source_of("") == nullptr);
+    CHECK(source_of("tip-") == nullptr);
+    CHECK(source_of("tip-chalks") == nullptr);
+    CHECK(source_of("Chalk") == nullptr);
+}
+
+TEST_CASE("a tip is as big as its square allows, never cut off, and has its weight in the middle") {
+    for (const std::string& key : keys_of(tip_sources())) {
+        CAPTURE(key);
+        const Gray& g = *source_of(key);
+        REQUIRE(g.w() == g.h());
+        CHECK(g.w() >= 512);
+        const Box b = box_of(g);
+        const int nearest = std::min({b.left, b.top, g.w() - b.right, g.h() - b.bottom});
+        CHECK(nearest >= 1);
+        CHECK(nearest <= 4);
+        double all = 0, across = 0, down = 0;
+        for (int y = 0; y < g.h(); y++)
+            for (int x = 0; x < g.w(); x++) {
+                const double v = at(g, x, y);
+                all += v;
+                across += v * (x + 0.5);
+                down += v * (y + 0.5);
+            }
+        CHECK(std::abs(across / all - g.w() / 2.0) < 0.5);
+        CHECK(std::abs(down / all - g.h() / 2.0) < 0.5);
+    }
+}
+
+TEST_CASE("flat tips stand upright, because a stroke goes to the right in the picture of a tip") {
+    for (const std::string what : {"flat-nib", "oval-nib", "charcoal", "pastel", "flat-bristles", "fan", "dry-brush", "palette-knife", "wash"}) {
+        const std::string key = "tip-" + what;
+        CAPTURE(key);
+        const Box b = box_of(*source_of(key));
+        CHECK(b.bottom - b.top > 1.4 * (b.right - b.left));
+    }
+}
+
+TEST_CASE("a grain goes from black to white, and half of it is paint") {
+    for (const std::string& key : keys_of(grain_sources())) {
+        CAPTURE(key);
+        const Gray& g = *source_of(key);
+        double all = 0, squares = 0;
+        int black = 0, white = 0;
+        for (uint8_t v : g.pixels()) {
+            all += v / 255.0;
+            squares += v / 255.0 * (v / 255.0);
+            black += v < 8;
+            white += v > 247;
+        }
+        const double count = double(g.pixels().size()), mean = all / count, spread = std::sqrt(squares / count - mean * mean);
+        CHECK(std::abs(mean - 0.5) < 0.01);
+        CHECK(spread > 0.18);
+        CHECK(spread < 0.4);
+        CHECK(black > 0.01 * count);
+        CHECK(white > 0.01 * count);
+    }
+}
+
+TEST_CASE("a grain goes on over its sides without a seam") {
+    for (const std::string& key : keys_of(grain_sources())) {
+        CAPTURE(key);
+        const Gray& g = *source_of(key);
+        const int side = g.w();
+        REQUIRE(g.h() == side);
+        CHECK((side == 512 || side == 1024));  // so that it can be halved again and again
+        // How much each row and each column differs from the next one. After the last one comes the first.
+        std::vector<int> down(size_t(side), 0), across(size_t(side), 0);
+        for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++) {
+                down[size_t(y)] += std::abs(at(g, x, y) - at(g, x, (y + 1) % side));
+                across[size_t(x)] += std::abs(at(g, x, y) - at(g, (x + 1) % side, y));
+            }
+        CHECK(down.back() <= 1.02 * *std::max_element(down.begin(), down.end() - 1));
+        CHECK(across.back() <= 1.02 * *std::max_element(across.begin(), across.end() - 1));
+    }
+}
+
+// Where somebody changes a picture on purpose, this shows its new print.
+TEST_CASE("tips and grains never change, or brushes that name them would paint differently") {
+    const std::map<std::string, std::string> prints = {
+        {"tip-rough-nib", "9feec6a1a59153ca"},
+        {"tip-dry-ink", "7b593cc0293da21c"},
+        {"tip-flat-nib", "fe8e3bc9dd4a80d8"},
+        {"tip-oval-nib", "441692febfcba331"},
+        {"tip-pencil", "e65fb9752e16e1f5"},
+        {"tip-charcoal", "7eb718cee6306c9c"},
+        {"tip-chalk", "70d573ecac34d312"},
+        {"tip-crayon", "3844705c74cfa992"},
+        {"tip-pastel", "31d33d73dc1ddfd1"},
+        {"tip-bristles", "222073a9683b8c68"},
+        {"tip-flat-bristles", "a8d698755f15472e"},
+        {"tip-fan", "e8ba659923facad7"},
+        {"tip-dry-brush", "97d08cb2e93f85bf"},
+        {"tip-palette-knife", "73328b17912c28fb"},
+        {"tip-gouache", "77c949d9c2be233c"},
+        {"tip-watercolor", "cc747a9196b5acdd"},
+        {"tip-bloom", "a9d25e8c6078c9b4"},
+        {"tip-wash", "92ecf24242d8c836"},
+        {"tip-fine-spray", "b4fa36e5d11cbd8f"},
+        {"tip-coarse-spray", "d03c48f0bdb21bcc"},
+        {"tip-splatter", "60beaf217ad322ea"},
+        {"tip-sponge", "f687e22a8e1b3068"},
+        {"tip-foliage", "7eed6693f0a32347"},
+        {"tip-leaf", "d1eeb7d25bddc602"},
+        {"tip-grass", "b9761bf74cd5d434"},
+        {"tip-cloud", "b53f3c6eed160726"},
+        {"tip-smoke", "c22c4a9eab023665"},
+        {"tip-rock", "1c6a13d0cb7bf7bc"},
+        {"tip-cracks", "b65b4e9c7b1f98d9"},
+        {"tip-sparkle", "ac44017a8c934115"},
+        {"tip-hatching", "ead96ead15b97f34"},
+        {"tip-cross-hatching", "afd4210bfb1c10f6"},
+        {"tip-halftone", "9bae00f0d4226af5"},
+        {"tip-square", "5505cc86ac669b15"},
+        {"tip-stitches", "a3e0c385ef8ad2a6"},
+        {"grain-fine-paper", "e37505e0e795ff6f"},
+        {"grain-paper", "3b69779e504d0624"},
+        {"grain-rough-paper", "bafb13e5a2e1b212"},
+        {"grain-cold-press", "fd83ebc15cb18c4c"},
+        {"grain-laid-paper", "99490164704cf700"},
+        {"grain-canvas", "abc16e9685bc0d29"},
+        {"grain-linen", "9a0da4423afffce9"},
+        {"grain-felt", "f8ab511ea0d46eac"},
+        {"grain-concrete", "c42600822f3b716c"},
+        {"grain-plaster", "6f1489912593e7d9"},
+        {"grain-wood", "52b20017cbf2159c"},
+        {"grain-fine-noise", "2dff4005b9292cf5"},
+        {"grain-coarse-noise", "15b156b45bffbc70"},
+        {"grain-clouds", "09bafc2c568cb244"},
+        {"grain-bristles", "e6a93ed04f6d9051"},
+        {"grain-sponge", "f21a02b8d562538b"},
+        {"grain-halftone", "0623d63ad08bb325"},
+        {"grain-lines", "35ef1fc9070f772a"},
+        {"grain-speckles", "801ff206226c6c25"},
+        {"grain-scratches", "8a95f9b73ded23ec"},
+    };
+    for (const std::string& key : all_keys()) {
+        CAPTURE(key);
+        const auto found = prints.find(key);
+        CHECK(print_of(*source_of(key)) == (found == prints.end() ? "nothing" : found->second));
+    }
+}
