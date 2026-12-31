@@ -68,7 +68,9 @@ int softness(const Drawing& d, int64_t x, int64_t y0, int64_t y1) {
 TEST_CASE("wet paint that takes on nothing covers like dry paint") {
     Recipe wet = loaded(), dry;
     Glaze glaze = Glaze::Uniform;
+    float size = 30;
     SUBCASE("with a round tip") { wet.hard = 0.4f, wet.flow = 0.6f; }
+    SUBCASE("with a tip of one pixel") { size = 1; }
     SUBCASE("with a round tip, if it goes on beyond the opacity") {
         glaze = Glaze::Intense, wet.glaze = Glaze::IntenseBlending, wet.hard = 0.4f, wet.pressure_opacity = 0.8f;
     }
@@ -80,10 +82,10 @@ TEST_CASE("wet paint that takes on nothing covers like dry paint") {
     }
     dry = wet;
     dry.glaze = glaze;
-    auto painted = [](const Recipe& r) {
+    auto painted = [&](const Recipe& r) {
         Drawing d;
         stripe(d, faint(with(FULL, 120), 0.8f), 0x60a040, -100, 200, 60);
-        Brush b = held(r, 30);
+        Brush b = held(r, size);
         b.opacity = 0.7f;
         for (int i = 0; i <= 60; i++) {
             const Touch t{4.0 * i, 60 + 50 * std::sin(i * 0.2), float(0.5 + 0.4 * std::sin(i * 0.15)), 0, 1'000'000'000 + uint64_t(i) * 8'000'000};

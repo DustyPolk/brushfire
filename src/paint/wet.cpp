@@ -51,6 +51,9 @@ private:
     bool near_;
 };
 
+// How far a round tip goes from its middle, if so much of its shoulder counts. One of a single pixel has no shoulder.
+float reach_of(const Tip& t, float part) { return std::max(t.core + part * t.shoulder, t.half); }
+
 // Half the sides of the picture of a tip, on the canvas.
 struct Sides { Point right, down; };
 Sides sides_of(const Turned& t) {
@@ -188,7 +191,7 @@ Ink take_up(Load& load, const Kit& kit, const Stamp& stamp, const Canvas& canvas
     Point across{-wet.along.y, wet.along.x};
     if (!first && dot(across, load.across) < 0) across = times(across, -1);
     load.across = across, load.down = true;
-    double half = double(std::min(stamp.round.core + 1.7f * stamp.round.shoulder, stamp.round.extent));
+    double half = double(reach_of(stamp.round, 1.7f));
     if (kit.tip) {
         const Sides sides = sides_of(stamp.tip);
         half = length({dot(sides.right, across), dot(sides.down, across)});
@@ -267,7 +270,7 @@ Afar from_afar(const Stamp& s, const Canvas& canvas) {
 // Softly rounded, as far as the tip goes and a little beyond.
 bool blur(const Planes& to, Patch on, const Kit& kit, const Stamp& s, const Afar& afar, double ox, double oy) {
     Turned lies = s.tip;
-    if (!kit.tip) lies.xx = lies.yy = 1 / (s.round.core + 1.2f * s.round.shoulder);
+    if (!kit.tip) lies.xx = lies.yy = 1 / reach_of(s.round, 1.2f);
     for (float* side : {&lies.xx, &lies.yx}) {
         const float k = 1 / (1 + s.wet.blur * std::sqrt(side[0] * side[0] + side[1] * side[1]));
         side[0] *= k, side[1] *= k;
