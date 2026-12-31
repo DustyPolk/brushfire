@@ -837,6 +837,19 @@ TEST_CASE("a brush that is being changed when the session ends becomes a new one
     CHECK(b.a.brush().make->fall_off == 1);
 }
 
+TEST_CASE("a brush that is gone from the library by the time it is saved comes back as a new one") {
+    for (const bool ends : {false, true}) {
+        Bench b("pencil");
+        b.click(b.on_slider(b.find("spacing"), 1));
+        b.a.library.remove("pencil");  // as another window of the app may do that shares the library
+        if (ends) b.a.let_go();
+        else b.click(On{W::Done});
+        CHECK_FALSE(b.a.studio);
+        CHECK(b.a.brush().make->name == "Pencil");
+        CHECK(b.a.brush().make->spacing == 3);
+    }
+}
+
 TEST_CASE("no key of the app does anything behind the studio") {
     Bench b("ink");
     drag(b.a, Button::Left, 0, 0, 0, 0);

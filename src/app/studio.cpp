@@ -885,7 +885,8 @@ void App::keep_brush(bool as_new) {
     const Studio::Subject& from = studio->subject();
     Recipe r = studio->recipe();
     std::string id = from.id;
-    if (from.id.empty()) id = library.add(r, from.set, 0);
+    // One that the library does not know is new, or somebody has removed it meanwhile.
+    if (!library.find(from.id)) id = library.add(r, from.set, 0);
     else if (as_new) {
         id = library.copy(from.id);
         // The copy got a name that is still free, which is good unless the user has chosen one.
