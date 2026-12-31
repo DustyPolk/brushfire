@@ -108,7 +108,7 @@ public:
     double settings_h() const;                 // of all that can be scrolled through
     std::optional<Spot> lit() const;           // what the hand holds, or else what the pointer is on
     std::string words() const;                 // about that
-    const char* idle() const;                  // and why it does nothing, or nullptr
+    std::string idle() const;                  // and why it does nothing, or ""
     Cursor cursor() const;
     std::optional<Ring> ring() const;          // the outline of the brush around the pointer
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
@@ -191,6 +191,7 @@ private:
     void answer(size_t i);
     void keep_found(const paint::Picture& p, bool grain);
     bool lacks_source() const;
+    std::string beyond_hand(std::string_view key) const;
 
     Subject subject_;
     paint::Make make_, first_;  // the brush as it is now, and as it was at the start

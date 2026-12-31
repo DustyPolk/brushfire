@@ -245,7 +245,7 @@ Box open_brushes(std::span<const uint8_t> data, const std::string& name) {
         if (std::string_view(bad.what()) != "the image format is not supported") throw;
         throw BadFile("it is not a brush file or a picture");
     }
-    paint::Recipe r;
+    paint::Recipe r = paint::new_brush();
     if (!name.empty()) r.name = name;
     r.spacing = 0.1f;
     r.tip = tip_from(picture.image, r.name);

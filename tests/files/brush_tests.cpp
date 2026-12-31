@@ -196,6 +196,7 @@ TEST_CASE("a picture opens as a brush that stamps it, named after the file") {
     CHECK(box.name == "");
     CHECK(r.name == "Leaf");
     CHECK(r.spacing == 0.1f);
+    CHECK(r.mouse_pressure == 1);  // as in any new brush
     CHECK(r.tip->w() == 12);
     CHECK(r.tip->h() == 6);
 }

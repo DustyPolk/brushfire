@@ -479,7 +479,7 @@ void App::make_brush(const std::string& set) { open_studio("", set); }
 
 void App::open_studio(const std::string& id, const std::string& set) {
     const Entry* const e = library.find(id);
-    const Make make = e ? e->origin : std::make_shared<const Recipe>();
+    const Make make = e ? e->origin : std::make_shared<const Recipe>(new_brush());
     Studio::Subject subject{id, set, e ? e->brush : fresh(make), make, {}};
     for (const Set& s : library.sets())
         for (const std::string& other : s.brushes) subject.others.push_back(library.find(other)->brush.make);

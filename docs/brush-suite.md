@@ -28,7 +28,8 @@ A **brush** (`paint/brush.hpp`) is a recipe in the hand of the user: together wi
 flow stand.
 
 A new recipe is a plain round brush, and in it every setting that is not one of the sliders does nothing. That is a rule: a file leaves out what
-is not set, and a brush pays only for what it uses.
+is not set, and a brush pays only for what it uses. A brush that somebody makes in the studio, or from a picture, begins the same way, but with the
+pressure of a mouse made up from its speed. That also does nothing until a setting goes by the pressure.
 
 All settings that are numbers are in one table (`settings()`). It has the key that files use, the name, a sentence that says what it does, the
 limits, and why it does nothing in a brush that is like this one. The studio draws its sliders from the table, files are read and written by it,
@@ -296,9 +297,9 @@ nothing is written there. Two windows of the app have the same brushes: whoever 
 The **studio** takes up the whole window. On the left are the sections, in the middle the settings of one, and the rest is a pad to paint on. The pad
 is a drawing of its own, so nothing happens to the real one. Its strokes are kept as the hand made them and painted again with every change, and at
 first there are some on it already, drawn with rising and falling pressure. So somebody with a mouse sees what a pen would do. Below the
-settings a line says what the one under the pointer does, and why it does nothing if that is so. Numbers can be typed. A double click takes a
-setting back to what a new brush has. Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is
-drawn on the canvas.
+settings a line says what the one under the pointer does, and why it does nothing if that is so: because of what the brush is like, or because the
+hand holds a mouse, which cannot tilt and may have no pressure. Numbers can be typed. A double click takes a setting back to what a new brush has.
+Changes can be undone. Tips and grains come from a list that is built in, from a picture file, or from what is drawn on the canvas.
 
 A brush that erases, blends, paints wet or has a blend mode finds bands of color on the pad, as nothing could be seen of it on empty paper. Sliders
 below the pad set the size, the opacity, and how hard the mouse presses there. The paper can be dark.
@@ -311,7 +312,8 @@ stays as it was. "Reset" leads back to how the brush came. Cancel and Escape ask
 middle of it, what was made of the brush is kept as a new one.
 
 A mouse has no pressure. A brush can have it made up from the speed: slow is firm and fast is light, with a soft start. The brushes of the app that go
-by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it too.
+by pressure do that, but for the six first ones, so that a mouse paints with them as it did. Brushes of other programs that go by pressure do it
+too, and so does every new brush.
 
 ## What comes with the app
 

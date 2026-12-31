@@ -260,6 +260,15 @@ const Recipe& plain() {
     return r;
 }
 
+const Recipe& new_brush() {
+    static const Recipe r = [] {
+        Recipe made;
+        made.mouse_pressure = 1;
+        return made;
+    }();
+    return r;
+}
+
 const char* name_of(Section s) {
     constexpr const char* NAMES[SECTIONS] = {"Stroke", "Steadiness", "Taper", "Shape", "Grain", "Rendering", "Wet mix", "Color dynamics", "Dynamics", "Pen",
                                              "Dual brush", "Properties"};
