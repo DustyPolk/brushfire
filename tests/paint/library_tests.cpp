@@ -18,11 +18,12 @@ std::string name_of(const Library& l, std::string_view id) { return l.find(id)->
 }  // namespace
 
 TEST_CASE("at first the library has the brushes that come with the app, and six of them are pinned") {
-    const Library l = usual();
-    CHECK(l.count() == shipped_brushes().size());
+    const std::vector<Library::Shipped> shipped = shipped_brushes();
+    const Library l(shipped);
+    CHECK(l.count() == shipped.size());
     CHECK(l.pins() == Ids{"ink", "pencil", "marker", "airbrush", "eraser", "blend"});
     CHECK(l.recent().empty());
-    for (const Library::Shipped& s : shipped_brushes()) {
+    for (const Library::Shipped& s : shipped) {
         REQUIRE(l.find(s.id));
         CHECK(l.find(s.id)->brush == fresh(s.make));
         CHECK(l.find(s.id)->built_in);
