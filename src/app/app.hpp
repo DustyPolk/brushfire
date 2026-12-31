@@ -11,6 +11,7 @@
 #include <variant>
 #include <vector>
 
+#include "app/hand.hpp"
 #include "app/keys.hpp"
 #include "app/library_panel.hpp"
 #include "app/line.hpp"
@@ -28,20 +29,6 @@ class Studio;
 // The color as the canvas has it, 0xBBGGRR, or back.
 constexpr uint32_t swapped(uint32_t rgb) { return (rgb & 255) << 16 | (rgb & 0xff00) | (rgb >> 16 & 255); }
 
-// `Pick` takes up a color from the canvas. A mouse has no button for it, but a pen has a switch.
-enum class Button { Left, Middle, Right, Pick };
-
-// Where the mouse or the pen is, in pixels of the window.
-struct Hand {
-    double x = 0, y = 0;
-    std::optional<float> pressure = {};  // none if it cannot be told, as by a mouse
-    float tilt = 0;                      // of a pen, in degrees from upright
-    bool eraser = false;                 // the pen is held the other way round
-    uint64_t at_ns = 0;
-    float toward = 0;                    // which way the top of the pen leans: 0 to the right, a quarter down, and so on
-    float twist = 0;                     // how far it is turned around itself, clockwise, in whole turns as well
-};
-
 // What the app needs done outside of its window. The last two are for the studio, which wants a picture for its brush.
 enum class Wish {
     Nothing, Open, Save, SaveAs, Export, Paste, AddRef, StopPicking, FullScreen, Quit, ImportBrushes, ExportBrushes, OpenPicture, CutPicture
@@ -54,7 +41,6 @@ struct Question {
     Next next = Next::New;  // if it is about leaving
     bool operator==(const Question&) const = default;
 };
-enum class Cursor { Arrow, Cross, Move };
 
 class App {
 public:
@@ -115,11 +101,6 @@ public:
     // Boxes by their corners: the one that the handles are on, and the part of the canvas that is being chosen.
     std::optional<std::array<paint::Point, 4>> handle_box() const, cut_box() const;
     std::vector<paint::Point> rope() const;  // the line that is being drawn around something
-    struct Ring {
-        paint::Point at;
-        double r;
-        bool operator==(const Ring&) const = default;
-    };
     std::optional<Ring> ring() const;  // the outline of the brush around the pointer; none where it would not paint
     // A smoothed line trails the pointer. This goes from the one to the other, and says how well it should show.
     struct Tether {
@@ -393,13 +374,9 @@ private:
     std::optional<Next> after_saving_, after_studio_;
 };
 
-// Looks closer by a factor at what is under a pixel, and stops for a moment where the canvas is as big as life.
-void look_closer(paint::Camera& camera, double factor, double x, double y);
-
 // The name of a file without the folders it is in.
 std::string last_part(const std::string& path);
 
 constexpr double GAP = 8;  // units between the panels
-constexpr uint64_t TWICE_NS = 400'000'000;  // two presses that are no farther apart than this belong together
 
 }  // namespace app

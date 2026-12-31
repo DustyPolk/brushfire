@@ -6,6 +6,7 @@
 
 #include "app/values.hpp"
 #include "paint/crew.hpp"
+#include "paint/library.hpp"
 #include "paint/numbers.hpp"
 #include "paint/sources.hpp"
 
@@ -865,74 +866,10 @@ Cursor Studio::cursor() const {
     return space_ ? Cursor::Move : Cursor::Cross;
 }
 
-std::optional<App::Ring> Studio::ring() const {
+std::optional<Ring> Studio::ring() const {
     if (!pointer_ || (is_holding() ? !std::holds_alternative<Painting>(hold_) : hover || space_)) return {};
     const double r = double(reach(brush(), tilt_)) * pad.camera.zoom;
-    return r < 3 ? std::nullopt : std::optional(App::Ring{*pointer_, r});
-}
-
-// What the app has to do with it
-
-void App::change_brush(const std::string& id) {
-    if (const Set* in = library.set_of(id)) open_studio(id, in->id);
-}
-
-void App::make_brush(const std::string& set) { open_studio("", set); }
-
-void App::open_studio(const std::string& id, const std::string& set) {
-    const Entry* const e = library.find(id);
-    const Make make = e ? e->origin : std::make_shared<const Recipe>();
-    Studio::Subject subject{id, set, e ? e->brush : fresh(make), make, {}};
-    for (const Set& s : library.sets())
-        for (const std::string& other : s.brushes) subject.others.push_back(library.find(other)->brush.make);
-    end_naming(true);
-    lose_hand();
-    space_ = false;
-    borrowed.reset();
-    studio = std::make_unique<Studio>(std::move(subject), colors(), w, h, scale);
-    point();
-}
-
-bool App::studio_waits() const { return studio && (!away || studio->asks); }
-
-// Does what the studio wants, and closes it once it is done.
-void App::heed_studio() {
-    switch (std::exchange(studio->wants, Studio::Wants::Nothing)) {
-        case Studio::Wants::PictureFile: wish = Wish::OpenPicture; return point();
-        case Studio::Wants::CanvasPicture: wish = Wish::CutPicture; return point();
-        case Studio::Wants::Nothing:
-            // Whoever does not want to lose the brush does not want to leave either.
-            if (!studio->asks) after_studio_.reset();
-            return point();
-        case Studio::Wants::Keep: keep_brush(false); break;
-        case Studio::Wants::Copy: keep_brush(true); break;
-        case Studio::Wants::Close: break;
-    }
-    studio.reset();
-    point();
-    if (const auto next = std::exchange(after_studio_, std::nullopt)) leave_for(*next);
-}
-
-// Puts the brush of the studio into the library, or a new one like it. It comes out the way it was on the pad.
-void App::keep_brush(bool as_new) {
-    const Studio::Subject& from = studio->subject();
-    Recipe r = studio->recipe();
-    std::string id = from.id;
-    // One that the library does not know is new, or somebody has removed it meanwhile.
-    if (!library.find(from.id)) id = library.add(r, from.set, 0);
-    else if (as_new) {
-        id = library.copy(from.id);
-        // The copy got a name that is still free, which is good unless the user has chosen one.
-        if (r.name == library.find(from.id)->brush.make->name) r.name = library.find(id)->brush.make->name;
-        library.change(id, r);
-        library.set_origin(id);
-    } else if (studio->is_changed()) library.change(id, r);
-    const Brush on_pad = studio->brush();
-    Brush& b = *library.sliders(id);
-    b.size = on_pad.size, b.opacity = on_pad.opacity, b.smooth = on_pad.smooth, b.hard = on_pad.hard, b.flow = on_pad.flow;
-    if (id != from.id) say("“" + r.name + "” is in the library now, and in your hand");
-    if (id != from.id || id == in_hand) take(id);
-    if (id != from.id) show_brush(id);
+    return r < 3 ? std::nullopt : std::optional(Ring{*pointer_, r});
 }
 
 }  // namespace app

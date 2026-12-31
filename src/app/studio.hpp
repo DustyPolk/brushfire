@@ -12,8 +12,11 @@
 #include <variant>
 #include <vector>
 
-#include "app/app.hpp"
+#include "app/hand.hpp"
+#include "app/keys.hpp"
+#include "app/line.hpp"
 #include "app/pad.hpp"
+#include "app/panels.hpp"
 
 namespace app {
 
@@ -107,7 +110,7 @@ public:
     std::string words() const;                 // about that
     const char* idle() const;                  // and why it does nothing, or nullptr
     Cursor cursor() const;
-    std::optional<App::Ring> ring() const;     // the outline of the brush around the pointer
+    std::optional<Ring> ring() const;          // the outline of the brush around the pointer
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
     bool is_busy() const { return pad.is_busy() || lacks_source(); }
     bool is_pen() const { return pen_; }       // the hand can tell itself how hard it presses

@@ -13,8 +13,8 @@ check look  'paint/|files/|app/|drive/|SDL|zstd|png|webp|stb|qoi'
 check files 'look/|app/|drive/|SDL|plutovg'
 check app   'drive/'
 # The state of the app, its panels and their pictures know no SDL.
-for f in app/app app/hand app/library app/library_panel app/report app/keys app/panels app/features app/faces app/previews app/line app/links \
-         app/pad app/studio app/studio_face app/values; do
+for f in app/app app/hand app/library app/library_panel app/report app/keys app/panels app/places app/features app/faces app/previews \
+         app/line app/links app/pad app/studio app/studio_face app/values; do
     for e in hpp cpp; do
         if [ -f $f.$e ] && grep -nE '#include +[<"]SDL' $f.$e; then echo "$f.$e may not use SDL"; bad=1; fi
     done

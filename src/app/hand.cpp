@@ -3,6 +3,7 @@
 #include <cmath>
 #include <numbers>
 
+#include "app/app.hpp"
 #include "app/studio.hpp"
 #include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
@@ -516,7 +517,7 @@ Cursor App::cursor() const {
     return space_ || grip() || over_ref() || over_piece() ? Cursor::Move : Cursor::Cross;
 }
 
-std::optional<App::Ring> App::ring() const {
+std::optional<Ring> App::ring() const {
     const bool painting = holds<Stroking, Ruling>() || (!is_holding() && !hover);
     if (!pointer || !painting || takes_aim() || grip() || over_ref()) return {};
     // These take no brush.
