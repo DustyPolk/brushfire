@@ -2,10 +2,10 @@
 
 A small, fast drawing and painting app for Linux, on a canvas that has no edges.
 
-[![The Mona Lisa in front of a full moon and burning hills, painted in Brushfire from a white canvas to the golden frame](docs/mona-lisa.webp)](docs/mona-lisa.mp4)
+[![The Mona Lisa in front of a full moon and burning hills, painted in Brushfire from the first pencil line to the last hair](docs/mona-lisa.webp)](docs/mona-lisa.mp4)
 
-A script painted this Mona Lisa with about 30,000 strokes of the app's own brushes. Here is [the portrait in full size](docs/portrait.jpg).
-[The first trailer](docs/trailer.mp4) shows how a burning hillside is painted.
+A script painted this Mona Lisa with about 413,000 strokes of the app's own brushes, after a scan of Leonardo's painting. Here is
+[the whole portrait](docs/portrait.jpg). [The first trailer](docs/trailer.mp4) shows how a burning hillside is painted.
 
 - **Brushes:** 102 of them in eleven sets, from 1 to 500 pixels wide: for inking, sketching, painting, wet paint, spraying and effects, and
   metal, stone, grass and leaves with their own light and shade. They follow the pressure and the tilt of a pen, many make up a pressure from the
@@ -116,8 +116,8 @@ window. `src/drive` runs the app by a script, without a screen: see `scripts/`. 
 - `docs/brush-suite.md` says what a brush is made of, what each setting does, and how the library, the studio and the files of brushes work.
 - `docs/brushes.md` explains the round tip and the first six brushes.
 - `PROGRESS.md` tells what was checked and how, and what is open.
-- `tools/portrait.py` paints and films the trailer above, and `tools/trailer.py` the first one. The face follows a photo of the painting by
-  Leonardo da Vinci, which is in the public domain.
+- `tools/portrait.py` paints and films the trailer above, and `tools/trailer.py` the first one. The model for the portrait was made from a scan of
+  the painting by Leonardo da Vinci, which is in the public domain.
 - `packaging/appimage.sh` makes an AppImage, which is one file that runs on Debian 12, Ubuntu 24.04 and what is newer. It says how to start it.
 
 GitHub runs all tests for every push. For a release, set the version in `CMakeLists.txt` and push a tag with the same one, like `v0.1.0`. GitHub
