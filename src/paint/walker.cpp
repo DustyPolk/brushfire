@@ -663,14 +663,7 @@ void Walker::measure(const Here& h, uint32_t number) {
 }
 
 Brush second_of(const Brush& b) {
-    Recipe r = *b.make->second;
-    const Recipe usual;
-    for (const Setting& s : settings())
-        if (s.section == Section::Color) s.put(r, s.get(usual));
-    r.does = Does::Paint;
-    r.second = {};
-    r.tone = Tone::Normal;
-    r.paper = r.threshold = r.wet_edges = r.burnt_edges = 0;
+    Recipe r = as_second(*b.make->second);
     if (r.grain && !r.grain_moves) {
         // There is no place where it could be cut out of all stamps at once. So it lies still under each of them.
         r.grain_moves = true, r.grain_offset = false;

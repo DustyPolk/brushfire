@@ -195,6 +195,8 @@ const Setting* setting(std::string_view key);  // nullptr if there is none
 // Whether a setting counts for the second brush of another one. That goes the same way, and only cuts into the paint of the
 // first one.
 bool counts_in_second(const Setting& s);
+// A recipe as a second brush: all that does not count is as in a new one.
+Recipe as_second(Recipe r);
 
 // The value where a slider stands, 0 to 1 along its way, and back.
 float value_at(const Setting& s, double place);

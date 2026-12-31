@@ -697,6 +697,27 @@ TEST_CASE("a second brush goes its own way, and is as big as the first one times
     }
 }
 
+TEST_CASE("a setting that does not count in a second brush changes nothing in it") {
+    Recipe r = everything();
+    for (const Glaze glaze : {Glaze::Intense, Glaze::UniformBlending}) {
+        Recipe one = everything_wet();
+        one.glaze = glaze;
+        r.second = std::make_shared<const Recipe>(one);
+        const Recipe was = *second_of(held(r, 30)).make;
+        for (const Setting& s : settings()) {
+            if (counts_in_second(s)) continue;
+            CAPTURE(s.key);
+            Recipe other = one;
+            const float value = s.get(one);
+            const double place = place_of(s, value);
+            if (s.unit == Unit::Choice || s.unit == Unit::Switch) s.set(other, value < s.most ? value + 1 : 0);
+            else s.set(other, value_at(s, place > 0.5 ? place - 0.45 : place + 0.45));
+            r.second = std::make_shared<const Recipe>(other);
+            CHECK(*second_of(held(r, 30)).make == was);
+        }
+    }
+}
+
 // What is settled
 
 TEST_CASE("what a walker has settled does not change however the stroke goes on") {

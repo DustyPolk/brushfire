@@ -280,12 +280,20 @@ bool counts_in_second(const Setting& s) {
         case Section::Grain: return key != "paper";
         case Section::Paint: return key == "glaze" || key == "flow";
         case Section::Limits: return key == "upright";
+        case Section::Wet: return key == "attack";
         case Section::Steady:
-        case Section::Wet:
         case Section::Color:
         case Section::Second: break;
     }
     return false;
+}
+
+Recipe as_second(Recipe r) {
+    const Recipe usual;
+    for (const Setting& s : settings())
+        if (!counts_in_second(s)) s.put(r, s.get(usual));
+    r.second = {};
+    return r;
 }
 
 void Setting::set(Recipe& r, float value) const {
