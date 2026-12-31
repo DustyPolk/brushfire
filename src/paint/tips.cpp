@@ -335,18 +335,17 @@ Field coarse_spray() {
 }
 
 Field splatter() {
-    Dice dice(421);
+    Dice dice(422);
     Field f;
-    for (int i = 0; i < 330; i++) {
-        const Point at = sprayed(dice, 0.95f, 1), out = minus(at, MIDDLE);
+    for (int i = 0; i < 320; i++) {
+        const Point at = sprayed(dice, 0.95f, 2), out = minus(at, MIDDLE);
         const float away = std::sqrt(float(dot(out, out))), small = dice.roll();
-        // A few big drops, and more of them the smaller they are.
-        const float radius = i < 6 ? dice.roll(18, 34) : i < 26 ? dice.roll(7, 15) : 0.9f + 5 * small * small * small * small;
-        if (away + radius * 1.2f > 0.96f * HALF) continue;
-        // They get longer the further they fly.
-        const Point flown = times(out, radius * 0.4f / HALF);
-        line(f, {minus(at, flown), 2 * radius, 1}, {plus(at, flown), 1.8f * radius, 1});
-        if (radius < 7) continue;
+        // A few big drops, and more of them the smaller they are. The further they fly, the longer is the tail they get.
+        const float radius = i < 3 ? dice.roll(16, 27) : i < 24 ? dice.roll(6, 13) : 0.9f + 5 * small * small * small * small;
+        const float tail = 1.6f * radius / HALF;
+        if (away * (1 + tail) + radius * 1.2f > 0.96f * HALF) continue;
+        line(f, {at, 2 * radius, 1}, {plus(at, times(out, tail)), 0.8f * radius, 1});
+        if (radius < 6) continue;
         for (int k = 0; k < 7; k++) {
             // Big ones throw small ones on, some of them on a thread.
             const Point way = heading(dice.roll());

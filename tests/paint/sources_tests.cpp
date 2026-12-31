@@ -208,7 +208,7 @@ TEST_CASE("tips and grains never change, or brushes that name them would paint d
         {"tip-wash", "08d33a9b02432299"},
         {"tip-fine-spray", "b4fa36e5d11cbd8f"},
         {"tip-coarse-spray", "0adc1323121b1db8"},
-        {"tip-splatter", "60beaf217ad322ea"},
+        {"tip-splatter", "642b3f566846e2ca"},
         {"tip-stencil", "177db133f8d79b3d"},
         {"tip-sponge", "f687e22a8e1b3068"},
         {"tip-foliage", "7eed6693f0a32347"},
