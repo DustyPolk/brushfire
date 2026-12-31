@@ -29,6 +29,20 @@ Field lit(const Field& high, float much) {
     balance(light);
     return sum({{1, high}, {much, light}});
 }
+// Twice as big, so that the shapes in it come again later. Each place takes its number from about `by` pixels of the small one away.
+Field twice(const Field& f, const Field& dx, const Field& dy, float by) {
+    Field out(2 * f.side);
+    for (int y = 0; y < out.side; y++)
+        for (int x = 0; x < out.side; x++) {
+            const float px = float(x) / 2 + by * dx.get(x, y), py = float(y) / 2 + by * dy.get(x, y);
+            const float left = std::floor(px), top = std::floor(py);
+            const int ix = int(left), iy = int(top);
+            const float above = mixed(f.get(ix, iy), f.get(ix + 1, iy), px - left);
+            const float below = mixed(f.get(ix, iy + 1), f.get(ix + 1, iy + 1), px - left);
+            out.row(y)[x] = mixed(above, below, py - top);
+        }
+    return out;
+}
 // Short hairs that lie across each other.
 Field hairs(int many, float least, float most, float thin, float thick, uint32_t seed) {
     Dice dice(seed);
@@ -159,37 +173,57 @@ Field concrete() {
 Field plaster() {
     Dice dice(42211);
     Field f;
-    for (int i = 0; i < 400; i++) {
-        const float x = dice.roll(0, WIDE), y = dice.roll(0, WIDE), half_long = dice.roll(26, 70), half_wide = dice.roll(10, 26);
+    for (int i = 0; i < 1600; i++) {
+        const float x = dice.roll(0, WIDE), y = dice.roll(0, WIDE), half_long = dice.roll(13, 35), half_wide = dice.roll(5, 13);
         const float high = 0.4f * dice.swing(), tilt = dice.roll(0.3f, 1.2f);
         const Point way = heading(dice.roll());
         const float wx = float(way.x), wy = float(way.y), more = std::max(std::abs(wx), std::abs(wy)), less = std::min(std::abs(wx), std::abs(wy));
         around(f, {x, y}, half_long * more + half_wide * less, [&](float& v, float dx, float dy) {
             const float along = dx * wx + dy * wy, across = dy * wx - dx * wy;
             const float in = std::min(half_long - std::abs(along), half_wide - std::abs(across));
-            v = mixed(v, high + tilt * across / half_wide, eased(0, 9, in));
+            v = mixed(v, high + tilt * across / half_wide, eased(0, 4.5f, in));
         });
     }
-    f = bent(f, noise(9, 9, 4, 42212), noise(9, 9, 4, 42213), 5);
+    f = twice(f, noise(9, 9, 4, 42212), noise(9, 9, 4, 42213), 2.5f);
     balance(f);
     const Field fine = sum({{1, bumps(1, 1, 42214)}, {0.7f, bumps(3, 3, 42215)}});
-    return settled(flattened(lit(sum({{1, f}, {0.16f, fine}}), 0.6f), 30), 0.015f);
+    for (int y = 0; y < f.side; y++)
+        for (int x = 0; x < f.side; x++) f.row(y)[x] += 0.16f * fine.get(x, y);
+    return settled(flattened(lit(f, 0.6f), 30), 0.015f);
 }
 
-Field wood() {
-    const Field slow = noise(1, 2, 1, 1221), wobble = noise(2, 26, 3, 1222), pores = bumps(9, 0.7, 1225);
+// The rings of a tree, cut along the trunk. Each one is light for long and gets dark at its end. It has fibers of its own, so they
+// do not show that they come from a smaller picture. There may be knots, where branches have grown.
+Field boards(int knots) {
+    constexpr int BIG = 2 * WIDE, RINGS = 44;
+    const Field slow = noise(1, 3, 2, 1221, BIG), wobble = noise(5, 52, 3, 1222, BIG), pores = bumps(9, 0.7, 1225);
     const Field fibers = sum({{1, bumps(26, 0.8, 1223)}, {0.7f, bumps(70, 1.8, 1224)}});
-    constexpr int RINGS = 22;
-    Field f;
-    each(f, [&](float& v, float, float y, size_t i) {
-        // Rings of the tree, cut along the trunk. Each one is light for long and gets dark at its end.
-        const float ring = (y + 1) / 2 * RINGS + slow.at[i] + 0.07f * wobble.at[i] + RINGS, part = ring - std::floor(ring);
-        const float dark = part * part * part * part * part * eased(1, 0.9f, part);
-        const float strong = 0.25f + 1.1f * chance(1226, uint32_t(ring) % RINGS, Luck::Size);
-        v = -3 * dark * strong + 0.42f * fibers.at[i] - 0.8f * eased(1.5f, 2.3f, pores.at[i]);
-    });
+    Field rings(BIG), core(BIG);
+    each(rings, [&](float& v, float, float y, size_t i) { v = (y + 1) / 2 * RINGS + 0.8f * slow.at[i] + 0.05f * wobble.at[i] + 2 * RINGS; });
+    Dice dice(1228);
+    for (int i = 0; i < knots; i++) {
+        const float x = (float(i) + 0.5f) / float(knots) * BIG, y = float(i * 5 % 13) / 13 * BIG + 20 * dice.swing(), big = dice.roll(9, 20);
+        const float high = (i % 2 ? 1.0f : -1.0f) * dice.roll(1.4f, 2.4f);
+        around(rings, {x, y}, big * 9, [&](float& v, float dx, float dy) {
+            const float left = held(1 - far(dx / 2, dy) / big / 3.4f);
+            v += high * left * left * (1 + 2.2f * left);
+        });
+        around(core, {x, y}, big * 2, [&](float& v, float dx, float dy) { v = eased(1, 0.3f, far(dx / 1.4f, dy) / big); });
+    }
+    Field f(BIG);
+    for (int y = 0; y < BIG; y++)
+        for (int x = 0; x < BIG; x++) {
+            const float ring = rings.get(x, y), part = ring - std::floor(ring), end = part * part * part * part * part * eased(1, 0.9f, part);
+            const uint32_t mine = uint32_t(ring) % RINGS;
+            const float strong = 0.45f + 0.75f * chance(1226, mine, Luck::Size);
+            const int along = x + int(chance(1227, mine, Luck::Size) * WIDE);
+            const float hollow = eased(1.5f, 2.3f, pores.get(along, y));
+            f.row(y)[x] = -3 * end * strong + 0.42f * fibers.get(along, y) - 0.8f * hollow - 1.6f * core.get(x, y);
+        }
     return settled(std::move(f), 0.012f);
 }
+Field wood() { return boards(0); }
+Field knotty_wood() { return boards(5); }
 
 // Noise
 
@@ -202,9 +236,9 @@ Field turned(const Field& f) {
         for (int x = 0; x < f.side; x++) out.row(y)[x] = f.get(x + y, y - x);
     return out;
 }
-// Twice as big as the others, because big shapes show soon that they come again. Hills that lie in rows across and down would
-// show as well, so half of them are turned.
-Field clouds() { return settled(sum({{1, noise(7, 7, 6, 1321, 2 * WIDE)}, {1, turned(noise(5, 5, 3, 1331, 2 * WIDE))}}), 0.01f); }
+// Twice as big as most, because big shapes show soon that they come again. Hills that lie in rows across and down would
+// show as well, so half of them are turned. With this seed no place stands out.
+Field clouds() { return settled(sum({{1, noise(10, 10, 6, 4280, 2 * WIDE)}, {1, turned(noise(7, 7, 3, 4290, 2 * WIDE))}}), 0.01f); }
 
 // Marks
 
@@ -283,8 +317,9 @@ std::span<const Maker> grain_makers() {
         {{"grain-linen", "Linen"}, linen},
         {{"grain-felt", "Felt"}, felt},
         {{"grain-concrete", "Concrete"}, concrete},
-        {{"grain-plaster", "Plaster"}, plaster},
-        {{"grain-wood", "Wood"}, wood},
+        {{"grain-plaster", "Plaster"}, plaster, 2 * WIDE},
+        {{"grain-wood", "Wood"}, wood, 2 * WIDE},
+        {{"grain-knotty-wood", "Wood with knots"}, knotty_wood, 2 * WIDE},
         {{"grain-fine-noise", "Fine noise"}, fine_noise},
         {{"grain-coarse-noise", "Coarse noise"}, coarse_noise},
         {{"grain-clouds", "Clouds"}, clouds, 2 * WIDE},
