@@ -146,6 +146,7 @@ void App::show_library(Library other) {
     for (const std::vector<std::string>* some : {&library.pins(), &library.recent()})
         if (const auto it = std::find_if(some->begin(), some->end(), paints); it != some->end()) id = *it;
     former_ = painter_ = eraser_ = {};
+    borrowed.reset();
     in_hand = id;
     mend();
     browse.group.set = library.set_of(in_hand)->id;

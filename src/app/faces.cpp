@@ -68,6 +68,14 @@ void draw_pair(Board& b, const Frame& at, uint32_t first, uint32_t second, bool 
     square(at.x + 2, at.y + 2, first);
 }
 
+// Words about what is in the title of a panel, on a strip over what is right below it.
+void draw_hint(Board& b, const Font& font, const char* words) {
+    const Frame at{4, TITLE_H + 3, PANEL_W - 8, 21};
+    box(b, at, 3, {0x202020});
+    b.frame(at.x, at.y, at.w, at.h, 3, 1, {WHITE, 0.3});
+    b.text_mid(font, words, middle(at), at.y + 14.5, 11.5, {TEXT});
+}
+
 // The spots of a row, and whether it can be deleted.
 struct RowSpots {
     What row, eye, remove;
@@ -106,7 +114,7 @@ std::vector<uint64_t> ids_of(const std::vector<RowFace>& rows) {
 }  // namespace
 
 BarFace BarFace::of(const App& a) {
-    return {.w = a.w, .scale = a.scale, .hover = on(a, Panel::Bar), .brush = a.brush(), .draws = a.draws, .rgb = a.color.rgb(),
+    return {.w = a.w, .scale = a.scale, .hover = on(a, Panel::Bar), .brush = a.wielded(), .draws = a.draws, .rgb = a.color.rgb(),
             .percent = int(std::lround(a.camera.zoom * 100)), .degrees = int(std::lround(a.camera.turn * 180 / std::numbers::pi)),
             .flipped = a.camera.flipped, .upright = a.camera.is_upright(), .cutting = a.cutting,
             .can_undo = a.drawing.can_undo(), .can_redo = a.drawing.can_redo(),
@@ -160,6 +168,7 @@ Board BarFace::draw(const Font& font) const {
             case What::Brush:
                 if (draws != Draws::Free) icon(icon_of(draws), 1.8);
                 else if (brush.make->does == paint::Does::Erase) icon(icons::ERASER, 1.7);
+                else if (brush.make->does == paint::Does::Blend) icon(icons::SMUDGE, 1.8);
                 else {
                     icon(icons::BRUSH, 2.4);
                     b.shape(icons::HAIRS, left, top, 22, ink);
@@ -201,17 +210,33 @@ BrushesFace BrushesFace::of(const App& a) {
         if (id == a.in_hand) chosen = rows.size();
         rows.push_back({make->name, a.previews.find({make, SAMPLE_W, TOOL_H, a.scale})});
     }
-    return {a.scale, std::move(rows), chosen, paint::has_flow(*a.brush().make), a.draws, a.brush().hard, a.brush().flow,
+    const paint::Brush wielded = a.wielded();
+    const bool rubs = a.does_already(paint::Does::Erase), smears = a.does_already(paint::Does::Blend);
+    const auto borrowed = wielded.make->does != a.brush().make->does ? a.borrowed : std::nullopt;
+    return {a.scale, std::move(rows), chosen, paint::has_flow(*wielded.make), borrowed, rubs, smears, a.draws, a.brush().hard, a.brush().flow,
             a.frame(Panel::Library).has_value(), on(a, Panel::Brushes)};
+}
+
+// What the icon in the title that is under the pointer is for, or nullptr.
+const char* BrushesFace::words_for_title() const {
+    if (!hover) return nullptr;
+    if (hover->what == What::Library) return library_open ? "Close the library (Shift+B)" : "Open the library (Shift+B)";
+    if (hover->what == What::Studio) return "Change the brush (Ctrl+B)";
+    if (*hover == Spot::borrow(paint::Does::Erase)) {
+        if (rubs) return "This brush erases already";
+        return borrowed == paint::Does::Erase ? "Stop erasing (Shift+E)" : "Erase with this brush (Shift+E)";
+    }
+    if (*hover == Spot::borrow(paint::Does::Blend)) {
+        if (smears) return "This brush blends already";
+        return borrowed == paint::Does::Blend ? "Stop blending (U)" : "Blend with this brush (U)";
+    }
+    return nullptr;
 }
 
 Board BrushesFace::draw(const Font& font) const {
     const double high = brushes_h(rows.size());
-    const bool on_library = hover == Spot{What::Library}, on_studio = hover == Spot{What::Studio};
-    Board b = titled(high, scale, on_library || on_studio ? "" : "Brush", hover, font);
-    // The title says what the pictures in it are for.
-    if (on_library) b.text(font, library_open ? "Close the library" : "Open the library", 12, 18.5, 12, {TEXT});
-    if (on_studio) b.text(font, "Change the brush", 12, 18.5, 12, {TEXT});
+    const char* const title = borrowed == paint::Does::Erase ? "Erasing" : borrowed == paint::Does::Blend ? "Blending" : "Brush";
+    Board b = titled(high, scale, title, hover, font);
     const double line = 1 / scale, wide = PANEL_W - 2 * line;
     for (size_t i = 0; i < rows.size(); i++) {
         const double y = TITLE_H + double(i) * TOOL_H;
@@ -231,6 +256,14 @@ Board BrushesFace::draw(const Font& font) const {
             const uint32_t color = hover == p.spot ? WHITE : books && library_open ? TEXT : SOFT;
             b.icon(books ? icons::LIBRARY : icons::SLIDERS, p.at.x + 4.5, 6.5, 15, 2.1, {color});
         }
+        if (p.spot.what == What::Borrow) {
+            const paint::Does does = paint::Does(p.spot.n);
+            const bool erase = does == paint::Does::Erase, on_it = borrowed == does, works = !(erase ? rubs : smears);
+            if (on_it) box(b, {p.at.x + 1, 4, p.at.w - 2, 20}, 3, {CHOSEN});
+            else if (works && hover == p.spot) box(b, {p.at.x + 1, 4, p.at.w - 2, 20}, 3, {WHITE, 0.12});
+            const uint32_t color = on_it || (works && hover == p.spot) ? WHITE : SOFT;
+            b.icon(erase ? icons::ERASER : icons::SMUDGE, p.at.x + 3.5, 6.5, 15, 2.1, {color, works ? 1 : 0.35});
+        }
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
             const bool works = hardness || flows;
@@ -247,6 +280,7 @@ Board BrushesFace::draw(const Font& font) const {
         b.icon(icon_of(d), left, top, 18, 1.9, {TEXT});
         if (d == Draws::Fill) b.shape(icons::DROP, left, top, 18, {TEXT});
     }
+    if (const char* const words = words_for_title()) draw_hint(b, font, words);
     return b;
 }
 

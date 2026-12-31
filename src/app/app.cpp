@@ -280,7 +280,7 @@ void App::slide(Spot spot, const Hand& hand) {
             case What::Smooth: b.smooth = percent(t); break;
             case What::Hard: b.hard = percent(t); break;
             case What::Flow:
-                if (has_flow(*b.make)) b.flow = std::max(percent(t), 0.01f);
+                if (has_flow(*wielded().make)) b.flow = std::max(percent(t), 0.01f);
                 break;
             case What::RefFade:
                 if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
@@ -299,6 +299,7 @@ void App::click(Spot spot) {
         case What::Close: toggle(spot.panel()); break;
         case What::Library: toggle(Panel::Library); break;
         case What::Studio: change_brush(in_hand); break;
+        case What::Borrow: borrow(Does(spot.n)); break;
         case What::Act: act(Act(spot.n)); break;
         case What::Zoom: zoom_home(); break;
         case What::Undo: undo(); break;
@@ -357,7 +358,7 @@ void App::wheel(double dx, double dy, const Hand& hand) {
         case What::Smooth: steady(dy); break;
         case What::Hard: harden(dy); break;
         case What::Flow:
-            if (has_flow(*b.make)) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
+            if (has_flow(*wielded().make)) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
             break;
         case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
         case What::RefFade:
@@ -421,7 +422,25 @@ void App::take(const std::string& id) {
     if (does == Does::Erase) eraser_ = id;
     else former_ = id;
     if (does == Does::Paint) painter_ = id;
+    if (id != in_hand) borrowed.reset();
     in_hand = id;
+}
+
+Brush App::wielded() const {
+    Brush b = brush();
+    if (!borrowed || does_already(*borrowed)) return b;
+    Recipe r = *b.make;
+    r.does = *borrowed;
+    b.make = std::make_shared<const Recipe>(std::move(r));
+    return b;
+}
+
+void App::borrow(Does does) {
+    const bool rubs = does == Does::Erase;
+    if (does_already(does)) return say(quoted(brush().make->name) + (rubs ? " erases already" : " blends already"));
+    borrowed = borrowed == does ? std::nullopt : std::optional(does);
+    // Whoever does this wants to use the brush, which these draw modes would not.
+    if (borrowed && (draws == Draws::Select || (draws == Draws::Fill && !rubs))) draw_as(Draws::Free);
 }
 
 // The brush that rubs out, for whoever turns the pen around or presses E: the last one there was in the hand, or any other
@@ -460,7 +479,9 @@ void App::paint_with(look::Hsv c) {
     color = c;
     if (takes_color(*brush().make)) return;
     const std::string id = like(library, painter_, takes_color);
-    if (!id.empty()) former_ = in_hand = id;
+    if (id.empty()) return;
+    former_ = in_hand = id;
+    borrowed.reset();
 }
 
 void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }
@@ -881,7 +902,11 @@ void App::letter(uint32_t key) {
         case '9':
             if (key - '1' < library.pins().size()) take(library.pins()[key - '1']);
             break;
-        case 'e': toggle_eraser(); break;
+        case 'e':
+            if (mods_.shift) borrow(Does::Erase);
+            else toggle_eraser();
+            break;
+        case 'u': borrow(Does::Blend); break;
         case 'i': picking = !picking; break;
         case 'x': swap_colors(); break;
         case 's': perfect(); break;

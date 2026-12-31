@@ -130,6 +130,10 @@ public:
     paint::Joins joins_now() const;  // with the keys that are held
 
     void take(const std::string& id);  // a brush of the library into the hand
+    // Makes the brush in the hand rub out or blend for now, or no longer. It stays what it is in the library.
+    void borrow(paint::Does does);
+    paint::Brush wielded() const;  // the brush in the hand with that
+    bool does_already(paint::Does does) const { return brush().make->does == does; }  // so there is nothing to borrow
     void change_brush(const std::string& id);  // opens the studio with a brush of the library
     void make_brush(const std::string& set);   // or with a new one, which goes into that set once it is done
 
@@ -160,6 +164,7 @@ public:
     paint::Camera camera;
     paint::Library library{paint::shipped_brushes()};
     std::string in_hand = library.pins().front();  // the brush, which is always one of the library
+    std::optional<paint::Does> borrowed;           // what it does for now instead of what it is made to do
     Previews previews;
     Browse browse;
     Draws draws = Draws::Free;

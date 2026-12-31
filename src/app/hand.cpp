@@ -24,9 +24,9 @@ double far(Point a, Point b) { return length(minus(a, b)); }
 
 }  // namespace
 
-// The brush in the hand. The other end of the pen always rubs out.
+// The brush that the drawing gets from the hand. The other end of the pen always rubs out.
 Brush App::held_brush() const {
-    if (!turned_) return brush();
+    if (!turned_) return wielded();
     const Entry* e = library.find(rubber());
     return e ? e->brush : fresh(basic(Tool::Eraser));
 }
@@ -199,7 +199,7 @@ bool App::layer_takes_paint() {
 void App::fill_at(const Hand& hand) {
     const Point p = place_at(hand.x, hand.y);
     const uint32_t rgb = color.rgb();
-    const bool clears = brush().make->does == Does::Erase;
+    const bool clears = held_brush().make->does == Does::Erase;
     const std::string name = "“" + drawing.layer().name + "”";
     const auto with = clears ? std::nullopt : std::optional(swapped(rgb));
     switch (drawing.fill(whole_number<int64_t>(std::floor(p.x)), whole_number<int64_t>(std::floor(p.y)), with, sight())) {
@@ -327,7 +327,7 @@ void App::stretch() {
     if (s->begun) return drawing.reshape(shape->turned(lean));
     s->begun = true;
     library.use(in_hand);
-    drawing.begin_shape(shape->turned(lean), brush(), use_color(), seen());
+    drawing.begin_shape(shape->turned(lean), wielded(), use_color(), seen());
 }
 
 // Makes the last line into the shape it was meant to be, or a shape into a more regular one. The hand need not let go
