@@ -118,7 +118,7 @@ void draw_picture(Board& b, const Frame& at, bool grain, const paint::Picture& p
 
 Bar Bar::of(const Studio& s) {
     Bar f{.w = s.w, .scale = s.scale, .parts = s.parts(Panel::Bar), .lit = {}, .name = s.recipe().name, .line = {}, .changed = s.is_changed(),
-                    .can_undo = s.can_undo(), .can_redo = s.can_redo(), .can_reset = s.can_reset()};
+          .can_undo = s.can_undo(), .can_redo = s.can_redo(), .can_reset = s.can_reset()};
     f.lit = lit_of(s, f.parts);
     if (s.typing && s.typing->spot.what == What::Title) f.line = s.typing->line;
     return f;
@@ -161,7 +161,8 @@ Board Bar::draw(const Font& font) const {
 
 Sections Sections::of(const Studio& s) {
     const Frame at = s.frame(Panel::Sections);
-    Sections f{.w = at.w, .h = at.h, .scale = s.scale, .parts = s.parts(Panel::Sections), .lit = {}, .chosen = s.section, .second = s.second, .differ = {}, .count = {}};
+    Sections f{.w = at.w, .h = at.h, .scale = s.scale, .parts = s.parts(Panel::Sections), .lit = {}, .chosen = s.section, .second = s.second,
+               .differ = {}, .count = {}};
     f.lit = lit_of(s, f.parts);
     for (int i = 0; i < paint::SECTIONS; i++) f.differ.push_back(s.differs(paint::Section(i))), f.count.push_back(s.counts(paint::Section(i)));
     return f;
@@ -202,12 +203,18 @@ struct Column {
     const Settings& face;
 
     bool on(const Spot& s) const { return face.lit == s; }
+    void draw(const Part& p) const;
+    void button(const Part& p, const std::string& text, bool down = false, bool works = true) const;
     void name(const Part& p) const;
     void slider(const Part& p) const;
     void number(const Part& p) const;
     void pill(const Part& p) const;
+    void list(const Part& p) const;
+    void choice(const Part& p) const;
+    void picture(const Part& p) const;
+    void thumbnail(const Part& p) const;
     void square(const Part& p) const;
-    void draw(const Part& p) const;
+    void second(const Part& p) const;
 };
 
 struct State {
@@ -216,13 +223,16 @@ struct State {
 };
 State state_of(const paint::Recipe& r, const paint::Setting& s) { return {s.get(r), s.idle(r) == nullptr, s.get(r) != s.get(plain())}; }
 
+void Column::button(const Part& p, const std::string& text, bool down, bool works) const {
+    draw_button(b, p.at, down, on(p.spot), works);
+    b.text_mid(font, font.fit(text, 11.5, p.at.w - 8), middle(p.at), p.at.y + p.at.h / 2 + 4, 11.5, {TEXT, works ? 1 : DIM});
+}
+
 // The whole row of a setting, below what else is on it.
 void Column::name(const Part& p) const {
     const paint::Setting& s = paint::settings()[p.spot.n];
     const State is = state_of(face.recipe, s);
-    if (face.lit && face.lit->n == p.spot.n && (on(p.spot) || on({What::Slider, p.spot.n}) || on({What::Number, p.spot.n}) || on({What::Switch, p.spot.n}) ||
-                                                on({What::List, p.spot.n}) || face.lit->what == What::Choice))
-        box(b, p.at, 0, {WHITE, 0.045});
+    if (face.lit && face.lit->is_setting() && face.lit->n == p.spot.n) box(b, p.at, 0, {WHITE, 0.045});
     const bool slides = s.unit != paint::Unit::Switch && s.unit != paint::Unit::Choice;
     const double y = p.at.y + (slides ? 17 : 21.5);
     if (is.changed) draw_dot(b, 7.5, y - 4, is.works ? 1 : DIM);
@@ -266,6 +276,52 @@ void Column::pill(const Part& p) const {
     b.disc(at.x + (down ? 22 : 8), at.y + 8, 5.5, {TEXT, alpha});
 }
 
+void Column::list(const Part& p) const {
+    const Frame& at = p.at;
+    const paint::Setting& s = paint::settings()[p.spot.n];
+    const State is = state_of(face.recipe, s);
+    const Ink ink{is.changed ? OWN : TEXT, is.works ? 1 : DIM};
+    draw_button(b, at, false, on(p.spot), is.works);
+    b.text(font, font.fit(choice_of(s, size_t(is.value)), 11.5, at.w - 34), at.x + 10, at.y + 17, 11.5, ink);
+    b.icon(face.open == p.spot ? icons::FOLD : icons::UNFOLD, at.x + at.w - 22, at.y + 6, 14, 2.2, {TEXT, is.works ? 0.8 : DIM});
+}
+
+void Column::choice(const Part& p) const {
+    const paint::Setting& s = paint::settings()[p.spot.n];
+    const State is = state_of(face.recipe, s);
+    const bool chosen = size_t(is.value) == p.spot.choice;
+    button(p, choice_of(s, p.spot.choice), chosen && is.works, is.works);
+    if (chosen && !is.works) box(b, p.at, 3, {CHOSEN, DIM});
+}
+
+// The tip or the grain that the brush has.
+void Column::picture(const Part& p) const {
+    const Frame& at = p.at;
+    const bool grain = p.spot.n == 1, lit = on(p.spot);
+    const paint::Picture& now = grain ? face.recipe.grain : face.recipe.tip;
+    if (lit) box(b, at, 0, {WHITE, 0.045});
+    draw_picture(b, {16, at.y + 8, 64, 64}, grain, now, face.recipe, lit, false);
+    const double x = 94, y = at.y + 36;
+    if (now) draw_dot(b, 7.5, y - 4);
+    b.text(font, font.fit(now ? now->name() : grain ? "No grain" : "Round", 12.5, at.w - x - 44), x, y, 12.5, {now ? OWN : TEXT});
+    b.text(font, grain ? "Choose a grain" : "Choose a tip", x, y + 17, 11, {SOFT});
+    b.icon(face.open == p.spot ? icons::FOLD : icons::UNFOLD, at.w - 34, at.y + 31, 18, 2, {TEXT, lit ? 1 : 0.7});
+}
+
+// One of those to choose from.
+void Column::thumbnail(const Part& p) const {
+    const bool grain = face.open && face.open->n == 1, none = p.spot.what == What::Source && p.spot.n == 0;
+    size_t before = 0;  // pictures that belong to the parts before this one
+    for (const Part& q : face.parts) {
+        if (q.spot == p.spot) break;
+        before += q.spot.what == What::Source || q.spot.what == What::Found;
+    }
+    const paint::Picture& pic = face.pictures[before];
+    // One that is not made yet leaves its place empty.
+    if (!pic && !none) return box(b, p.at, 3, {WELL});
+    draw_picture(b, p.at, grain, pic, plain(), on(p.spot), pic == (grain ? face.recipe.grain : face.recipe.tip));
+}
+
 // The line for the pressure, over the straight one.
 void Column::square(const Part& p) const {
     const Frame& at = p.at;
@@ -287,14 +343,20 @@ void Column::square(const Part& p) const {
     b.text(font, "Firm", at.x + at.w - font.width("Firm", 10.5), at.y + at.h + 18, 10.5, {SOFT});
 }
 
+// The second brush, as something to click.
+void Column::second(const Part& p) const {
+    const Frame& at = p.at;
+    const paint::Recipe& r = *face.recipe.second;
+    if (on(p.spot)) box(b, at, 0, {WHITE, 0.045});
+    draw_picture(b, {16, at.y + 8, 64, 64}, false, r.tip, r, on(p.spot), false);
+    const double room = at.w - 94 - (at.w >= 300 ? 110 : 16), y = at.y + 36;
+    draw_dot(b, 7.5, y - 4);
+    b.text(font, font.fit(r.name, 12.5, room), 94, y, 12.5, {OWN});
+    b.text(font, font.fit("Change its settings", 11, room), 94, y + 17, 11, {SOFT});
+}
+
 void Column::draw(const Part& p) const {
     const Frame& at = p.at;
-    const paint::Recipe& r = face.recipe;
-    const bool lit = on(p.spot);
-    auto button = [&](const std::string& text, bool down = false, bool works = true) {
-        draw_button(b, at, down, lit, works);
-        b.text_mid(font, font.fit(text, 11.5, at.w - 8), middle(at), at.y + at.h / 2 + 4, 11.5, {TEXT, works ? 1 : DIM});
-    };
     switch (p.spot.what) {
         case What::Heading:
             if (at.h > 30) b.rule(16, at.y + 7, at.w - 32, {WHITE, 0.1});
@@ -304,68 +366,23 @@ void Column::draw(const Part& p) const {
         case What::Slider: slider(p); break;
         case What::Number: number(p); break;
         case What::Switch: pill(p); break;
-        case What::List: {
-            const paint::Setting& s = paint::settings()[p.spot.n];
-            const State is = state_of(r, s);
-            draw_button(b, at, false, lit, is.works);
-            b.text(font, font.fit(choice_of(s, size_t(is.value)), 11.5, at.w - 34), at.x + 10, at.y + 17, 11.5, {is.changed ? OWN : TEXT, is.works ? 1 : DIM});
-            b.icon(face.open == p.spot ? icons::FOLD : icons::UNFOLD, at.x + at.w - 22, at.y + 6, 14, 2.2, {TEXT, is.works ? 0.8 : DIM});
-            break;
-        }
-        case What::Choice: {
-            const paint::Setting& s = paint::settings()[p.spot.n];
-            const State is = state_of(r, s);
-            button(choice_of(s, p.spot.choice), size_t(is.value) == p.spot.choice && is.works, is.works);
-            if (size_t(is.value) == p.spot.choice && !is.works) box(b, at, 3, {CHOSEN, DIM});
-            break;
-        }
-        case What::Picture: {
-            const bool grain = p.spot.n == 1;
-            const paint::Picture& now = grain ? r.grain : r.tip;
-            if (lit) box(b, at, 0, {WHITE, 0.045});
-            draw_picture(b, {16, at.y + 8, 64, 64}, grain, now, r, lit, false);
-            const double x = 94, y = at.y + 36;
-            if (now) draw_dot(b, 7.5, y - 4);
-            b.text(font, font.fit(now ? now->name() : grain ? "No grain" : "Round", 12.5, at.w - x - 44), x, y, 12.5, {now ? OWN : TEXT});
-            b.text(font, grain ? "Choose a grain" : "Choose a tip", x, y + 17, 11, {SOFT});
-            b.icon(face.open == p.spot ? icons::FOLD : icons::UNFOLD, at.w - 34, at.y + 31, 18, 2, {TEXT, lit ? 1 : 0.7});
-            break;
-        }
+        case What::List: list(p); break;
+        case What::Choice: choice(p); break;
+        case What::Picture: picture(p); break;
         case What::Source:
-        case What::Found: {
-            const bool grain = face.open && face.open->n == 1;
-            size_t before = 0;  // pictures that belong to the parts before this one
-            for (const Part& q : face.parts) {
-                if (q.spot == p.spot) break;
-                before += q.spot.what == What::Source || q.spot.what == What::Found;
-            }
-            const paint::Picture& pic = face.pictures[before];
-            const bool none = p.spot.what == What::Source && p.spot.n == 0;
-            // One that is not made yet leaves its place empty.
-            if (pic || none) draw_picture(b, at, grain, pic, plain(), lit, pic == (grain ? r.grain : r.tip));
-            else box(b, at, 3, {WELL});
-            break;
-        }
-        case What::FromFile: button("From a file"); break;
-        case What::FromCanvas: button("From the canvas"); break;
+        case What::Found: thumbnail(p); break;
+        case What::FromFile: button(p, "From a file"); break;
+        case What::FromCanvas: button(p, "From the canvas"); break;
         case What::Square: square(p); break;
         case What::Knot:
-            if (lit) b.disc(middle(at), at.y + at.h / 2, 9, {WHITE, 0.2});
+            if (on(p.spot)) b.disc(middle(at), at.y + at.h / 2, 9, {WHITE, 0.2});
             b.disc(middle(at), at.y + at.h / 2, 5.5, {TEXT});
             break;
-        case What::Straight: button("Straight", false, !(r.pressure == paint::Bend())); break;
-        case What::AddSecond: button("Add a second brush"); break;
-        case What::Other: button(face.others[p.spot.n]); break;
-        case What::ToSecond: {
-            if (lit) box(b, at, 0, {WHITE, 0.045});
-            draw_picture(b, {16, at.y + 8, 64, 64}, false, r.second->tip, *r.second, lit, false);
-            const double room = at.w - 94 - (at.w >= 300 ? 110 : 16), y = at.y + 36;
-            draw_dot(b, 7.5, y - 4);
-            b.text(font, font.fit(r.second->name, 12.5, room), 94, y, 12.5, {OWN});
-            b.text(font, font.fit("Change its settings", 11, room), 94, y + 17, 11, {SOFT});
-            break;
-        }
-        case What::DropSecond: button("Take it out"); break;
+        case What::Straight: button(p, "Straight", false, !(face.recipe.pressure == paint::Bend())); break;
+        case What::AddSecond: button(p, "Add a second brush"); break;
+        case What::Other: button(p, face.others[p.spot.n]); break;
+        case What::ToSecond: second(p); break;
+        case What::DropSecond: button(p, "Take it out"); break;
         default: break;
     }
 }
@@ -374,8 +391,8 @@ void Column::draw(const Part& p) const {
 
 Settings Settings::of(const Studio& s) {
     const Frame at = s.frame(Panel::Settings);
-    Settings f{.w = at.w, .h = at.h, .scale = s.scale, .scroll = s.scroll(), .all_h = s.settings_h(), .parts = s.parts(Panel::Settings), .lit = {}, .open = s.open,
-                   .typing = {}, .recipe = s.shown(), .pictures = {}, .others = {}};
+    Settings f{.w = at.w, .h = at.h, .scale = s.scale, .scroll = s.scroll(), .all_h = s.settings_h(), .parts = s.parts(Panel::Settings), .lit = {},
+               .open = s.open, .typing = {}, .recipe = s.shown(), .pictures = {}, .others = {}};
     f.lit = lit_of(s, f.parts);
     if (s.typing && s.typing->spot.what == What::Number) f.typing = s.typing;
     for (const Part& p : f.parts) {
@@ -443,8 +460,9 @@ Foot Foot::of(const Studio& s) {
     const paint::Brush brush = s.brush();
     const paint::Recipe& r = s.recipe();
     const double range = double(r.most_opacity - r.least_opacity);
-    Foot f{.w = s.frame(Panel::Foot).w, .scale = s.scale, .parts = s.parts(Panel::Foot), .lit = {}, .size = brush.size, .opacity = brush.opacity, .pressure = s.pad.look().pressure,
-               .size_place = place_on(r, brush.size), .opacity_place = range > 0 ? double(brush.opacity - r.least_opacity) / range : 1, .pen = s.is_pen()};
+    Foot f{.w = s.frame(Panel::Foot).w, .scale = s.scale, .parts = s.parts(Panel::Foot), .lit = {}, .size = brush.size, .opacity = brush.opacity,
+           .pressure = s.pad.look().pressure, .size_place = place_on(r, brush.size),
+           .opacity_place = range > 0 ? double(brush.opacity - r.least_opacity) / range : 1, .pen = s.is_pen()};
     f.lit = lit_of(s, f.parts);
     return f;
 }

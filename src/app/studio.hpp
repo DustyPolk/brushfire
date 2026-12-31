@@ -55,6 +55,7 @@ public:
         size_t n = 0;       // which one, if there are more
         size_t choice = 0;  // of that setting
         bool operator==(const Spot&) const = default;
+        bool is_setting() const;  // or a part of its row, and `n` is its number
     };
     struct Part {
         Spot spot;

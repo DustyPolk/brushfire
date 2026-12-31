@@ -797,23 +797,27 @@ std::optional<Studio::Spot> Studio::lit() const {
     return hover;
 }
 
-const char* Studio::idle() const {
-    const auto on = lit();
-    if (!on) return nullptr;
-    switch (on->what) {
+bool Studio::Spot::is_setting() const {
+    switch (what) {
         case What::Name:
         case What::Slider:
         case What::Number:
         case What::Switch:
         case What::List:
-        case What::Choice: return settings()[on->n].idle(shown());
-        default: return nullptr;
+        case What::Choice: return true;
+        default: return false;
     }
+}
+
+const char* Studio::idle() const {
+    const auto on = lit();
+    return on && on->is_setting() ? settings()[on->n].idle(shown()) : nullptr;
 }
 
 std::string Studio::words() const {
     const auto on = lit();
     if (!on && pointer_) return "Paint here to try the brush. The wheel looks closer, and the middle button or the space bar moves the paper.";
+    if (on && on->is_setting()) return settings()[on->n].says;
     switch (on ? on->what : What::Blank) {
         case What::Undo: return "Takes back the last change of the brush. Ctrl+Z does that too.";
         case What::Redo: return "Makes that change again. Ctrl+Y does that too.";
@@ -828,12 +832,6 @@ std::string Studio::words() const {
             if (!counts(Section(on->n))) return "The second brush goes along with the first one, so it has none of these settings.";
             if (differs(Section(on->n))) return "The dot says that something in here is not as in a new brush.";
             return "Everything in here is as in a new brush.";
-        case What::Name:
-        case What::Slider:
-        case What::Number:
-        case What::Switch:
-        case What::List:
-        case What::Choice: return settings()[on->n].says;
         case What::Picture:
             return on->n == 0 ? "The tip is what the brush stamps along the stroke. Click it to choose another one."
                               : "The grain is a texture that the brush paints with. Click it to choose another one.";
