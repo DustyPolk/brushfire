@@ -14,12 +14,15 @@ namespace app {
 bool is_brush_file(std::string_view path);
 bool is_picture_file(std::string_view path);
 
-// A file that was read for the library: what is in it, or why that could not be read, for people.
+// A file that is read for the library or written from it: what is in it, or why that could not be done, for people.
 struct BrushFile {
     std::string path;
     files::Box box;
     std::string fault;
 };
+// These can take seconds. What goes wrong is kept with the file.
+void read(BrushFile& file);
+void write(BrushFile& file);
 
 // What came of files that were imported.
 struct Imported {

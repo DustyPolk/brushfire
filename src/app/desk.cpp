@@ -89,7 +89,12 @@ look::Font find_font() {
     throw look::BadFont("is missing: install Noto Sans");
 }
 
-Desk::Desk(look::Font font, int w, int h) : view(std::move(font), w, h), app(app_for(view)), input(view.density(), tilt_unit()) {}
+Desk::Desk(look::Font font, int w, int h)
+    : view(std::move(font), w, h),
+      app(app_for(view)),
+      input(view.density(), tilt_unit()),
+      importer([](std::vector<BrushFile>& files) { std::for_each(files.begin(), files.end(), read); }),
+      exporter(write) {}
 
 void Desk::take(const SDL_Event& e) {
     if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED) {
@@ -295,25 +300,29 @@ void Desk::import_brushes(const std::vector<std::string>& paths) {
     if (paths.empty()) return;
     // Whoever drops files does not type any more. The library ends that, and keeps what was typed.
     if (app.is_writing()) app.open_library();
-    importer.add(paths);
+    std::vector<BrushFile> files;
+    for (const std::string& path : paths) files.push_back({path, {}, {}});
+    importer.add(std::move(files));
 }
 
 void Desk::take_brushes(uint64_t now_ns) {
     constexpr uint64_t MOMENT_NS = 300'000'000;
-    const std::string opening = "Opening brushes…";
-    if (!importer.is_at_it()) return;
+    if (exporter.is_done()) return say_what_was_written();
     if (importer.is_done() && can_take_brushes()) return put_brushes_in();
-    if (!opening_since_) opening_since_ = now_ns;
-    if (now_ns >= *opening_since_ + MOMENT_NS && (app.note.empty() || app.note == opening)) app.say(opening);
+    if (!importer.is_at_it() && !exporter.is_at_it()) return;
+    const std::string what = importer.is_at_it() ? "Opening brushes…" : "Exporting brushes…";
+    if (!at_brushes_since_) at_brushes_since_ = now_ns;
+    if (now_ns >= *at_brushes_since_ + MOMENT_NS && (app.note.empty() || app.note == what)) app.say(what);
 }
 
 void Desk::wait_for_brushes() {
+    while (exporter.is_at_it()) say_what_was_written();
     while (importer.is_at_it()) put_brushes_in();
 }
 
 void Desk::put_brushes_in() {
     const Imported i = app::import_brushes(app, importer.take());
-    opening_since_.reset();
+    at_brushes_since_.reset();
     if (const std::string all = in_short(i); !all.empty()) return app.say(all);
     app.say(summary_of(i));
     std::vector<std::string> lines = i.faults;
@@ -322,11 +331,16 @@ void Desk::put_brushes_in() {
 }
 
 void Desk::export_brushes(const std::string& path) {
-    const files::Box box = box_for(app, app.parcel);
-    if (box.brushes.empty()) return;
-    const std::string name = last_part(path), what = box.name.empty() ? box.brushes.front().recipe.name : box.name;
-    auto write = [&] { files::write_file(path, files::pack_brushes(box), true); };
-    if (managed("Could not export " + name, write)) app.say("Exported " + quoted(what) + " as " + name);
+    // The file gets them as they are now, whatever becomes of them while it is written.
+    files::Box box = box_for(app, app.parcel);
+    if (!box.brushes.empty()) exporter.add({path, std::move(box), {}});
+}
+
+void Desk::say_what_was_written() {
+    const BrushFile f = exporter.take();
+    at_brushes_since_.reset();
+    const std::string name = last_part(f.path), what = f.box.name.empty() ? f.box.brushes.front().recipe.name : f.box.name;
+    app.say(f.fault.empty() ? "Exported " + quoted(what) + " as " + name : "Could not export " + name + ": " + f.fault);
 }
 
 // Files are dropped on the window. Brushes come in wherever that is. A picture may be meant for something else, so it only
@@ -382,12 +396,17 @@ void Desk::take_copy(files::Job job) {
 void Desk::finish(uint64_t now_ns) {
     app.let_go();
     if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: could not save the brushes: %s\n", why.c_str());
-    if (!cut_off_) return rescue.forget();
-    rescue.hurry();
-    while (auto job = next_copy(now_ns)) {
-        job->run();
-        take_copy(std::move(*job));
-    }
+    if (cut_off_) {
+        rescue.hurry();
+        while (auto job = next_copy(now_ns)) {
+            job->run();
+            take_copy(std::move(*job));
+        }
+    } else rescue.forget();
+    // Whoever exports brushes and then closes the window wants the file as well.
+    while (exporter.is_at_it())
+        if (const BrushFile f = exporter.take(); !f.fault.empty())
+            std::fprintf(stderr, "brushfire: could not export %s: %s\n", f.path.c_str(), f.fault.c_str());
 }
 
 }  // namespace app

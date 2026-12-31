@@ -194,6 +194,7 @@ void Driver::act(const Words& words) {
         frame();
     } else if (what == "pack") {
         d_.picked(Picking::ExportBrushes, name_in(words));
+        d_.wait_for_brushes();
         frame();
     } else if (what == "dump") dump(name_in(words));
     else if (what == "rescue") {
