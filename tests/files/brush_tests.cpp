@@ -107,6 +107,14 @@ TEST_CASE("numbers beyond their limits are taken to them, and what is not known 
     CHECK(r.roundness == 1);
 }
 
+TEST_CASE("the end of a slider does not come before its beginning") {
+    const Recipe r = one(R"({"settings": {"most_size": 10, "least_size": 300, "least_opacity": 0.8, "most_opacity": 0.3}})").brushes[0].recipe;
+    CHECK(r.least_size == 300);
+    CHECK(r.most_size == 300);
+    CHECK(r.least_opacity == 0.8f);
+    CHECK(r.most_opacity == 0.8f);
+}
+
 TEST_CASE("a picture that is not there is said, and the brush comes without it") {
     const Box box = one(R"({"name": "Ink", "tip": {"file": "pictures/7.png"}, "grain": {"file": "brushes.json"}})");
     CHECK(!box.brushes[0].recipe.tip);

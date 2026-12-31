@@ -39,8 +39,6 @@ Make as_held(const Brush& b) {
 // Whether paint of this color, 0xBBGGRR, could hardly be seen on white paper.
 bool is_light(uint32_t c) { return double(c & 255) * 0.3 + double(c >> 8 & 255) * 0.59 + double(c >> 16 & 255) * 0.11 > 200; }
 
-float whole_percent(double t) { return float(std::round(std::clamp(t, 0.0, 1.0) * 100)) / 100; }
-
 const Recipe& plain() {
     static const Recipe r;
     return r;
@@ -56,17 +54,6 @@ void put(Recipe& r, const Setting& s, float value) {
 }
 
 }  // namespace
-
-float size_on(const Recipe& r, double t) {
-    const double least = double(r.least_size), most = double(r.most_size);
-    return float(std::clamp(std::round(least * std::pow(most / least, t)), least, most));
-}
-
-double place_on(const Recipe& r, float size) {
-    const double least = double(r.least_size), most = double(r.most_size);
-    if (most <= least) return 1;
-    return std::log(std::clamp(double(size), least, most) / least) / std::log(most / least);
-}
 
 Studio::Studio(Subject subject, Colors colors, double w_, double h_, double scale_)
     : w(w_), h(h_), scale(scale_), dark(is_light(colors.first)), pad(colors, {subject.brush}, paper().w, paper().h), subject_(std::move(subject)),
@@ -486,8 +473,8 @@ void Studio::slide(const Sliding& held, const Hand& hand) {
     const double t = std::clamp((hand.x / scale - at->x - SLIDER_PAD) / (at->w - 2 * SLIDER_PAD), 0.0, 1.0);
     Brush b = brush();
     switch (held.spot.what) {
-        case What::Size: b.size = size_on(*make_, t); break;
-        case What::Opacity: b.opacity = std::max(whole_percent(lerp(double(make_->least_opacity), double(make_->most_opacity), t)), 0.01f); break;
+        case What::Size: b.size = size_at(*make_, t); break;
+        case What::Opacity: b.opacity = opacity_at(*make_, t); break;
         case What::Pressure: return use(std::move(b), whole_percent(t));
         default: {
             const Setting& s = settings()[held.spot.n];

@@ -183,8 +183,8 @@ Board BarFace::draw(const Font& font) const {
                 b.shape(icons::SHEET, left, top, 22, ink);
                 break;
             case What::Refs: icon(icons::PIN, 1.7); break;
-            case What::Size: draw_slider(b, p.at, 17, place_of_size(brush.size), lit); break;
-            case What::Opacity: draw_slider(b, p.at, 17, double(brush.opacity), lit); break;
+            case What::Size: draw_slider(b, p.at, 17, place_of_size(*brush.make, brush.size), lit); break;
+            case What::Opacity: draw_slider(b, p.at, 17, place_of_opacity(*brush.make, brush.opacity), lit); break;
             case What::Smooth: draw_slider(b, p.at, 17, double(brush.smooth), lit); break;
             case What::Zoom: icon(flipped ? icons::MIRROR : icons::ZOOM, 1.8); break;
             case What::Undo: icon(icons::UNDO, 1.8); break;

@@ -21,9 +21,6 @@ constexpr double LEAST_ROWS = 2;            // layers that are in sight if there
 
 std::string quoted(const std::string& name) { return "“" + name + "”"; }
 
-// The nearest whole percent, from none to all.
-float percent(double t) { return float(std::round(std::clamp(t, 0.0, 1.0) * 100)) / 100; }
-
 template <class T>
 size_t index_of(const std::vector<T>& all, uint64_t id) {
     return size_t(std::find_if(all.begin(), all.end(), [&](const T& t) { return t.id == id; }) - all.begin());
@@ -275,17 +272,17 @@ void App::slide(Spot spot, const Hand& hand) {
         if (p.spot != spot) continue;
         const double t = std::clamp((x - p.at.x - SLIDER_PAD) / (p.at.w - 2 * SLIDER_PAD), 0.0, 1.0);
         switch (spot.what) {
-            case What::Size: b.size = size_at(t); break;
-            case What::Opacity: b.opacity = std::max(percent(t), 0.01f); break;
-            case What::Smooth: b.smooth = percent(t); break;
-            case What::Hard: b.hard = percent(t); break;
+            case What::Size: b.size = size_at(*b.make, t); break;
+            case What::Opacity: b.opacity = opacity_at(*b.make, t); break;
+            case What::Smooth: b.smooth = whole_percent(t); break;
+            case What::Hard: b.hard = whole_percent(t); break;
             case What::Flow:
-                if (has_flow(*wielded().make)) b.flow = std::max(percent(t), 0.01f);
+                if (has_flow(*wielded().make)) b.flow = std::max(whole_percent(t), 0.01f);
                 break;
             case What::RefFade:
-                if (selected_ref) drawing.fade_reference(*selected_ref, percent(t));
+                if (selected_ref) drawing.fade_reference(*selected_ref, whole_percent(t));
                 break;
-            default: drawing.fade_layer(percent(t)); break;
+            default: drawing.fade_layer(whole_percent(t)); break;
         }
     }
 }
@@ -354,15 +351,15 @@ void App::wheel(double dx, double dy, const Hand& hand) {
     Brush& b = sliders();
     switch (hover->what) {
         case What::Size: grow(dy); break;
-        case What::Opacity: b.opacity = std::max(percent(double(b.opacity) + dy * 0.05), 0.01f); break;
+        case What::Opacity: b.opacity = std::clamp(whole_percent(double(b.opacity) + dy * 0.05), b.make->least_opacity, b.make->most_opacity); break;
         case What::Smooth: steady(dy); break;
         case What::Hard: harden(dy); break;
         case What::Flow:
-            if (has_flow(*wielded().make)) b.flow = std::max(percent(double(b.flow) + dy * 0.05), 0.01f);
+            if (has_flow(*wielded().make)) b.flow = std::max(whole_percent(double(b.flow) + dy * 0.05), 0.01f);
             break;
-        case What::Fade: drawing.fade_layer(percent(double(drawing.layer().opacity) + dy * 0.05)); break;
+        case What::Fade: drawing.fade_layer(whole_percent(double(drawing.layer().opacity) + dy * 0.05)); break;
         case What::RefFade:
-            if (const Reference* r = chosen_ref()) drawing.fade_reference(r->id, percent(double(r->opacity) + dy * 0.05));
+            if (const Reference* r = chosen_ref()) drawing.fade_reference(r->id, whole_percent(double(r->opacity) + dy * 0.05));
             break;
         default:
             if (hover->panel() == Panel::Layers) scroll_by(-dy);
@@ -455,23 +452,23 @@ void App::toggle_eraser() {
 
 // Makes the brush wider by some steps, or thinner.
 void App::grow(double steps) {
-    float& size = sliders().size;
-    const double now = double(size);
+    Brush& b = sliders();
+    const double now = double(b.size);
     double next = std::round(now * std::pow(1.15, steps));
     if (next == now) next += steps > 0 ? 1 : -1;
-    size = std::clamp(float(next), 1.0f, 500.0f);
+    b.size = std::clamp(float(next), b.make->least_size, b.make->most_size);
 }
 
 // Takes more of the shaking out of the lines by some steps, or less.
 void App::steady(double steps) {
     float& smooth = sliders().smooth;
-    smooth = percent(double(smooth) + steps * 0.05);
+    smooth = whole_percent(double(smooth) + steps * 0.05);
 }
 
 // Makes the tip harder by some steps, or softer.
 void App::harden(double steps) {
     float& hard = sliders().hard;
-    hard = percent(double(hard) + steps * 0.05);
+    hard = whole_percent(double(hard) + steps * 0.05);
 }
 
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.

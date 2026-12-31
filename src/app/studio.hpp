@@ -217,8 +217,4 @@ private:
     std::array<size_t, 2> made_{};  // so many of the app's own pictures are there to be shown
 };
 
-// The size of a brush by where its slider stands, which goes from one of its limits to the other, and back.
-float size_on(const paint::Recipe& r, double t);
-double place_on(const paint::Recipe& r, float size);
-
 }  // namespace app

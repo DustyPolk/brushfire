@@ -155,6 +155,27 @@ TEST_CASE("the sliders on the panel set the hardness and the flow of each tool")
     CHECK(is_clean(a));
 }
 
+TEST_CASE("the size and the opacity stay within the limits of the brush, whatever changes them") {
+    App a = small();
+    paint::Recipe r;
+    r.least_size = 5, r.most_size = 60, r.least_opacity = 0.2f, r.most_opacity = 0.7f;
+    a.take(a.library.add(r, ""));
+    const auto [sx, sy] = middle_of(a, Panel::Bar, {What::Size});
+    const auto [ox, oy] = middle_of(a, Panel::Bar, {What::Opacity});
+    for (const int way : {1, -1}) {
+        const float size = way > 0 ? 60 : 5, opacity = way > 0 ? 0.7f : 0.2f;
+        drag(a, sx, sy, sx + way * 500, sy);
+        drag(a, ox, oy, ox + way * 500, oy);
+        CHECK(a.brush().size == size);
+        CHECK(a.brush().opacity == opacity);
+        a.wheel(0, way, hand(sx, sy, 0));
+        a.wheel(0, way, hand(ox, oy, 0));
+        a.key(way > 0 ? ']' : '[', {}, true);
+        CHECK(a.brush().size == size);
+        CHECK(a.brush().opacity == opacity);
+    }
+}
+
 TEST_CASE("the flow of the blending brush does not move") {
     App a = small();
     plain(a, '6');
@@ -239,7 +260,7 @@ TEST_CASE("the bracket keys always change the size") {
     for (int i = 0; i < 80; i++) a.key('[', {}, true);
     CHECK(a.brush().size == 1);
     // The slider shows the size it was dragged to.
-    for (float size : sizes) CHECK(std::abs(size_at(place_of_size(size)) - size) <= 0.01f);
+    for (float size : sizes) CHECK(std::abs(size_at(*a.brush().make, place_of_size(*a.brush().make, size)) - size) <= 0.01f);
 }
 
 TEST_CASE("the eraser takes turns with the last brush") {

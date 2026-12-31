@@ -459,10 +459,9 @@ Board Words::draw(const Font& font) const {
 Foot Foot::of(const Studio& s) {
     const paint::Brush brush = s.brush();
     const paint::Recipe& r = s.recipe();
-    const double range = double(r.most_opacity - r.least_opacity);
     Foot f{.w = s.frame(Panel::Foot).w, .scale = s.scale, .parts = s.parts(Panel::Foot), .lit = {}, .size = brush.size, .opacity = brush.opacity,
-           .pressure = s.pad.look().pressure, .size_place = place_on(r, brush.size),
-           .opacity_place = range > 0 ? double(brush.opacity - r.least_opacity) / range : 1, .pen = s.is_pen()};
+           .pressure = s.pad.look().pressure, .size_place = place_of_size(r, brush.size),
+           .opacity_place = place_of_opacity(r, brush.opacity), .pen = s.is_pen()};
     f.lit = lit_of(s, f.parts);
     return f;
 }

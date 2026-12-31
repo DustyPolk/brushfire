@@ -11,7 +11,6 @@ namespace {
 
 constexpr double BUTTON_W = 46, SLIDER_W = 112;
 constexpr double TOOLS_W = 554;  // the sliders and the buttons beside them end here
-constexpr double MAX_SIZE = 500;
 
 // One of the little squares of color, counted along the rows.
 Frame cell(uint64_t i, double top) { return {7 + double(i % 8) * 23.5, top + double(i / 8) * 23.5, 21.5, 21.5}; }
@@ -207,7 +206,22 @@ Spot spot_on(Panel p, const std::vector<Part>& parts, double x, double y) {
     return Spot::blank(p);
 }
 
-float size_at(double t) { return float(std::round(std::exp(std::clamp(t, 0.0, 1.0) * std::log(MAX_SIZE)))); }
-double place_of_size(float size) { return std::log(std::max(double(size), 1.0)) / std::log(MAX_SIZE); }
+float whole_percent(double t) { return float(std::round(std::clamp(t, 0.0, 1.0) * 100)) / 100; }
+
+float size_at(const paint::Recipe& r, double t) {
+    const double least = double(r.least_size), most = double(r.most_size);
+    return float(std::clamp(std::round(least * std::pow(most / least, std::clamp(t, 0.0, 1.0))), least, most));
+}
+double place_of_size(const paint::Recipe& r, float size) {
+    const double least = double(r.least_size), most = double(r.most_size);
+    return most > least ? std::log(std::clamp(double(size), least, most) / least) / std::log(most / least) : 1;
+}
+
+float opacity_at(const paint::Recipe& r, double t) {
+    return std::clamp(whole_percent(std::lerp(double(r.least_opacity), double(r.most_opacity), t)), r.least_opacity, r.most_opacity);
+}
+double place_of_opacity(const paint::Recipe& r, float opacity) {
+    return r.most_opacity > r.least_opacity ? double(opacity - r.least_opacity) / double(r.most_opacity - r.least_opacity) : 1;
+}
 
 }  // namespace app

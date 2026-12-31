@@ -110,6 +110,9 @@ void read_settings(paint::Recipe& r, const Json& from) {
             s->set(r, narrow(*d));
         }
     }
+    // A slider cannot end before it begins.
+    r.most_size = std::max(r.most_size, r.least_size);
+    r.most_opacity = std::max(r.most_opacity, r.least_opacity);
 }
 
 paint::Bend read_bend(const Json& from) {

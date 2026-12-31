@@ -111,9 +111,14 @@ std::vector<Part> area_parts();
 // What of a panel is at a place on it, if these are its parts.
 Spot spot_on(Panel p, const std::vector<Part>& parts, double x, double y);
 
-// The ends of the slider stand for the thinnest and the widest brush, and each step along it makes the brush bigger by
-// the same part.
-float size_at(double t);
-double place_of_size(float size);
+// The nearest whole percent, from none to all.
+float whole_percent(double t);
+
+// The sliders for the size and the opacity go from one limit of the brush to the other. Each step along the first one
+// makes the brush bigger by the same part.
+float size_at(const paint::Recipe& r, double t);
+double place_of_size(const paint::Recipe& r, float size);
+float opacity_at(const paint::Recipe& r, double t);
+double place_of_opacity(const paint::Recipe& r, float opacity);
 
 }  // namespace app

@@ -30,6 +30,8 @@ inline paint::Recipe any_recipe(std::mt19937& random, bool with_second = true) {
     if (chance()) r.note = NAMES[random() % 5];
     for (const paint::Setting& s : paint::settings())
         if (chance()) s.set(r, chance() ? s.least + (s.most - s.least) * part() : chance() ? s.least : s.most);
+    if (r.least_size > r.most_size) std::swap(r.least_size, r.most_size);
+    if (r.least_opacity > r.most_opacity) std::swap(r.least_opacity, r.most_opacity);
     if (chance()) r.pressure = paint::Bend({{0, part()}, {part(), part()}, {1, part()}});
     if (chance()) r.tip = dots(1 + int(random() % 40), 1 + int(random() % 40), NAMES[random() % 5], random() % 4);
     if (chance()) r.grain = dots(16, 16, "Grit", random() % 4);
