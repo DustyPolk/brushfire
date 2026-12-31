@@ -37,7 +37,7 @@ Field dry_ink() {
 Field flat_nib() {
     const Field lumps = noise(10, 10, 4, 121);
     Field f;
-    each(f, [&](float& v, float x, float y, size_t i) { v = inside_box(x, y, 0.15f, 0.95f, 0.05f) + 0.006f * lumps.at[i]; });
+    each(f, [&](float& v, float x, float y, size_t i) { v = inside_box(x, y, 0.15f, 0.95f, 0.05f) + 0.0025f * lumps.at[i]; });
     cut_out(f);
     return fitted(f);
 }
@@ -47,6 +47,15 @@ Field oval_nib() {
     each(f, [&](float& v, float x, float y, size_t) { v = 1 - far(x / 0.44f, y / 0.985f); });
     cut_out(f);
     return f;
+}
+
+// The end of a felt pen, cut at a slant. The felt has worn its corners round.
+Field chisel() {
+    const Field lumps = noise(5, 5, 3, 126);
+    Field f;
+    each(f, [&](float& v, float x, float y, size_t i) { v = inside_box(x, y, 0.32f, 0.95f, 0.2f) + 0.005f * lumps.at[i]; });
+    cut_out(f, 8);
+    return fitted(f);
 }
 
 // Dry
@@ -67,16 +76,16 @@ Field pencil() {
 }
 
 Field charcoal() {
-    Field bump = sum({{1, bumps(2.2, 1.9, 1161)}, {0.8f, bumps(1, 1, 1162)}, {0.4f, bumps(9, 6, 1163)}, {0.3f, bumps(60, 3, 1164)}});
-    even(bump);
-    const Field along = bumps(200, 26, 1165), edge = sum({{1, bumps(7, 7, 1166)}, {0.6f, bumps(22, 22, 1167)}});
+    // Streaks along the way of the stroke, which are longer than the gap between two stamps. Round grains would come again
+    // with each stamp, so the paper of a brush has to give them.
+    const Field streaks = sum({{1, bumps(50, 2.5, 1161)}, {0.8f, bumps(90, 8, 1162)}, {0.7f, bumps(160, 30, 1163)}});
+    const Field edge = sum({{1, bumps(7, 7, 1166)}, {0.6f, bumps(22, 22, 1167)}});
     Field f;
     each(f, [&](float& v, float x, float y, size_t i) {
         const float half = 0.44f * std::sqrt(std::max(1 - y * y * y * y, 0.0f));
         const float in = std::min(half - std::abs(x), 0.95f - std::abs(y)) + 0.025f * edge.at[i];
-        // One edge of the stick is pressed harder. Around the grains lies dust.
-        const float press = eased(-0.03f, 0.18f, in) * (0.64f + 0.07f * along.at[i] + 0.45f * x);
-        v = 0.55f * touched(press, bump.at[i], 0.2f) + 0.45f * touched(1.3f * press, bump.at[i], 0.9f);
+        // One edge of the stick is pressed harder.
+        v = eased(-0.03f, 0.25f, in) * held(0.68f + 0.14f * streaks.at[i] + 0.35f * x);
     });
     return fitted(f);
 }
@@ -115,6 +124,19 @@ Field pastel() {
         const float in = inside_box(x + 0.04f * y, y, 0.6f, 0.94f, 0.22f) + 0.025f * edge.at[i];
         const float press = 1.12f * eased(-0.03f, 0.42f, in) + 0.05f * loose.at[i];
         v = touched(press, bump.at[i], 0.45f) * (0.86f + 0.14f * bump.at[i]) * eased(-0.05f, 0.03f, in);
+    });
+    return fitted(f);
+}
+
+// The side of a lead lies on the paper from the point on, which is at the top. The farther from it, the lighter it is pressed.
+Field side_of_lead() {
+    const Field streaks = sum({{1, bumps(60, 3, 181)}, {0.8f, bumps(120, 12, 182)}});
+    Field f;
+    each(f, [&](float& v, float x, float y, size_t i) {
+        const float down = (y + 0.97f) / 1.94f, half = 0.42f * std::sqrt(held(down * (1 - down) * 4)) * (0.75f + 0.25f * down);
+        if (half <= 0) return;
+        const float across = eased(1, 0.1f, std::abs(x) / half), pressed = mixed(1, 0.25f, eased(down)) + 0.07f * streaks.at[i];
+        v = across * held(pressed) * eased(0, 0.05f, down) * eased(1, 0.75f, down);
     });
     return fitted(f);
 }
@@ -577,11 +599,13 @@ std::span<const Maker> tip_makers() {
         {{"tip-dry-ink", "Dry ink"}, dry_ink},
         {{"tip-flat-nib", "Flat nib"}, flat_nib},
         {{"tip-oval-nib", "Oval nib"}, oval_nib},
+        {{"tip-chisel", "Chisel"}, chisel},
         {{"tip-pencil", "Pencil point"}, pencil},
         {{"tip-charcoal", "Charcoal"}, charcoal},
         {{"tip-chalk", "Chalk"}, chalk},
         {{"tip-crayon", "Crayon"}, crayon},
         {{"tip-pastel", "Pastel"}, pastel},
+        {{"tip-side-of-lead", "Side of a lead"}, side_of_lead},
         {{"tip-bristles", "Round bristles"}, bristles},
         {{"tip-flat-bristles", "Flat bristles"}, flat_bristles},
         {{"tip-fan", "Fan brush"}, fan},

@@ -91,6 +91,32 @@ Field laid_paper() {
     return settled(std::move(f), 0.015f);
 }
 
+// The same on a picture that is twice as big.
+Field enlarged(const Field& f) {
+    Field out(2 * f.side);
+    // The nearest place of the small picture is i / 2. This is the second nearest one.
+    auto beside = [&](int i) { return f.inside(i % 2 == 0 ? i / 2 - 1 : i / 2 + 1); };
+    std::vector<float> mix(size_t(f.side), 0);
+    for (int y = 0; y < out.side; y++) {
+        const float *const near = f.row(y / 2), *const next = f.row(beside(y));
+        for (int x = 0; x < f.side; x++) mix[size_t(x)] = 0.75f * near[x] + 0.25f * next[x];
+        for (int x = 0; x < out.side; x++) out.row(y)[x] = 0.75f * mix[size_t(x / 2)] + 0.25f * mix[size_t(beside(x))];
+    }
+    return out;
+}
+// The tooth of a sketchbook: bumps close together, without hairs or dents that would catch the eye in a shaded area. Such
+// areas are big, so it is also far until it begins again. That makes a big picture, so the wide bumps are made on a small one,
+// which takes half the time and looks the same.
+Field sketch_paper() {
+    const Field big = enlarged(flattened(sum({{1, bumps(1.15, 1.15, 1031)}, {0.5f, bumps(2.3, 2.3, 1032)}}), 9));
+    Field small(big.side);
+    for (int y = 0; y < small.side; y++)
+        for (int x = 0; x < small.side; x++) small.row(y)[x] = sway(1033, uint32_t(x), Luck(uint32_t(y)));
+    soften(small, 0.9, 0.9);
+    balance(small);
+    return settled(lit(sum({{1.1f, big}, {0.9f, small}}), 0.75f), 0.015f);
+}
+
 // Cloth
 
 // From 1 to -1 and back over two threads.
@@ -279,6 +305,7 @@ std::span<const Maker> grain_makers() {
         {{"grain-rough-paper", "Rough paper"}, rough_paper},
         {{"grain-cold-press", "Cold press paper"}, cold_press},
         {{"grain-laid-paper", "Laid paper"}, laid_paper},
+        {{"grain-sketch-paper", "Sketch paper"}, sketch_paper, 2 * WIDE},
         {{"grain-canvas", "Canvas"}, canvas},
         {{"grain-linen", "Linen"}, linen},
         {{"grain-felt", "Felt"}, felt},

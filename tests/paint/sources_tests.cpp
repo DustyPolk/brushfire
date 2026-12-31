@@ -135,7 +135,8 @@ TEST_CASE("a tip is as big as its square allows, never cut off, and has its weig
 }
 
 TEST_CASE("flat tips stand upright, because a stroke goes to the right in the picture of a tip") {
-    for (const std::string what : {"flat-nib", "oval-nib", "charcoal", "pastel", "flat-bristles", "fan", "dry-brush", "palette-knife", "wash"}) {
+    for (const std::string what : {"flat-nib", "oval-nib", "chisel", "charcoal", "pastel", "side-of-lead", "flat-bristles", "fan", "dry-brush",
+                                   "palette-knife", "wash"}) {
         const std::string key = "tip-" + what;
         CAPTURE(key);
         const Box b = box_of(*source_of(key));
@@ -188,13 +189,15 @@ TEST_CASE("tips and grains never change, or brushes that name them would paint d
     const std::map<std::string, std::string> prints = {
         {"tip-rough-nib", "9feec6a1a59153ca"},
         {"tip-dry-ink", "7b593cc0293da21c"},
-        {"tip-flat-nib", "fe8e3bc9dd4a80d8"},
+        {"tip-flat-nib", "fc3a53151eb302f9"},
         {"tip-oval-nib", "441692febfcba331"},
+        {"tip-chisel", "1cf794833e59d890"},
         {"tip-pencil", "e65fb9752e16e1f5"},
-        {"tip-charcoal", "7eb718cee6306c9c"},
+        {"tip-charcoal", "6499298910ba0878"},
         {"tip-chalk", "70d573ecac34d312"},
         {"tip-crayon", "3844705c74cfa992"},
         {"tip-pastel", "31d33d73dc1ddfd1"},
+        {"tip-side-of-lead", "6ec3542cf3fee0f3"},
         {"tip-bristles", "222073a9683b8c68"},
         {"tip-flat-bristles", "a8d698755f15472e"},
         {"tip-fan", "e8ba659923facad7"},
@@ -226,6 +229,7 @@ TEST_CASE("tips and grains never change, or brushes that name them would paint d
         {"grain-rough-paper", "bafb13e5a2e1b212"},
         {"grain-cold-press", "fd83ebc15cb18c4c"},
         {"grain-laid-paper", "99490164704cf700"},
+        {"grain-sketch-paper", "ab40e92fa479886e"},
         {"grain-canvas", "abc16e9685bc0d29"},
         {"grain-linen", "9a0da4423afffce9"},
         {"grain-felt", "f8ab511ea0d46eac"},
