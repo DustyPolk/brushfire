@@ -368,7 +368,8 @@ takes a setting back to what a new brush has. The wheel scrolls the settings, an
 undone. Tips and grains come from a list that is built in, from a picture file, or from what is drawn on the canvas.
 
 A brush that erases, blends, paints wet or has a blend mode finds bands of color on the pad, as nothing could be seen of it on empty paper. Sliders
-below the pad set the size, the opacity, and how hard the mouse presses there. The paper can be dark.
+below the pad set the size, the opacity, and how hard the mouse presses there. The paper can be dark. As long as the button "Before" is held, the
+strokes are those of the brush as it was when the studio was opened.
 
 A second brush begins as a round one or as any brush of the library. Two buttons lead from the settings of one to those of the other, and only what
 counts for a second brush is shown for it.

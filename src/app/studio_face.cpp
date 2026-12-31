@@ -453,7 +453,7 @@ Foot Foot::of(const Studio& s) {
     const paint::Recipe& r = s.recipe();
     Foot f{.w = s.frame(Panel::Foot).w, .scale = s.scale, .parts = s.parts(Panel::Foot), .lit = {}, .size = brush.size, .opacity = brush.opacity,
            .pressure = s.pad.look().pressure, .size_place = place_of_size(r, brush.size),
-           .opacity_place = place_of_opacity(r, brush.opacity), .pen = s.is_pen()};
+           .opacity_place = place_of_opacity(r, brush.opacity), .pen = s.is_pen(), .changed = s.is_changed()};
     f.lit = lit_of(s, f.parts);
     return f;
 }
@@ -469,10 +469,10 @@ Board Foot::draw(const Font& font) const {
             draw_slider(b, p.at, 17, std::clamp(t, 0.0, 1.0), on_it, works);
             b.text_mid(font, label, mid, 40.5, 10.5, {TEXT, works ? 1 : 0.35});
         };
-        auto button = [&](const char* icon, const char* label) {
+        auto button = [&](const char* icon, const char* label, bool works = true) {
             if (on_it) b.rect(p.at.x + 1, 4, p.at.w - 2, BAR_H - 7, 4, {WHITE, 0.14});
-            b.icon(icon, mid - 11, 6, 22, 1.7, {TEXT});
-            b.text_mid(font, label, mid, 40.5, 10.5, {TEXT});
+            b.icon(icon, mid - 11, 6, 22, 1.7, {TEXT, works ? 1 : 0.35});
+            b.text_mid(font, label, mid, 40.5, 10.5, {TEXT, works ? 1 : 0.35});
         };
         switch (p.spot.what) {
             case What::Size: slider(size_place, "Size " + std::to_string(std::lround(size)) + " px"); break;
@@ -480,6 +480,7 @@ Board Foot::draw(const Font& font) const {
             case What::Pressure: slider(double(pressure), "Pressure " + in_percent(pressure), !pen); break;
             case What::Clear: button(icons::NEW, "Clear"); break;
             case What::Examples: button(icons::FREEHAND, "Examples"); break;
+            case What::Before: button(icons::BEFORE, "Before", changed); break;
             case What::Paper:
                 button(icons::PAPER, "Paper");
                 b.shape(icons::HALF, mid - 11, 6, 22, {TEXT});

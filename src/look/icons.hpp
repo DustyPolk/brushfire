@@ -34,6 +34,9 @@ constexpr const char* REDO =
 // Back to where it began.
 constexpr const char* RESET =
     "M5 4.4 V9.2 H9.8 M5.4 8.9 A7.6 7.6 0 1 1 4.6 14.4";
+// A clock that goes back.
+constexpr const char* BEFORE =
+    "M5 4.4 V9.2 H9.8 M5.4 8.9 A7.6 7.6 0 1 1 4.6 14.4 M12 8.4 V12.4 L14.9 14.2";
 constexpr const char* NEW =
     "M5.8 3.4 H13.6 L18.6 8.4 V20.6 H5.8 Z M13.4 3.6 V8.6 H18.4";
 constexpr const char* OPEN =

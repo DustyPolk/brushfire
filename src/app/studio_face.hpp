@@ -71,6 +71,7 @@ struct Foot {
     float size, opacity, pressure;
     double size_place, opacity_place;  // on their sliders
     bool pen;                          // tells its own pressure
+    bool changed;                      // so there is something to look back at
     bool operator==(const Foot&) const = default;
 
     static Foot of(const Studio& s);

@@ -63,6 +63,7 @@ void Pad::resize(double w, double h) {
 
 void Pad::press(const Touch& t) {
     untouched_ = false;
+    last_.reset();
     strokes_.push_back({{t}, {camera.zoom, camera.lean(), camera.flipped}});
     drawing.press(look_.brush, colors_, strokes_.back().seen, held(t, look_));
 }
@@ -122,6 +123,7 @@ void Pad::show_examples() {
     lay_ground();
     run_.reset();
     shown_.reset();
+    last_.reset();
 }
 
 void Pad::clear() {
@@ -129,6 +131,7 @@ void Pad::clear() {
     untouched_ = false;
     run_.reset();
     shown_.reset();
+    last_.reset();
 }
 
 // Bands of color. Some lie side by side, and in the middle there is paper between them.
@@ -147,14 +150,22 @@ void Pad::tick(uint64_t now_ns) {
     if (drawing.is_drawing()) return drawing.tick(now_ns);
     // One that has begun is brought to its end even if the brush is another one by now. Otherwise nothing would change
     // while a slider moves.
-    if (!run_ && !shows(look_)) begin();
+    if (!run_ && !shows(wanted()) && !bring_back()) begin();
     if (run_) go_on();
+}
+
+bool Pad::bring_back() {
+    if (!last_ || last_->look != wanted()) return false;
+    std::swap(*shown_, last_->look);
+    std::swap(drawing, last_->drawing);
+    no = next_no();
+    return true;
 }
 
 void Pad::begin() {
     std::vector<Layer> layers;
-    if (needs_ground(*look_.brush.make)) layers.push_back(ground_);
-    run_ = Run{look_, Drawing(std::move(layers))};
+    if (needs_ground(*wanted().brush.make)) layers.push_back(ground_);
+    run_ = Run{wanted(), Drawing(std::move(layers))};
 }
 
 void Pad::go_on() {
@@ -174,6 +185,7 @@ void Pad::go_on() {
         else continue;
         if (r.stroke < strokes_.size() && std::chrono::steady_clock::now() >= end) return;
     }
+    if (shown_) last_ = Last{std::move(*shown_), std::move(drawing)};
     drawing = std::move(r.drawing);
     no = next_no();
     shown_ = std::move(r.look);

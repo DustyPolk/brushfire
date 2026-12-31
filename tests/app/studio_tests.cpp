@@ -1081,6 +1081,58 @@ TEST_CASE("the examples come back after the pad was cleared, in a size that fits
     CHECK(top.y <= paper.h);
 }
 
+TEST_CASE("as long as a button is held, the strokes are those of the brush before it was changed") {
+    Bench b("ink");
+    b.click(On{W::Size}, 0.6);
+    b.drag(b.pad(0.2, 0.5), b.pad(0.8, 0.5));
+    b.rest();
+    const uint64_t before = print_of(b.s().pad);
+    const float size = b.s().brush().size;
+    auto hold = [&] {
+        b.wait(1000);
+        b.press(b.on({W::Before}));
+        b.rest();
+        return print_of(b.s().pad);
+    };
+    auto let_go = [&] {
+        b.release(b.on({W::Before}));
+        CHECK(b.a.is_busy());
+        b.tick();
+        CHECK_FALSE(b.a.is_busy());  // what was there is back at once
+        return print_of(b.s().pad);
+    };
+    CHECK(hold() == before);
+    b.release(b.on({W::Before}));
+    b.rest();
+    CHECK(print_of(b.s().pad) == before);
+
+    b.click(b.on_slider(b.find("hardness"), 0));
+    b.rest();
+    const uint64_t after = print_of(b.s().pad);
+    REQUIRE(after != before);
+    const Recipe now = b.recipe();
+    CHECK(hold() == before);
+    CHECK(b.recipe() == now);  // it only looks that way
+    CHECK(b.s().brush().size == size);
+    CHECK(let_go() == after);
+
+    // The strokes that were painted since are there as well.
+    b.drag(b.pad(0.5, 0.2), b.pad(0.5, 0.8));
+    b.rest();
+    const uint64_t more = print_of(b.s().pad);
+    CHECK(more != after);
+    const uint64_t both = hold();
+    CHECK(both != before);
+    CHECK(both != more);
+    CHECK(let_go() == more);
+
+    b.a.press(Button::Left, b.at(b.on({W::Before})));
+    b.rest();
+    b.a.lose_hand();
+    b.rest();
+    CHECK(print_of(b.s().pad) == more);
+}
+
 TEST_CASE("a brush that erases or blends gets something to work on, and one that paints does not") {
     Bench ink("ink"), eraser("eraser"), blend("blend");
     CHECK(ink.s().pad.drawing.layers().size() == 1);

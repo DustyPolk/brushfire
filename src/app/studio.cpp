@@ -124,14 +124,15 @@ std::vector<Studio::Part> Studio::parts(Panel p) const {
         case Panel::Settings: return setting_parts();
         case Panel::Words: break;
         case Panel::Foot: {
-            constexpr What BUTTONS[] = {What::Clear, What::Examples, What::Paper};
+            constexpr What BUTTONS[] = {What::Clear, What::Examples, What::Before, What::Paper};
+            constexpr int MANY = int(std::size(BUTTONS));
             const double wide = frame(p).w, button = 50;
             // What there is no room for is left out, the last things first.
-            const double slider = std::clamp((wide - 3 * button - 16) / 3, 74.0, 120.0);
+            const double slider = std::clamp((wide - MANY * button - 16) / 3, 74.0, 120.0);
             double x = 8;
             for (What what : {What::Size, What::Opacity, What::Pressure})
                 if (x + slider <= wide) out.push_back({{what}, {x, 0, slider, BAR_H}}), x += slider;
-            const int buttons = std::min(int((wide - 6 - x) / button), 3);
+            const int buttons = std::min(int((wide - 6 - x) / button), MANY);
             x = wide - 6 - buttons * button;
             for (int i = 0; i < buttons; i++) out.push_back({{BUTTONS[i]}, {x, 0, button, BAR_H}}), x += button;
             break;
@@ -728,6 +729,11 @@ Picture Studio::source(size_t n, bool grain) const { return n > 0 && n <= made_[
 
 bool Studio::lacks_source() const { return open && open->what == What::Picture && made_[open->n] < sources(open->n == 1).size(); }
 
+bool Studio::looks_back() const {
+    const Pressing* const held = std::get_if<Pressing>(&hold_);
+    return held && held->spot.what == What::Before;
+}
+
 // Pictures from elsewhere can be chosen again as long as the studio is open.
 void Studio::keep_found(const Picture& p, bool grain) {
     for (const Source& s : sources(grain))
@@ -759,6 +765,7 @@ void Studio::answer(size_t i) {
 }
 
 void Studio::tick(uint64_t now_ns) {
+    pad.peek(looks_back() ? std::optional(Pad::Look{adapted(brush(), first_), pad.look().pressure}) : std::nullopt);
     pad.tick(now_ns);
     // The app's own pictures are only made when somebody looks for one. That takes a moment, so it is done a few at a time.
     for (const auto end = std::chrono::steady_clock::now() + SLICE; lacks_source();) {
@@ -877,6 +884,9 @@ std::string Studio::words() const {
                         : "How hard the mouse presses on this paper. Use it to see what a pen would do.";
         case What::Clear: return "Takes all strokes off the paper.";
         case What::Examples: return "Clears the paper and shows some strokes in a size that fits the brush.";
+        case What::Before:
+            return is_changed() ? "Hold this down to see what the strokes were like before you changed the brush."
+                                : "Once you have changed the brush, hold this down to see what its strokes were like before.";
         case What::Paper: return dark ? "Changes to white paper." : "Changes to dark paper.";
         default: return "A click on a number lets you type it. A double click on a name takes the setting back to what a new brush has.";
     }

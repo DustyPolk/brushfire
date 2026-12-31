@@ -48,7 +48,7 @@ public:
         // The second brush, which can begin as one of the others.
         AddSecond, Other, ToSecond, DropSecond,
         // Below the pad.
-        Size, Opacity, Pressure, Clear, Examples, Paper,
+        Size, Opacity, Pressure, Clear, Examples, Before, Paper,
         // To the question, counted from the left.
         Answer,
         Blank,
@@ -112,7 +112,7 @@ public:
     Cursor cursor() const;
     std::optional<Ring> ring() const;          // the outline of the brush around the pointer
     bool is_holding() const { return !std::holds_alternative<Nothing>(hold_); }
-    bool is_busy() const { return pad.is_busy() || lacks_source(); }
+    bool is_busy() const { return pad.is_busy() || lacks_source() || looks_back() != pad.is_peeking(); }
     bool is_pen() const { return pen_; }       // the hand can tell itself how hard it presses
     // The pictures to choose from. One of the app's own is nullptr as long as it is not made yet.
     paint::Picture source(size_t n, bool grain) const;
@@ -191,6 +191,7 @@ private:
     void answer(size_t i);
     void keep_found(const paint::Picture& p, bool grain);
     bool lacks_source() const;
+    bool looks_back() const;  // the hand holds the button for that
     std::string beyond_hand(std::string_view key) const;
     std::string beyond_color(std::string_view key) const;
 
