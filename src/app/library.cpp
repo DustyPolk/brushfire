@@ -128,7 +128,8 @@ void App::close_library() {
     end_naming(true);
     place_of(Panel::Library).open = false;
     browse.search = {};
-    // Now there is room for another column.
+    // Now there is room for another column, and none has to be kept for a brush that was only tried out.
+    if (library.is_pinned(in_hand)) extra_ = false;
     if (tidy_) arrange();
     point();
 }

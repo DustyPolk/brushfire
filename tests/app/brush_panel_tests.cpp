@@ -143,6 +143,15 @@ TEST_CASE("the library stays where it is while brushes are pinned, and no other 
         a.close_library();
         check_tidy(a);
         CHECK(*a.frame(Panel::Layers) == layers);
+
+        // No room is left over for a brush that was only tried out.
+        a.open_library();
+        a.take(more[3]);
+        check();
+        plain(a, '1');
+        check();
+        a.close_library();
+        CHECK(*a.frame(Panel::Layers) == layers);
     }
 }
 
@@ -156,7 +165,10 @@ TEST_CASE("what the user has put below the Brush panel makes room as well") {
     }
     check_tidy(a);
     const Frame brushes = *a.frame(Panel::Brushes);
+    // Also if it is taken in the library, and that is closed before the next picture.
+    a.open_library();
     a.take(add_brush(a, "Mine"));
+    a.close_library();
     a.tick(1);
     check_tidy(a);
     CHECK(a.frame(Panel::Brushes)->y == brushes.y);
