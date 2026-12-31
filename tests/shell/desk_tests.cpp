@@ -1,15 +1,21 @@
 // What the app does with files, in a window that nobody sees.
+#include <fcntl.h>
+#include <sys/file.h>
 #include <sys/resource.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 #include "app/acting.hpp"
 #include "files/samples.hpp"
 #include "hidden.hpp"
 
 using namespace app;
+using paint::Tool;
 using samples::Folder, samples::INK;
 
 namespace {
@@ -27,6 +33,28 @@ struct Scarce {
     }
     ~Scarce() { ::setrlimit(RLIMIT_AS, &was); }
 };
+
+constexpr uint64_t SECOND = 1'000'000'000;
+
+// While it lives, somebody else has the brushes of a folder locked, so saving them takes long.
+struct Locked {
+    int fd;
+    explicit Locked(const std::string& folder) : fd(::open(folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)) { REQUIRE(::flock(fd, LOCK_EX) == 0); }
+    ~Locked() { ::close(fd); }
+};
+
+// A window in which a brush was changed, and that is not saved yet.
+struct Painter : Hidden {
+    explicit Painter(const std::string& folder) {
+        open_library(folder);
+        set(app, Tool::Ink).size = 55;
+    }
+};
+float size_in(const std::string& folder) {
+    Hidden d;
+    d.open_library(folder);
+    return set(d.app, Tool::Ink).size;
+}
 
 }  // namespace
 
@@ -60,6 +88,35 @@ TEST_CASE("once it is saved, the app ends without waiting for the hand") {
     d.attend();
     CHECK(!d.app.is_unsaved());
     CHECK(d.over);
+}
+
+TEST_CASE("when the session ends, a copy of the drawing is made before the brushes are saved") {
+    const Folder folder;
+    std::filesystem::create_directories(folder / "brushes");
+    Painter d(folder / "brushes");
+    d.rescue = files::Rescue(folder / "state", ::getpid());
+    samples::line(d.app.drawing, INK, 0, {0, 0}, {100, 100});
+    SDL_Event e = blank_event();
+    e.type = SDL_EVENT_QUIT;
+    d.take(e);
+    CHECK(d.over);
+    // Saving the brushes takes until the copy is there, or longer than anybody waits.
+    auto locked = std::make_unique<Locked>(folder / "brushes");
+    std::atomic<bool> has_copy = false;
+    std::thread other([&] {
+        for (int i = 0; i < 200 && !has_copy; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::error_code none;
+            for (const auto& file : std::filesystem::directory_iterator(folder / "state", none))
+                if (file.path().filename().string()[0] != '.') has_copy = true;
+        }
+        CHECK_FALSE(std::filesystem::exists(folder / "brushes/library.json"));
+        locked.reset();
+    });
+    d.finish(SECOND);
+    other.join();
+    CHECK(has_copy);
+    CHECK(size_in(folder / "brushes") == 55);
 }
 
 TEST_CASE("two things wished for before the next picture are both done") {

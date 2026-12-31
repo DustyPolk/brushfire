@@ -381,13 +381,15 @@ void Desk::take_copy(files::Job job) {
 
 void Desk::finish(uint64_t now_ns) {
     app.let_go();
+    // The drawing goes first. A session that ends does not wait for long, and many brushes take a while.
+    if (cut_off_) {
+        rescue.hurry();
+        while (auto job = next_copy(now_ns)) {
+            job->run();
+            take_copy(std::move(*job));
+        }
+    } else rescue.forget();
     if (const std::string why = keeper.finish(app); !why.empty()) std::fprintf(stderr, "brushfire: %s\n", why.c_str());
-    if (!cut_off_) return rescue.forget();
-    rescue.hurry();
-    while (auto job = next_copy(now_ns)) {
-        job->run();
-        take_copy(std::move(*job));
-    }
 }
 
 }  // namespace app
