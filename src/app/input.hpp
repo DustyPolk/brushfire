@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL_events.h>
 
+#include <cstdint>
 #include <cstring>
 #include <optional>
 #include <vector>
@@ -18,6 +19,11 @@ inline SDL_Event blank_event() {
     std::memset(&e, 0, sizeof e);
     return e;
 }
+
+// When events really happened that were read at once, by what each of them tells. On X11 that is when SDL read it: so a hand that went
+// on while a picture was painted seems to have jumped. But nothing can have happened after `now`, when SDL was asked. What says so is
+// spread evenly over the time since `before`, when SDL was asked before, or since the last one that knows better.
+std::vector<uint64_t> spread(std::vector<uint64_t> told, uint64_t before, uint64_t now);
 
 class Input {
 public:

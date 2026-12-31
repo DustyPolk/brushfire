@@ -2185,18 +2185,22 @@ tilt = atan(hypot(tan(x), tan(y)));                                             
 
 ```cpp
 while (!over) {
+    uint64_t before = std::exchange(asked, SDL_GetTicksNS());
+    read_events(before, asked);                        // into SDL's queue, with the right times
+    if (!something_waits()) SDL_WaitEventTimeout(nullptr, patience()), asked = SDL_GetTicksNS();
+    bool stale = something_waits() || app.is_busy();
     SDL_Event e;
-    bool some = SDL_WaitEventTimeout(&e, patience());
-    bool stale = some || app.is_busy();
-    for (; some; some = SDL_PollEvent(&e)) take(e);    // all of them, before the next picture
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) take(e);  // all of them, before the next picture
     if (over) break;
     bool noted = !app.note.empty(), away = app.away;
     attend_picker();                                   // its answer, and what the app wishes for
-    app.tick(SDL_GetTicksNS());
+    app.tick(asked);                                   // whether the hand has moved on since then is not known yet
     if (stale || noted || !app.note.empty() || app.away != away) show();
     keep_copy();                                       // section 16
 }
 ```
+
+On X11 SDL tells when it read an event, not when that happened. After a picture that took long, the hand would seem to have jumped, and a line that is steadied would cut its corners. So `spread()` in `input` sets the times right: nothing can have happened after SDL was asked, and what says so is spread evenly over the time since SDL was asked before. Wayland tells the times, and they stay.
 
 `is_busy()`: a stroke is being drawn, or a layer is carried past the end of the list. `patience()` in ms:
 

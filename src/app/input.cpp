@@ -45,6 +45,18 @@ constexpr double DEGREE = std::numbers::pi / 180;
 
 }  // namespace
 
+std::vector<uint64_t> spread(std::vector<uint64_t> told, uint64_t before, uint64_t now) {
+    for (auto at = told.begin(); at != told.end();) {
+        const auto next = std::find_if(at, told.end(), [&](uint64_t t) { return t < now; });
+        const bool ends = next == told.end();
+        const uint64_t until = ends ? now : std::max(*next, before);
+        const uint64_t steps = uint64_t(next - at) + (ends ? 0 : 1);
+        for (uint64_t i = 1; at != next; i++) *at++ = before + (until - before) * i / steps;
+        if (!ends) before = until, at++;
+    }
+    return told;
+}
+
 paint::Point Input::lean(SDL_PenID pen) const {
     const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
     if (k == pens_.end()) return {};
