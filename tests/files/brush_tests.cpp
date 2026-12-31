@@ -2,12 +2,14 @@
 #include <zlib.h>
 
 #include <chrono>
+#include <ctime>
 #include <random>
 
 #include "brush_samples.hpp"
 #include "doctest.h"
 #include "files/json.hpp"
 #include "files/zip.hpp"
+#include "paint/crew.hpp"
 #include "samples.hpp"
 
 using namespace files;
@@ -136,6 +138,40 @@ TEST_CASE("a picture that two brushes share is written once") {
     CHECK(Zip(file).names() == std::vector<std::string>{"brushes.json", "pictures/0.png"});
     const Box back = unpack_brushes(file);
     CHECK(back.brushes[0].recipe.tip.get() == back.brushes[1].recipe.grain.get());
+}
+
+TEST_CASE("a file is the same, whether threads share the work or one does all of it") {
+    Box box;
+    for (int i = 0; i < 6; i++) {
+        box.brushes.push_back({named("Ink " + std::to_string(i)), {}});
+        box.brushes.back().recipe.tip = dots(700 + 90 * i, 650, "Dots", unsigned(i));
+        box.brushes.back().recipe.grain = dots(256 << i % 3, 1024, "Grit", unsigned(i % 4));
+    }
+    const Bytes together = pack_brushes(box);
+    std::vector<Bytes> alone(2);  // a part of a work that is shared out does its own work alone
+    paint::share_out(alone.size(), [&](size_t i) { alone[i] = pack_brushes(box); });
+    CHECK((alone[0] == together));
+    CHECK((alone[1] == together));
+    check_same(box, unpack_brushes(together));
+}
+
+TEST_CASE("it does not take many times as long to pack a grain as to unpack it") {
+    // Noise of a few shades repeats itself all the time, but never for long. Whoever looks for that finds next to nothing.
+    Box box;
+    for (unsigned i = 0; i < 4; i++) {
+        std::vector<uint8_t> px = dots(1024, 1024, "Paper", i)->pixels();
+        for (uint8_t& p : px) p = uint8_t(p % 8 * 255 / 8);
+        box.brushes.push_back({});
+        box.brushes.back().recipe.grain = std::make_shared<const paint::Gray>(1024, 1024, std::move(px), "Paper");
+    }
+    const auto seconds = [](const auto& work) {  // of the processor, whatever else it does
+        const std::clock_t from = std::clock();
+        work();
+        return double(std::clock() - from) / CLOCKS_PER_SEC;
+    };
+    Bytes file;
+    const double packing = seconds([&] { file = pack_brushes(box); }), unpacking = seconds([&] { check_same(box, unpack_brushes(file)); });
+    CHECK(packing < 12 * unpacking);
 }
 
 TEST_CASE("every shade of a picture comes back") {

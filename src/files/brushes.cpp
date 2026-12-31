@@ -53,9 +53,16 @@ public:
         return {std::move(out)};
     }
 
-    std::vector<Part> pictures;
+    // The parts of the file with the pictures.
+    std::vector<Part> pictures() const {
+        std::vector<Bytes> files = encode_gray_pngs(pixels_);
+        std::vector<Part> out;
+        for (size_t i = 0; i < files.size(); i++) out.push_back({name_of(i), std::move(files[i]), true});
+        return out;
+    }
 
 private:
+    static std::string name_of(size_t picture) { return "pictures/" + std::to_string(picture) + ".png"; }
     static Json settings(const paint::Recipe& r) {
         static const paint::Recipe usual;
         Json::Object out;
@@ -72,17 +79,15 @@ private:
 
     // A picture that is there already is not written again.
     Json picture(const paint::Gray& g) {
-        auto [file, is_new] = files_.try_emplace(g.print());
-        if (is_new) {
-            file->second = "pictures/" + std::to_string(pictures.size()) + ".png";
-            pictures.push_back({file->second, encode_gray_png(uint32_t(g.w()), uint32_t(g.h()), g.pixels())});
-        }
+        const auto [number, is_new] = numbers_.try_emplace(g.print(), pixels_.size());
+        if (is_new) pixels_.push_back({uint32_t(g.w()), uint32_t(g.h()), g.pixels()});
         // Whoever reads it makes one picture for each name that a file of pixels goes by.
         if (named_.insert({g.print(), g.name()}).second) take_room(room_, size_t(g.w()) * size_t(g.h()));
-        return {Json::Object{{"file", {file->second}}, {"name", {g.name()}}}};
+        return {Json::Object{{"file", {name_of(number->second)}}, {"name", {g.name()}}}};
     }
 
-    std::map<uint64_t, std::string> files_;
+    std::map<uint64_t, size_t> numbers_;
+    std::vector<GrayPixels> pixels_;  // of the brushes, which have to stay where they are
     std::set<std::pair<uint64_t, std::string>> named_;
     size_t room_ = MOST_UNPACKED;
 };
@@ -222,8 +227,8 @@ Bytes pack_brushes(const Box& box) {
     if (!box.name.empty()) all.push_back({"set", {box.name}});
     all.push_back({"brushes", {std::move(brushes)}});
     const std::string text = write_json({std::move(all)});
-    std::vector<Part> parts{{LIST, {text.begin(), text.end()}}};
-    parts.insert(parts.end(), std::make_move_iterator(writer.pictures.begin()), std::make_move_iterator(writer.pictures.end()));
+    std::vector<Part> parts = writer.pictures();
+    parts.insert(parts.begin(), {LIST, {text.begin(), text.end()}});
     return zip(parts);
 }
 

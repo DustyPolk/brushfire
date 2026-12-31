@@ -248,6 +248,8 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
 - Settings are named by their keys, choices are words, and what is as in a new recipe is left out. What is missing is as in a new recipe, a key that
   this version does not know is passed over, and a number beyond its limits is taken to them.
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
+- The pictures are packed in pieces of 256 KB, so that threads can share the work. The file does not depend on how many there are. Most grains are
+  noise, in which a search for repetitions takes long and finds nothing. So only short searches are made, and the ZIP file does not try again.
 - Of any file that comes in, a name is one line of at most 200 letters, and a note has at most 4000. The rest is cut off, and control characters
   become spaces. So whatever was read can be written, and read again.
 - Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.

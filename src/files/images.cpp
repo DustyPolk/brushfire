@@ -211,17 +211,4 @@ Bytes encode_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
     return out;
 }
 
-Bytes encode_gray_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
-    png_image image{};
-    image.version = PNG_IMAGE_VERSION;
-    image.width = w;
-    image.height = h;
-    image.format = PNG_FORMAT_GRAY;
-    png_alloc_size_t size = PNG_IMAGE_PNG_SIZE_MAX(image);
-    Bytes out(size);
-    if (!png_image_write_to_memory(&image, out.data(), &size, 0, pixels.data(), 0, nullptr)) throw BadFile("a picture could not be written");
-    out.resize(size);
-    return out;
-}
-
 }  // namespace files
