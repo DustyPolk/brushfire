@@ -17,9 +17,12 @@
 
 namespace files {
 
+extern thread_local size_t stb_most;  // see stb.cpp
+
 namespace {
 
 constexpr uint64_t MOST_PIXELS = 32'000'000, LONGEST = 1 << 24;  // stb_image reads no longer side
+constexpr size_t MOST_SCANS = 250;
 
 enum class Kind { Png, Jpeg, Gif, Bmp, Ppm, Webp, Qoi, Unknown };
 
@@ -55,11 +58,27 @@ Image decode_stb(std::span<const uint8_t> b) {
     int w = 0, h = 0, n = 0;
     if (!stbi_info_from_memory(b.data(), int(b.size()), &w, &h, &n)) damaged();
     Image out = sized(uint64_t(std::max(w, 0)), uint64_t(std::max(h, 0)));
+    // Up to 8 bytes for each pixel and some for each row, or all of the file. Room is doubled when it is not enough.
+    stb_most = 2 * std::max(8 * size_t(w) * size_t(h) + 16 * (size_t(w) + size_t(h)), b.size()) + 4096;
     int dw = 0, dh = 0;
     std::unique_ptr<uint8_t, void (*)(void*)> px(stbi_load_from_memory(b.data(), int(b.size()), &dw, &dh, &n, 4), stbi_image_free);
     if (px && (dw != w || dh != h)) damaged();
     take_pixels(out, px.get());
     return out;
+}
+
+// How often a JPEG file goes over its pixels, to make them finer. Most do so ten times at most. But ten bytes are enough for it, so a small
+// file could keep the program busy for hours.
+size_t scans_in(std::span<const uint8_t> b) {
+    size_t scans = 0;
+    for (size_t at = 2; at + 4 <= b.size();) {
+        const uint8_t kind = b[at + 1];
+        if (b[at] != 0xff || kind == 0xff) at++;                               // pixels, or a gap
+        else if (kind <= 0x01 || (kind >= 0xd0 && kind <= 0xd7)) at += 2;      // a mark among them
+        else if (kind == 0xd9) break;                                          // the end. Some phones put a video behind it
+        else scans += kind == 0xda, at += 2 + (size_t(b[at + 2]) << 8 | b[at + 3]);
+    }
+    return scans;
 }
 
 Image decode_qoi(std::span<const uint8_t> b) {
@@ -181,7 +200,7 @@ bool write_png(png_structp png, png_infop info, uint32_t w, uint32_t h, const ui
 Decoded decode_image(std::span<const uint8_t> bytes) {
     const Kind kind = kind_of(bytes);
     if (kind == Kind::Unknown) throw BadFile("the image format is not supported");
-    if (bytes.size() > INT_MAX) damaged();
+    if (bytes.size() > INT_MAX || (kind == Kind::Jpeg && scans_in(bytes) > MOST_SCANS)) damaged();
     Decoded out;
     out.image = kind == Kind::Webp  ? decode_webp(bytes)
                 : kind == Kind::Qoi ? decode_qoi(bytes)
@@ -204,32 +223,6 @@ Bytes encode_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
     if (info) png_set_write_fn(png, &out, png_put, png_done);
     if (!info || !write_png(png, info, w, h, pixels.data(), alpha)) out.clear();
     png_destroy_write_struct(&png, &info);
-    return out;
-}
-
-Bytes encode_gray_png(uint32_t w, uint32_t h, std::span<const uint8_t> pixels) {
-    png_image image{};
-    image.version = PNG_IMAGE_VERSION;
-    image.width = w;
-    image.height = h;
-    image.format = PNG_FORMAT_GRAY;
-    png_alloc_size_t size = PNG_IMAGE_PNG_SIZE_MAX(image);
-    Bytes out(size);
-    if (!png_image_write_to_memory(&image, out.data(), &size, 0, pixels.data(), 0, nullptr)) throw BadFile("a picture could not be written");
-    out.resize(size);
-    return out;
-}
-
-GrayImage decode_gray_png(std::span<const uint8_t> bytes, size_t most) {
-    png_image image{};
-    image.version = PNG_IMAGE_VERSION;
-    if (!png_image_begin_read_from_memory(&image, bytes.data(), bytes.size())) damaged();
-    const std::unique_ptr<png_image, void (*)(png_image*)> held(&image, png_image_free);
-    if (uint64_t(image.width) * image.height > most) throw BadFile("the image is too large");
-    image.format = PNG_FORMAT_GRAY;
-    GrayImage out{image.width, image.height, {}};
-    out.pixels.resize(size_t(out.w) * out.h);
-    if (!png_image_finish_read(&image, nullptr, out.pixels.data(), 0, nullptr)) damaged();
     return out;
 }
 

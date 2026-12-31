@@ -14,8 +14,9 @@ namespace files {
 struct Part {
     std::string name;  // with slashes between folders
     Bytes data;
+    bool is_packed = false;  // as a PNG file is, so it takes no time to try and make it smaller
 };
-// The parts in this order. Those that are packed already, as PNG files are, are stored as they are.
+// The parts in this order. Those that would not get smaller are stored as they are.
 Bytes zip(const std::vector<Part>& parts);
 
 // Reads one. What it says about itself is not to be trusted: nothing is unpacked beyond the room that whoever asks has.

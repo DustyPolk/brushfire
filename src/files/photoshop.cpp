@@ -189,7 +189,7 @@ Picture brightness_in(BigEndian& in, uint32_t mode, Extent& e, Room& room, const
         out[i] = light(out[i], planes[1]->pixels()[i], planes[2]->pixels()[i]);
         if (mode == CMYK) out[i] = uint8_t(out[i] * planes[3]->pixels()[i] / 255);  // ink is stored the other way round: 0 is most
     }
-    return std::make_shared<const Gray>(planes[0]->w(), planes[0]->h(), std::move(out), name);
+    return std::make_shared<const Gray>(planes[0]->w(), planes[0]->h(), std::move(out), planes[0]->name());
 }
 
 Picture mirrored(const Picture& p, bool across, bool along) {
@@ -778,7 +778,7 @@ public:
         lost_.brush = name;
         try {
             Recipe r = make(lost_);
-            r.name = lost_.brush;
+            r.name = as_name(lost_.brush);
             limit(r);
             const bool there = std::any_of(box_.brushes.begin(), box_.brushes.end(), [&](const Kept& k) { return k.recipe == r; });
             if (!there) box_.brushes.push_back({std::move(r), {}});

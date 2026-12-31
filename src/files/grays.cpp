@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "files/brushes.hpp"
+#include "files/letters.hpp"
 
 namespace files {
 
@@ -140,7 +141,7 @@ paint::Picture picture_of(size_t w, size_t h, std::vector<uint8_t> gray, const s
         gray = shrunk(gray, w, h, to_w, to_h);
         w = to_w, h = to_h;
     }
-    return std::make_shared<const paint::Gray>(int(w), int(h), std::move(gray), name);
+    return std::make_shared<const paint::Gray>(int(w), int(h), std::move(gray), as_name(name));
 }
 
 }  // namespace files

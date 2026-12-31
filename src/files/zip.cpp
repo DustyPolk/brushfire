@@ -52,7 +52,7 @@ Bytes zip(const std::vector<Part>& parts) {
     Bytes out, list;
     for (const Part& p : parts) {
         if (p.data.size() > std::numeric_limits<uint32_t>::max() / 2 || p.name.size() > 0xffff) throw BadFile("it is too big");
-        const Bytes smaller = deflated(p.data);
+        const Bytes smaller = p.is_packed ? Bytes{} : deflated(p.data);
         const Bytes& body = smaller.empty() ? p.data : smaller;
         Bytes head;
         put(head, 20, 2);

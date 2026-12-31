@@ -18,7 +18,6 @@ namespace {
 constexpr uint32_t MARK = 0x47494d50;  // "GIMP"
 constexpr uint32_t OLD_HEAD = 20, HEAD = 28;
 constexpr uint32_t LONGEST_SIDE = 1 << 15;
-constexpr size_t LONGEST_NAME = 200;
 
 [[noreturn]] void damaged() { throw BadFile("it is damaged"); }
 
@@ -71,7 +70,7 @@ bool has_mark(std::span<const uint8_t> data) { return data.size() > HEAD && BigE
 // A zero ends a name.
 std::string text(std::span<const uint8_t> name) {
     const auto end = std::find(name.begin(), name.end(), 0);
-    return as_utf8(name.first(std::min(size_t(end - name.begin()), LONGEST_NAME)));
+    return as_name({reinterpret_cast<const char*>(name.data()), size_t(end - name.begin())});
 }
 
 }  // namespace

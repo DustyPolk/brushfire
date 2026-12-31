@@ -35,6 +35,13 @@ std::string set_for_singles(App& app) {
 bool is_brush_file(std::string_view path) { return files::has_ending(path, files::BRUSH_ENDINGS); }
 bool is_picture_file(std::string_view path) { return files::has_ending(path, files::PICTURE_ENDINGS); }
 
+void read(BrushFile& file) {
+    file.fault = fault_of([&] { file.box = files::load_brushes(file.path); });
+}
+void write(BrushFile& file) {
+    file.fault = fault_of([&] { files::write_file(file.path, files::pack_brushes(file.box), true); });
+}
+
 void take_in(App& app, const files::Box& box, const std::string& file, Imported& so_far) {
     if (box.brushes.empty()) throw files::BadFile("there are no brushes in it");
     const std::string called = file.empty() ? "Brush" : file;

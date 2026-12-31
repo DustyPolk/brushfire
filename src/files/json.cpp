@@ -13,6 +13,7 @@ namespace files {
 namespace {
 
 constexpr int MOST_DEEP = 64;
+constexpr size_t MOST_VALUES = 1'000'000;  // each takes 40 bytes, and only two in the text
 constexpr std::string_view UNKNOWN = "\xef\xbf\xbd";  // U+FFFD, which stands for what cannot be read
 
 class Reader {
@@ -52,6 +53,7 @@ private:
 
     Json value(int deep) {
         skip_space();
+        if (++values_ > MOST_VALUES) throw BadFile("there is too much in it");
         if (next() == '{' || next() == '[') {
             if (deep == MOST_DEEP) throw BadFile("it is nested too deeply");
             return next() == '{' ? object(deep + 1) : list(deep + 1);
@@ -166,7 +168,7 @@ private:
     }
 
     std::string_view text_;
-    size_t at_ = 0;
+    size_t at_ = 0, values_ = 0;
 };
 
 void write_string(std::string& to, std::string_view text) {

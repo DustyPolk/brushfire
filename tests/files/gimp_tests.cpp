@@ -95,6 +95,8 @@ TEST_CASE("a brush of GIMP says nothing about pressure, so a mouse makes none up
 TEST_CASE("a brush without a name is called like its file") {
     CHECK(only(written({.name = ""})).name == "My file");
     CHECK(only(written({.name = "Weiß 線"})).name == "Weiß 線");
+    const std::string wide = std::string(199, 'x') + "ä";
+    CHECK(only(written({.name = wide + "and so on"})).name == wide);  // not half a letter
 }
 
 TEST_CASE("a colored brush paints where it is not clear, and says that its colors are gone") {

@@ -5,6 +5,7 @@
 
 #include "app/acting.hpp"
 #include "app/brush_files.hpp"
+#include "files/brush_samples.hpp"
 #include "files/samples.hpp"
 #include "hidden.hpp"
 
@@ -45,6 +46,15 @@ std::vector<std::string> names_in(const App& a, const paint::Set& set) {
     return out;
 }
 using Names = std::vector<std::string>;
+
+// Puts a set into the library that takes a while to write, and chooses it for that.
+void choose_big_set(App& a) {
+    Box big = box_of("Big", {"One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"});
+    for (unsigned i = 0; i < 8; i++) big.brushes[i].recipe.grain = brush_samples::dots(2048, 2048, "Paper", i);
+    Imported so_far;
+    take_in(a, big, "Big", so_far);
+    a.parcel = {a.open_set()->id, true};
+}
 
 void click_on(Desk& d, Act act) { app::click_on(d.app, LIBRARY, {What::Act, uint64_t(act)}); }
 
@@ -243,6 +253,20 @@ TEST_CASE("a name that is typed halfway is kept when brushes are dropped") {
     CHECK(d.app.library.sets()[1].name == "Mine");
 }
 
+TEST_CASE("a brush that lacks nothing comes in with a note alone, however long its name is") {
+    const Folder folder;
+    std::string name;
+    for (int i = 0; i < 100; i++) name += "ж";
+    write(folder / "a.firebrush", box_of("", {name.c_str()}));
+    write(folder / "b.firebrush", box_of(name, {"One", "Two"}));
+    for (const char* file : {"a.firebrush", "b.firebrush"}) {
+        Hidden d;
+        d.picked(Picking::ImportBrushes, folder / file);
+        CHECK_FALSE(d.app.frame(Panel::Report));
+        CHECK(d.app.note.starts_with("Imported “жжж"));
+    }
+}
+
 // Beside the app
 
 TEST_CASE("the app goes on while brushes are read, and all of them come in at once when the hand is free") {
@@ -302,6 +326,40 @@ TEST_CASE("a note says that brushes are opened, once that takes longer than a mo
     d.importer.wait();
     pass(1);
     CHECK(a.note == "Imported “Inks” with 1 brush");
+}
+
+TEST_CASE("the app goes on while brushes are written, and tells when it takes a while and when they are") {
+    const Folder folder;
+    Hidden d;
+    App& a = d.app;
+    choose_big_set(a);
+    d.Desk::picked(Picking::ExportBrushes, folder / "Big");
+    d.take_brushes(SECOND);
+    CHECK(a.note.empty());
+    d.take_brushes(2 * SECOND);
+    CHECK(a.note == "Exporting brushes…");
+    // The file has them as they were.
+    a.library.rename_set(a.parcel.id, "Small");
+    a.library.remove(a.library.set(a.parcel.id)->brushes[0]);
+    d.exporter.wait();
+    d.take_brushes(9 * SECOND);
+    a.tick(9 * SECOND);
+    a.tick(10 * SECOND);
+    CHECK(a.note == "Exported “Big” as Big.firebrush");
+    const Box written = files::load_brushes(folder / "Big.firebrush");
+    CHECK(written.name == "Big");
+    CHECK(written.brushes.size() == 8);
+    d.take_brushes(11 * SECOND);
+    CHECK_FALSE(d.exporter.is_at_it());
+}
+
+TEST_CASE("brushes that are being exported are in their file when the app has ended") {
+    const Folder folder;
+    Hidden d;
+    choose_big_set(d.app);
+    d.Desk::picked(Picking::ExportBrushes, folder / "Big");
+    d.finish(SECOND);
+    CHECK(files::load_brushes(folder / "Big.firebrush").brushes.size() == 8);
 }
 
 TEST_CASE("files that are picked while others are read come in after them") {

@@ -249,14 +249,24 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
       ]
     }
 
-- `set` is only there for a set. `second` is written like a brush, and so is `origin`: what "Reset" leads back to, if that is not the same.
+- `set` is only there for a set. `second` is written like a brush, but has no second one of its own. So is `origin`: what "Reset" leads back to,
+  if that is not the same.
 - A brush that is exported begins the way its sliders stand: they are written as its size, opacity, smoothing, hardness and flow.
 - Settings are named by their keys, choices are words, and what is as in a new recipe is left out. What is missing is as in a new recipe, a key that
   this version does not know is passed over, and a number beyond its limits is taken to them.
 - A file with a higher number after `brushfire` is refused, as it was made by a newer version.
+- The pictures are packed in pieces of 256 KB, so that threads can share the work. The file does not depend on how many there are. Most grains are
+  noise, in which a search for repetitions takes long and finds nothing. So only short searches are made, and the ZIP file does not try again.
+- Of any file that comes in, a name is one line of at most 200 letters, and a note has at most 4000. The rest is cut off, and control characters
+  become spaces. So whatever was read can be written, and read again.
 - Limits for any file that comes in: 512 brushes, 2048 px a side for a picture (bigger ones are made smaller), 512 MB unpacked, 64 levels of JSON.
-  The tip of a brush of another program, or one from a picture, has at most 1024 px a side, as no stamp is wider than 500 px. In files of Photoshop
-  only what stays of the pictures counts, up to 256 MB, as each of them is made smaller before the next one is read.
+  In a file of ours the 512 MB are what its pictures take in the end. To get them at most 2 GB are unpacked: a small file can point to the same
+  picture under thousands of names, and a small PNG file can go on for gigabytes behind its last row. So each picture is unpacked once, and only as
+  far as it has rows.
+  The tip of a brush of another program, or one from a picture, has at most 1024 px a side, as no stamp is wider than 500 px. In files of
+  Procreate 512 MB may be unpacked, and what stays of the pictures may take 512 MB. In files of Photoshop only what stays counts, up to 256 MB, as each
+  picture is made smaller before the next one is read. Brushes that would need more are left out, and this is told. A JPEG picture may go over its
+  pixels 250 times. Most do it ten times, and ten more bytes in the file are enough for one more time.
 
 Brushes of other programs come in as near as the engine gets to how they painted there, and what is lost is told. Procreate says nowhere what its
 numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same stroke: the brush is as wide as the file
@@ -290,7 +300,8 @@ can every brush that came with the app at any time.
 
 Files come in with the Import button, from the command line, or by dropping them on the window. They are read beside the app, so painting goes on, and
 a note says so if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
-line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in.
+line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in. Brushes are exported
+beside the app as well, as they were when that was asked for. If the app is closed before their file is there, it ends once the file is written.
 
 A set becomes a new set above the others, named after what is in the file or after the file. A brush that comes alone goes into the set that is open,
 or else into one named "Imported", and into the hand. One thing that could not be taken over is told in a note, and more of them in a list that stays

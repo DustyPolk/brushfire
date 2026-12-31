@@ -1,11 +1,15 @@
 // Our own brush files: that brushes come back as they were, and that no broken file does harm.
+#include <zlib.h>
+
 #include <chrono>
+#include <ctime>
 #include <random>
 
 #include "brush_samples.hpp"
 #include "doctest.h"
 #include "files/json.hpp"
 #include "files/zip.hpp"
+#include "paint/crew.hpp"
 #include "samples.hpp"
 
 using namespace files;
@@ -56,6 +60,58 @@ TEST_CASE("whatever brushes are put into a file come out again") {
     }
 }
 
+TEST_CASE("whatever texts are in a file, they come out short enough to read, and can be written and read again") {
+    const std::vector<std::string> odd{"\b", "\"", "\\", "\n", "\x7f", "\xc2\x85", "ä", "😀", "\xff", " x", "x ", "\xed\xa0\x80"};
+    for (const std::string& piece : odd) {
+        CAPTURE(piece);
+        std::string text = "Ink";
+        while (text.size() < 100'000) text += piece;
+        Recipe r = named(text);
+        r.maker = r.note = text;
+        r.tip = dots(3, 3, text);
+        r.grain = dots(4, 4, text);
+        Recipe first = r;
+        first.second = std::make_shared<const Recipe>(r);
+        const Box box = unpack_brushes(pack_brushes({text, {{r, first}}, {}}));
+        const Recipe& back = box.brushes[0].recipe;
+        const std::vector<std::string> names{box.name, back.name, back.maker, back.tip->name(), back.grain->name()};
+        for (const std::string& name : names) {
+            CHECK(name.starts_with("Ink"));
+            CHECK(name.size() <= 800);
+            CHECK(std::none_of(name.begin(), name.end(), [](char c) { return (c >= 0 && c < ' ') || c == '\x7f'; }));
+        }
+        CHECK(back.note.size() <= 16'000);
+        CHECK(back.note.find('\b') == std::string::npos);
+        check_same(box, unpack_brushes(pack_brushes(box)));
+    }
+}
+
+TEST_CASE("a file full of the longest texts that are read can be written and read again") {
+    const auto text = [](int letters) {
+        std::string out;
+        for (int i = 0; i < letters; i++) out += "😀";
+        return out;
+    };
+    std::mt19937 random(5);
+    Recipe r = any_recipe(random, false);
+    r.name = r.maker = text(200);
+    r.note = text(4000);
+    r.tip = r.grain = dots(1, 1, text(200));
+    r.second = std::make_shared<const Recipe>(r);
+    const Box box{text(200), std::vector<Kept>(512, {r, r}), {}};
+    check_same(box, unpack_brushes(pack_brushes(box)));
+}
+
+TEST_CASE("a second brush has none of its own, whatever a file says") {
+    std::string brush = "{}";
+    for (int i = 0; i < 60; i++) brush = R"({"second": )" + brush + "}";
+    const Box box = one(brush);
+    REQUIRE(box.brushes[0].recipe.second);
+    CHECK(!box.brushes[0].recipe.second->second);
+    // Once it is changed, it is what "Reset" leads back to, and lies one level deeper.
+    CHECK_NOTHROW(unpack_brushes(pack_brushes({"", {{named("Changed"), box.brushes[0].recipe}}, {}})));
+}
+
 TEST_CASE("only what is not as in a new brush is written down") {
     Recipe r;
     r.spacing = 0.07f;
@@ -82,6 +138,40 @@ TEST_CASE("a picture that two brushes share is written once") {
     CHECK(Zip(file).names() == std::vector<std::string>{"brushes.json", "pictures/0.png"});
     const Box back = unpack_brushes(file);
     CHECK(back.brushes[0].recipe.tip.get() == back.brushes[1].recipe.grain.get());
+}
+
+TEST_CASE("a file is the same, whether threads share the work or one does all of it") {
+    Box box;
+    for (int i = 0; i < 6; i++) {
+        box.brushes.push_back({named("Ink " + std::to_string(i)), {}});
+        box.brushes.back().recipe.tip = dots(700 + 90 * i, 650, "Dots", unsigned(i));
+        box.brushes.back().recipe.grain = dots(256 << i % 3, 1024, "Grit", unsigned(i % 4));
+    }
+    const Bytes together = pack_brushes(box);
+    std::vector<Bytes> alone(2);  // a part of a work that is shared out does its own work alone
+    paint::share_out(alone.size(), [&](size_t i) { alone[i] = pack_brushes(box); });
+    CHECK((alone[0] == together));
+    CHECK((alone[1] == together));
+    check_same(box, unpack_brushes(together));
+}
+
+TEST_CASE("it does not take many times as long to pack a grain as to unpack it") {
+    // Noise of a few shades repeats itself all the time, but never for long. Whoever looks for that finds next to nothing.
+    Box box;
+    for (unsigned i = 0; i < 4; i++) {
+        std::vector<uint8_t> px = dots(1024, 1024, "Paper", i)->pixels();
+        for (uint8_t& p : px) p = uint8_t(p % 8 * 255 / 8);
+        box.brushes.push_back({});
+        box.brushes.back().recipe.grain = std::make_shared<const paint::Gray>(1024, 1024, std::move(px), "Paper");
+    }
+    const auto seconds = [](const auto& work) {  // of the processor, whatever else it does
+        const std::clock_t from = std::clock();
+        work();
+        return double(std::clock() - from) / CLOCKS_PER_SEC;
+    };
+    Bytes file;
+    const double packing = seconds([&] { file = pack_brushes(box); }), unpacking = seconds([&] { check_same(box, unpack_brushes(file)); });
+    CHECK(packing < 12 * unpacking);
 }
 
 TEST_CASE("every shade of a picture comes back") {
@@ -142,6 +232,34 @@ TEST_CASE("pictures that would take more than 512 MB are refused") {
     CHECK(fault([&] { unpack_brushes(file_of(R"({"brushfire": 1, "brushes": [)" + list + "]}", {{"p", png}})); }) == "its pictures are too big");
 }
 
+TEST_CASE("a picture is unpacked once, however many names it goes by") {
+    // One pixel, and 60 MB that nobody needs. The ZIP file makes them small.
+    Bytes png = encode_gray_png(1, 1, Bytes{200}), ballast{'z', 'z', 'Z', 'z'};
+    ballast.resize(60 << 20);
+    const uint32_t size = uint32_t(ballast.size() - 4), sum = uint32_t(crc32_z(0, ballast.data(), ballast.size()));
+    for (int i = 0; i < 4; i++) ballast.insert(ballast.begin() + i, uint8_t(size >> (24 - 8 * i))), ballast.push_back(uint8_t(sum >> (24 - 8 * i)));
+    png.insert(png.begin() + 33, ballast.begin(), ballast.end());  // behind the size of the picture
+    std::string list;
+    for (int i = 0; i < 500; i++) list += std::string(i ? "," : "") + R"({"tip": {"file": "p", "name": ")" + std::to_string(i) + "\"}}";
+    const auto start = std::chrono::steady_clock::now();
+    const Box box = unpack_brushes(file_of(R"({"brushfire": 1, "brushes": [)" + list + "]}", {{"p", png}}));
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
+    CHECK(box.brushes[499].recipe.tip->name() == "499");
+    CHECK(box.brushes[499].recipe.tip->pixels() == Bytes{200});
+}
+
+TEST_CASE("a small file cannot keep the program busy with many pictures that break off") {
+    Bytes png = encode_gray_png(4, 4, Bytes(16, 200));
+    for (size_t at : {16u, 20u}) png[at] = 0, png[at + 1] = 0, png[at + 2] = 0x20, png[at + 3] = 0;  // 8192 on each side
+    std::string list;
+    std::vector<Part> pictures;
+    for (int i = 0; i < 100; i++) {
+        pictures.push_back({std::to_string(i), png});
+        list += std::string(i ? "," : "") + R"({"tip": {"file": ")" + std::to_string(i) + "\"}}";
+    }
+    CHECK(fault([&] { unpack_brushes(file_of(R"({"brushfire": 1, "brushes": [)" + list + "]}", pictures)); }) == "its pictures are too big");
+}
+
 TEST_CASE("a file that is not one of ours is refused with a reason") {
     CHECK(fault([] { unpack_brushes(Bytes(100, 7)); }) == "it is not a Brushfire brush file");
     CHECK(fault([] { unpack_brushes(zip({{"other", {1}}})); }) == "it is not a Brushfire brush file");
@@ -190,7 +308,7 @@ TEST_CASE("a picture opens as a brush that stamps it, named after the file") {
             const uint8_t v = x >= 5 && x < 15 && y >= 8 && y < 12 ? 0 : 255;
             px.insert(px.end(), {v, v, v, 255});
         }
-    const Box box = open_brushes(encode_png(20, 20, px), "Leaf");
+    const Box box = open_brushes(encode_png(20, 20, px), "Leaf\n");
     REQUIRE(box.brushes.size() == 1);
     const Recipe& r = box.brushes[0].recipe;
     CHECK(box.name == "");
