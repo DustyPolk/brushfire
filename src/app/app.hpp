@@ -90,7 +90,7 @@ public:
     size_t first_report_row() const;
     bool is_waiting() const { return away || question; }  // for an answer, before anything else works
     bool is_busy() const;  // needs one picture after the other
-    bool is_behind() const { return behind_; }  // the strokes of some brushes that are in sight are not painted yet
+    bool is_behind() const { return behind_; }  // a shape, or the strokes of some brushes that are in sight, are not painted yet
     bool is_holding() const;
     bool is_unsaved() const { return !saved_ || !(*saved_ == drawing.mark()); }
     std::string name() const;        // of the drawing's file, or what a drawing without one is called
@@ -196,7 +196,7 @@ private:
     struct Carrying { uint64_t id; double y; bool goes; };      // a layer by its row; it goes along once the hand is some way off
     struct Moving { std::string id; bool is_set; double x, y; bool goes; };  // a brush of the library or a set, in the same way
     struct Dropping {};                                         // nothing, but the color under it is taken up
-    struct Shaping { paint::Point from; bool begun; };          // the far corner of a new shape
+    struct Shaping { paint::Point from; uint64_t at_ns; bool begun; };  // the far corner of a new shape, from where and when
     struct Pulling { paint::Grip grip; paint::Point from; };    // a handle
     struct Cutting { paint::Point from; };                      // the far corner of a part of the canvas
     struct Roping { paint::Point from; Outline outline; paint::Joins joins; };  // the end of a line around something

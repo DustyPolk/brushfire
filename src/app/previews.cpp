@@ -76,6 +76,8 @@ Preview stroke_of(const Previews::Want& want) {
     // What takes the shaking out of a hand would only make the stroke shorter.
     r.pressure_smoothing = r.stabilization = r.motion_filtering = 0;
     r.least_size = 1, r.most_size = 500;
+    // The stamps of a brush that blends take long, and a few on each place say as much as many.
+    if (r.does == Does::Blend) r.count = std::min(r.count, 4);
     Row row{want.w, want.h, want.scale};
     double rise = 0.16;
     // One that hardly does anything says little.

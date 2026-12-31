@@ -59,6 +59,7 @@ public:
     void lift();                 // ends the stroke or whatever else the hand was changing
     void settle();               // the hand is done with all that it was making
     bool is_drawing() const { return stroke_ != nullptr; }
+    bool is_behind() const { return live_ && (live_->stale || live_->stroke.is_behind()); }  // a shape needs more than one picture
     // Where the stroke that is being made has got to, and where the line ends that is shown of it.
     std::optional<Point> tip() const, reached() const;
 
@@ -76,7 +77,9 @@ public:
     std::optional<std::array<Point, 4>> frame(double unit) const;  // the box that the handles are on, if there is one
 
     bool has_shape() const { return live_ != nullptr; }
-    void begin_shape(Shape shape, Brush brush, Colors colors, Seen seen);
+    // `at_ns` is when the hand went down for it. As with a stroke, that tells what comes by chance, which stays the same
+    // while the shape is changed.
+    void begin_shape(Shape shape, Brush brush, Colors colors, Seen seen, uint64_t at_ns = 0);
     void reshape(Shape shape);  // while it is first dragged out: there is no way back to what it was
     // Makes the last stroke into the shape it was meant to be, or a shape into a more regular one. Says whether there
     // was anything to do that with.
@@ -150,6 +153,7 @@ private:
         Held tool;              // the same everywhere along the shape
         std::vector<Old> line;  // the line drawn by hand that it was made from, as tiles
         bool stale = true;      // it is not painted the way it is now
+        bool pulled = false;    // the hand still changes it
     };
     // What the last stroke was, to make a shape of it. Only good as long as the drawing is in that state.
     struct Last {
@@ -157,11 +161,12 @@ private:
         Brush brush;
         Colors colors;
         Seen seen;
+        uint32_t lot;
         Way way;
     };
 
     void end_stroke();
-    void go_live(Shape shape, Brush brush, Colors colors, Seen seen, Held tool, std::vector<Old> line);
+    void go_live(Shape shape, Brush brush, Colors colors, Seen seen, uint32_t lot, Held tool, std::vector<Old> line);
     void show_shape();
     void end_shape();
     void let_piece_go();

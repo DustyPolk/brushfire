@@ -97,6 +97,14 @@ TEST_CASE("a brush that blends is shown on two colors, which it mixes") {
     CHECK(blue(*p, p->w / 2) < blue(*p, 4 * p->w / 5));
 }
 
+TEST_CASE("a brush that blends is not shown with all of its stamps if it leaves many on each place, as that takes long") {
+    auto shown = [](int count) {
+        return stroke_of(brush([&](Recipe& r) { r.does = paint::Does::Blend, r.count = count, r.lateral_jitter = 0.5f; }))->pixels;
+    };
+    CHECK(shown(2) != shown(4));
+    CHECK(shown(16) == shown(4));
+}
+
 TEST_CASE("a wet brush is shown with some paint that it takes along, also if it has none of its own") {
     for (float charge : {0.0f, 1.0f}) {
         CAPTURE(charge);

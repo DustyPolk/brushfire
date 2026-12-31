@@ -47,6 +47,7 @@ struct Shape {
 
     template <class T> const T* as() const { return std::get_if<T>(&is); }
 
+    bool is_closed() const;            // it goes round, so it has no ends
     Shape turned(double angle) const;  // after the whole canvas turned around its origin
     // Places so close together that the lines between them cannot be told from the shape.
     std::vector<Point> outline() const;

@@ -81,7 +81,7 @@ the stamp. `count` stamps lie on each place, of which `count_jitter` leaves out 
 than both together, both shrink so that they fit. So a short stroke is a leaf, and a dot is a whole stamp. With `x` from 0 at the very end to 1
 where the taper stops, `q = x (2 - x)` and `e = (1 - tip) q + tip √q`, so the outline has no corner there. The width gets `1 - taper_size (1 - e)`,
 and the opacity the same with `taper_opacity`. A stroke that is all taper has a whole stamp where it is widest, or a dot for which the hand slipped a
-little would be two thin ends.
+little would be two thin ends. A closed shape has no ends, so it does not taper.
 
 **Fall off.** The opacity gets `max(0, 1 - way / (size · (0.5 + 60 (1 - fall_off)²)))`.
 
@@ -209,10 +209,15 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
   uses the loops that were there before, so its pixels stay the same.
 - Each picture is painted ahead to the hand, and that is taken back afterwards. All planes, the walker and what a brush carries take part in this.
   Only the plain round brush that blends does not do it. For the same reason it does not begin again when the pen is pressed harder.
+- The window stays alive with a brush that is slower than the hand. Stamps are laid in portions that take about 10 ms, counted in pixels, so that
+  they are the same each time. After 30 ms of moves there is a picture, and the rest of them waits. Then a line is only shown as far toward the
+  hand as there is time for. A large shape is laid over several pictures, and seen as it was until it is done. No pixel depends on this in the end.
 - What depends on how the stroke goes on is not settled until it is known: the last taper, and the first stamps of a brush that tapers or follows a
   direction. Until then these stamps are laid anew with each picture in which something happens. So a long taper at the end costs time with a large
   brush. An airbrush that rests keeps the stamps of half a minute waiting for its taper, and settles older ones without it.
 - Numbers of chance come from the stroke, the number of the stamp and what they are for. So a stamp keeps its jitter from one picture to the next.
+  Those of a stroke come from when and where it began. A shape has its own as well, by when the hand went down for it, and keeps them while it is
+  changed. One that `S` makes of a stroke keeps those of the stroke.
 - Stamps are gathered and laid tile by tile. No tile needs another one, so they are shared out to the cores of the processor as soon as there is more
   to do than waking them takes. That cannot change a pixel.
 - Wet paint and blending are not like that, as each stamp takes up what the one before has left, maybe on another tile. So these stamps are laid one

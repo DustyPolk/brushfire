@@ -17,17 +17,13 @@ namespace {
 // and adds no spots to a line that is drawn faster.
 constexpr uint64_t SPRAY_NS = 100'000'000;
 constexpr size_t STILL = 1000;    // places after which a pen that only trembles is drawing
-constexpr size_t MANY = 20'000;   // stamps that wait for the next picture. More would take too much room
 constexpr int PILE = 300;         // stamps of a resting airbrush that wait for the end of the stroke
 constexpr double MUCH = 1'000'000;  // pixels to go over. With less it takes longer to wake the other threads
 constexpr double MUCH_WET = 100'000, MUCH_RUBBED = 30'000;  // the same for a single stamp that has more to do for each of them
+// What takes about 10 ms, see `work_of`. So much is laid before the next picture comes, that a move of the hand which is taken after it
+// need not wait for it.
+constexpr double PORTION = 16'000'000;
 constexpr float ROUNDED = 1.5f;     // places by which what a brush carries can be off, as it goes along by whole pixels
-
-uint32_t seed_of(const Touch& t) {
-    uint64_t h = t.at_ns;
-    for (double v : {t.x, t.y}) h = (h ^ uint64_t(whole_number<int64_t>(v * 256))) * 0x9e3779b97f4a7c15u;
-    return uint32_t(h >> 32);
-}
 
 Steady steady(const Brush& b, const Seen& seen) {
     const Recipe& r = *b.make;
@@ -53,15 +49,22 @@ template <class Floats, class F> void each_row(Floats& planes, Patch p, F f) {
 
 }  // namespace
 
+uint32_t lot_of(const Touch& t) {
+    uint64_t h = t.at_ns;
+    for (double v : {t.x, t.y}) h = (h ^ uint64_t(whole_number<int64_t>(v * 256))) * 0x9e3779b97f4a7c15u;
+    return uint32_t(h >> 32);
+}
+
 // port: stroke
-Stroke::Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area)
-    : brush_(std::move(b)), colors_(colors), seen_(seen), seed_(seed_of(t)), trail_(steady(brush_, seen), t), down_(trail_.tip()), last_(down_),
-      sprays_ns_(t.at_ns + SPRAY_NS), trace_{down_}, sheet_(sheet), area_(area) {
-    const Walker first(brush_, colors, seen, seed_);
+Stroke::Stroke(Brush b, Colors colors, bool locked, Seen seen, Touch t, const std::vector<float>& grain, Sheet& sheet, const Stencil* area,
+               std::optional<uint32_t> lot)
+    : brush_(std::move(b)), colors_(colors), seen_(seen), seed_(lot_of(t)), lot_(lot.value_or(seed_)), trail_(steady(brush_, seen), t),
+      down_(trail_.tip()), last_(down_), sprays_ns_(t.at_ns + SPRAY_NS), trace_{down_}, sheet_(sheet), area_(area) {
+    const Walker first(brush_, colors, seen, lot_);
     sides_.push_back({first, first.kit()});
     const Recipe& is = first.recipe();
     if (is.second) {
-        const Walker other(second_of(brush_), colors, seen, seed_ + SECOND_SEED);
+        const Walker other(second_of(brush_), colors, seen, lot_ + SECOND_SEED);
         sides_.push_back({other, other.kit()});
     }
     if (is.sprays) scout_ = first;
@@ -172,7 +175,7 @@ void Stroke::settle() {
         share(i, was);
     }
     rest_.erase(rest_.begin(), rest_.begin() + std::ptrdiff_t(n));
-    if (std::any_of(sides_.begin(), sides_.end(), [](const Side& s) { return s.stamps.size() > MANY; })) work_off(false);
+    if (work_ > PORTION) work_off(false);
 }
 
 void Stroke::end() {
@@ -205,9 +208,18 @@ void Stroke::run_ahead() {
     std::vector<Link> way;
     Trail(trail_).run_ahead(trail_.ahead(), way);
     for (const Link& to : way) steps.push_back({Move::Along, to});
+    double work = 0;
     for (size_t i = 0; i < sides_.size(); i++) {
-        Walker(sides_[i].walker).end(steps, sides_[i].stamps);
-        share(i, sides_[i].settled);
+        Side& s = sides_[i];
+        Walker(s.walker).end(steps, s.stamps);
+        for (size_t n = s.settled; n < s.stamps.size(); n++) work += work_of(i, s.stamps[n]);
+    }
+    // It is done anew for each picture. When there is already much to do for one, the line ends before it gets to the hand.
+    const double left = std::max(2 * PORTION - laid_ - work_, 0.0), part = work > left ? left / work : 1;
+    for (size_t i = 0; i < sides_.size(); i++) {
+        Side& s = sides_[i];
+        s.stamps.resize(s.settled + size_t(part * double(s.stamps.size() - s.settled)));
+        share(i, s.settled);
     }
 }
 
@@ -247,6 +259,7 @@ void Stroke::wipe() {
         for (std::vector<uint32_t>& stamps : c.waiting) stamps.clear();
     }
     for (Side& s : sides_) s.walker.restart(), s.stamps.clear();
+    work_ = 0;
     if (scout_) scout_->restart();
     rest_.clear();
     load_ = {}, holds_ = kept_ = 0;
@@ -263,7 +276,23 @@ void Stroke::redraw(const std::vector<Point>& way, Held h) {
         const Link l{p.x, p.y, h.pressure, h.tilt, h.toward, h.twist, h.speed};
         rest_.push_back({rest_.empty() ? Move::Down : Move::Along, l});
     }
-    end();
+    for (Side& s : sides_) s.later.clear(), s.next = 0, s.walker.end(rest_, s.later);
+    rest_.clear();
+    behind_ = true;
+}
+
+bool Stroke::go_on() {
+    for (size_t i = 0; i < sides_.size(); i++)
+        for (Side& s = sides_[i]; s.next < s.later.size() && work_ < 2 * PORTION; s.next++) {
+            s.stamps.push_back(s.later[s.next]);
+            share(i, s.stamps.size() - 1);
+        }
+    if (std::any_of(sides_.begin(), sides_.end(), [](const Side& s) { return s.next < s.later.size(); })) {
+        work_off(false);
+        return false;
+    }
+    for (Side& s : sides_) s.later = {}, s.next = 0;
+    behind_ = false;
     show();
     // Tiles that the stroke is not on any more: where there was none before it, there is none after it.
     std::erase_if(covers_, [&](auto& entry) {
@@ -272,14 +301,22 @@ void Stroke::redraw(const std::vector<Point>& way, Held h) {
         if (c.before.empty()) sheet_.exchange(k, {});
         return true;
     });
+    return true;
 }
 
 // The tiles
+
+// How long it takes to lay a stamp, counted in pixels of a plain round one. This is rough, but it is the same each time.
+double Stroke::work_of(size_t side, const Stamp& s) const {
+    const double box = 4 * double(s.extent) * double(s.extent);
+    return 1000 + box * (blends() || walker().is_wet() ? 8 : sides_[side].kit.tip ? 2 : 1);
+}
 
 // Tells the tiles which stamps of a side are on them. The finger goes over them at once.
 void Stroke::share(size_t side, size_t from) {
     std::vector<Stamp>& stamps = sides_[side].stamps;
     for (size_t i = from; i < stamps.size(); i++) {
+        work_ += work_of(side, stamps[i]);
         if (has_finger()) mix(stamps[i]);
         else each_tile(stamps[i], [&](Cover& c, Key) { c.waiting[side].push_back(uint32_t(i)); });
     }
@@ -340,11 +377,10 @@ Cover* Stroke::cover(Key k) {
 void Stroke::show(bool up_to_the_hand) {
     if (same_ && up_to_the_hand) return;
     same_ = up_to_the_hand;
-    if (finger_) smear(*finger_, rubs_);
-    rubs_.clear();
     for (Side& s : sides_) s.settled = s.stamps.size();
     if (up_to_the_hand) run_ahead();
     work_off(true);
+    laid_ = 0;
 }
 
 struct Stroke::Job {  // a tile that something happens to for one picture
@@ -357,19 +393,19 @@ struct Stroke::Job {  // a tile that something happens to for one picture
 
 // Lays all stamps that wait, and paints the tiles that change with that.
 void Stroke::work_off(bool paints) {
+    if (finger_) smear(*finger_, rubs_);
+    rubs_.clear();
     if (!paints) for (Side& s : sides_) s.settled = s.stamps.size();
     if (in_turn()) lay_in_turn(0, sides_[0].settled);
     std::vector<Job> jobs;
-    double pixels = 0, largest = 0;
-    for (const Side& s : sides_) for (const Stamp& stamp : s.stamps) {
-        const double box = 4 * double(stamp.extent) * double(stamp.extent);
-        pixels += s.kit.tip ? 2 * box : box, largest = std::max(largest, box);  // it takes longer to read a picture
-    }
+    double much = in_turn() || has_finger() ? 0 : work_, largest = 0;  // stamps that go in turn are laid already
+    for (const Side& s : sides_) for (const Stamp& stamp : s.stamps) largest = std::max(largest, 4 * double(stamp.extent) * double(stamp.extent));
     for (auto& [k, c] : covers_) {
         const bool shut = c.within && c.within->much == Stencil::Much::None;  // what lies there is only taken up
         if (shut) c.dirty = NOTHING;
         const bool waits = !c.waiting[0].empty(), other_waits = !c.waiting[1].empty();
         if (!waits && !other_waits && (c.dirty == NOTHING || !paints)) continue;
+        if (paints && c.dirty != NOTHING) much += double(c.dirty.x1 - c.dirty.x0) * (c.dirty.y1 - c.dirty.y0);
         // What is set aside must have the same planes when it is put back, and a tip that blends takes up paint beside itself, too.
         if ((waits || in_turn()) && c.planes.empty()) c.planes.assign(planes_ * AREA, 0);
         if (other_waits && c.second.empty()) c.second.assign(AREA, 0);
@@ -382,7 +418,7 @@ void Stroke::work_off(bool paints) {
     auto each_job = [&](auto f) {
         auto one = [&](size_t i) { f(jobs[i]); };
         // Stamps that go in turn are not laid here. So there is only one time to go over all that is under them.
-        if (in_turn() ? largest > MUCH_WET : pixels > MUCH) share_out(jobs.size(), one);
+        if (much > MUCH || (in_turn() && largest > MUCH_WET)) share_out(jobs.size(), one);
         else for (size_t i = 0; i < jobs.size(); i++) one(i);
     };
     if (in_turn()) {
@@ -396,6 +432,7 @@ void Stroke::work_off(bool paints) {
     } else each_job([&](Job& job) { lay_waiting(job), paint_tile(job); });
     for (Job& job : jobs) if (!job.aside.empty()) spare_.push_back(std::move(job.aside));
     for (Side& s : sides_) s.stamps.clear(), s.settled = 0;
+    laid_ += std::exchange(work_, 0);
 }
 
 // Lays the stamps on a tile, and sets aside what is only painted ahead. This and `paint_tile` only touch what belongs to the tile, as
@@ -553,6 +590,7 @@ void Cover::put_back(Patch p, const std::vector<float>& from) {
 }
 
 std::vector<Old> Stroke::finish() {
+    while (behind_) go_on();
     show();
     std::vector<Old> old;
     for (auto& [k, c] : covers_) {

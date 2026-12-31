@@ -569,3 +569,39 @@ TEST_CASE("a tip can point where the pen leans, or turn as the pen is twisted, h
         CHECK(not_twisted.first > 50);
     }
 }
+
+TEST_CASE("what was read all at once is spread over the time since SDL was asked before") {
+    using Times = std::vector<uint64_t>;
+    // X11: a few hundred nanoseconds from one to the next, while a picture took 40 ms.
+    CHECK((spread({at(140), at(140) + 300, at(140) + 900, at(140) + 1400}, at(100), at(140)) == Times{at(110), at(120), at(130), at(140)}));
+    CHECK((spread({at(140) + 300}, at(100), at(140)) == Times{at(140)}));
+    CHECK(spread({}, at(100), at(140)).empty());
+    // Wayland tells when each of them happened, and what was read earlier has its time already.
+    CHECK((spread({at(95), at(101), at(107), at(139)}, at(100), at(140)) == Times{at(95), at(101), at(107), at(139)}));
+    CHECK((spread({at(95), at(98), at(140), at(140) + 300}, at(100), at(140)) == Times{at(95), at(98), at(120), at(140)}));
+    // One that does not tell lies between those that do.
+    CHECK((spread({at(110), at(140) + 300, at(130)}, at(100), at(140)) == Times{at(110), at(120), at(130)}));
+}
+
+TEST_CASE("a quick stroke gets as far when its moves are only read after each slow picture") {
+    // The hand goes to and fro, with a brush that steadies it. Every 200 ms the app has time to look.
+    enum { Told, Read, Spread };
+    auto farthest = [](int how) {
+        Tester t;
+        set(t.a, Tool::Ink).smooth = 0.4f;
+        t.button(true, 0, 200, 300);
+        for (uint64_t from = 0; from < 1200; from += 200) {
+            std::vector<uint64_t> times;
+            for (uint64_t ms = from + 5; ms <= from + 200; ms += 5) times.push_back(how == Told ? at(ms) : at(from + 200) + ms);
+            if (how == Spread) times = spread(times, at(from), at(from + 200));
+            for (size_t i = 0; i < times.size(); i++) {
+                const double way = 3 * double(from + 5 * (i + 1)), x = std::abs(std::fmod(way, 1200.0) - 600);
+                t.a.follow({.x = 800 - x, .y = 300 + 0.05 * way, .at_ns = times[i]});
+            }
+            t.a.tick(at(from + 200));
+        }
+        return t.a.drawing.layer().sheet.bounds().value_or(paint::Area{}).x1;
+    };
+    CHECK(farthest(Told) - farthest(Read) > 20);
+    CHECK(std::abs(farthest(Told) - farthest(Spread)) <= 1);
+}

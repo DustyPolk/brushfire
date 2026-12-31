@@ -10,6 +10,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "app/brush_files.hpp"
@@ -21,6 +22,8 @@ using namespace app;
 
 // How long to wait before looking again whether a file was picked or read, or whether a copy is made.
 constexpr uint64_t LOOK_NS = 40'000'000, COPY_LOOK_NS = 4'000'000, FOREVER = std::numeric_limits<uint64_t>::max();
+// So long a picture waits for what has happened before it. A brush may need longer for each move than the hand does.
+constexpr uint64_t TAKING_NS = 30'000'000;
 
 // Makes the copies of what is not saved beside the app, so that nobody has to wait for the disk.
 class Copier {
@@ -88,6 +91,19 @@ std::string state_folder() {
     return "";
 }
 
+bool something_waits() { return SDL_PeepEvents(nullptr, 0, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0; }
+
+// Puts what has happened into SDL's queue, with the times at which it did, see `spread`.
+void read_events(uint64_t before, uint64_t now) {
+    SDL_PumpEvents();
+    std::vector<SDL_Event*> waiting;  // only this thread takes them out, so they stay where they are
+    SDL_FilterEvents([](void* all, SDL_Event* e) { return static_cast<std::vector<SDL_Event*>*>(all)->push_back(e), true; }, &waiting);
+    std::vector<uint64_t> times;
+    for (const SDL_Event* e : waiting) times.push_back(e->common.timestamp);
+    times = spread(std::move(times), before, now);
+    for (size_t i = 0; i < waiting.size(); i++) waiting[i]->common.timestamp = times[i];
+}
+
 void show(Desk& d) {
     d.view.draw(d.app);
     d.view.present();
@@ -107,24 +123,37 @@ void run(std::vector<std::string> paths) {
     show(d);
     Copier copier(d);
     uint64_t shown = SDL_GetTicksNS();
+    uint64_t asked = shown, known = shown;  // when SDL was asked last what has happened, and up to when the app knows that
+    bool late = false;                      // more has happened than there was time for
     while (!d.over) {
         // What the hand does is shown at once, so that the screen always has a fresh picture to take. But two for each
         // that it takes are enough, however often a mouse tells its place. This is before SDL looks what happened, or it
         // would be old news after the pause.
         const uint64_t beat = d.view.beat_ns();
-        if (const uint64_t now = SDL_GetTicksNS(), next = shown + beat / 2; now < next) SDL_DelayNS(next - now);
+        const bool behind = late || d.app.drawing.is_behind();  // then there is no time to wait
+        if (const uint64_t now = SDL_GetTicksNS(), next = shown + beat / 2; !behind && now < next) SDL_DelayNS(next - now);
+        const uint64_t before = std::exchange(asked, SDL_GetTicksNS());
+        read_events(before, asked);
+        // What happens while it waits is read at once, so the times are right.
+        if (!something_waits() && !behind) SDL_WaitEventTimeout(nullptr, patience(d, copier, shown + beat)), asked = SDL_GetTicksNS();
+        const bool stale = something_waits() || d.app.is_busy();
+        // All of it before the next picture, unless that takes too long. The rest stays in line.
+        const uint64_t until = SDL_GetTicksNS() + TAKING_NS;
+        late = false;
         SDL_Event e;
-        bool some = SDL_WaitEventTimeout(&e, patience(d, copier, shown + beat));
-        const bool stale = some || d.app.is_busy();
-        // All of them, before the next picture.
-        for (; some; some = SDL_PollEvent(&e)) d.take(e);
+        while (!late && SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) {
+            d.take(e);
+            known = std::max(known, e.common.timestamp);
+            late = SDL_GetTicksNS() >= until && something_waits();
+        }
         if (d.over) break;
+        if (!late) known = std::max(known, asked);
         const uint64_t now = SDL_GetTicksNS();
         const bool noted = !d.app.note.empty(), away = d.app.away;
         d.attend();
         d.take_brushes(now);
         d.keeper.keep(d.app, now);
-        d.app.tick(now);
+        d.app.tick(known);  // whether the hand has moved on since then is not known yet
         // Nothing is drawn while nothing happens.
         if (stale || noted || !d.app.note.empty() || d.app.away != away) {
             show(d);

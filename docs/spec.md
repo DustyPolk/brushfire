@@ -961,7 +961,7 @@ So undo right after drawing a shape takes the shape away in one go, and for a sh
 - **`begin_shape(shape, brush, color, zoom)`**: `settle()`, then a `Live` with `Held{feel.mouse}`: a shape drawn by hand has the same pressure everywhere, also with a pen. Its stroke begins without painting anything: split the constructor in 7.5, so that its last line (the first dab or line) is a step of its own.
 - **`reshape(shape)`** while it is first dragged out: sets `now` without a way back, `stale = true`.
 - **`pull(grip, from, to, alter)`**: `shape.pull(was -> was.pulled(grip, from, to, alter))`, `stale = true`.
-- **`show_shape()`**: if `stale`, `stroke.redraw(shape.now.outline(), tool)`, `history.changes++`.
+- **`show_shape()`**: if `stale`, `stroke.redraw(shape.now.outline(), tool)`. Then `stroke.go_on()`, which lays a portion of it, and paints it with the last one: `history.changes++`. So a large shape takes several pictures, and is seen as it was until then. While the hand pulls it, one that was begun is brought to its end first.
 - **`perfect()`** (key `S`), after `lift()`:
   - With a live shape: change it to `regular()` (section 9.5). Gives true.
   - Else put down the piece. If `last` is not of the present `state` and marked layer, false. `Shape::meant(last.way, 1 / last.zoom)` (section 10); none gives false. Then `line = history.lift_last()`, and a `Live` with the brush, color, zoom and `Held` of `last`, and with `line`.
@@ -2185,18 +2185,22 @@ tilt = atan(hypot(tan(x), tan(y)));                                             
 
 ```cpp
 while (!over) {
-    SDL_Event e;
-    bool some = SDL_WaitEventTimeout(&e, patience());
-    bool stale = some || app.is_busy();
-    for (; some; some = SDL_PollEvent(&e)) take(e);    // all of them, before the next picture
+    uint64_t before = std::exchange(asked, SDL_GetTicksNS());
+    read_events(before, asked);                        // into SDL's queue, with the right times
+    if (!something_waits() && !app.drawing.is_behind()) SDL_WaitEventTimeout(nullptr, patience()), asked = SDL_GetTicksNS();
+    bool stale = something_waits() || app.is_busy();
+    // All of them, before the next picture. After 30 ms the rest stays in line, and `known` is the time of the last one that was taken.
+    take_events();
     if (over) break;
     bool noted = !app.note.empty(), away = app.away;
     attend_picker();                                   // its answer, and what the app wishes for
-    app.tick(SDL_GetTicksNS());
+    app.tick(known);                                   // whether the hand has moved on since then is not known yet
     if (stale || noted || !app.note.empty() || app.away != away) show();
     keep_copy();                                       // section 16
 }
 ```
+
+On X11 SDL tells when it read an event, not when that happened. After a picture that took long, the hand would seem to have jumped, and a line that is steadied would cut its corners. So `spread()` in `input` sets the times right: nothing can have happened after SDL was asked, and what says so is spread evenly over the time since SDL was asked before. Wayland tells the times, and they stay.
 
 `is_busy()`: a stroke is being drawn, or a layer is carried past the end of the list. `patience()` in ms:
 
