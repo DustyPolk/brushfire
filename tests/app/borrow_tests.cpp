@@ -112,6 +112,18 @@ TEST_CASE("taking another brush ends it, but taking the same one again does not"
     CHECK(a.wielded().make->does == Does::Paint);
 }
 
+TEST_CASE("choosing a color ends it, as whoever does that wants to paint") {
+    App a = painted();
+    uint64_t swatch = 8;
+    for (const Does does : {Does::Erase, Does::Blend}) {
+        click_on(a, Panel::Brushes, Spot::borrow(does));
+        click_on(a, Panel::Colors, {What::Swatch, swatch++});
+        stroke(a);
+        CHECK(pixel(a, 400, 400) == (0xff000000 | swapped(a.color.rgb())));
+        CHECK(a.in_hand == id_of(Tool::Ink));
+    }
+}
+
 TEST_CASE("the studio gets the brush as it is, and that ends it") {
     App a = painted();
     shift(a, 'e');

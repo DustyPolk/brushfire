@@ -159,11 +159,10 @@ void App::harden(double steps) {
 // Whoever chooses a color wants to paint with it, not to rub out or to blend.
 void App::paint_with(look::Hsv c) {
     color = c;
+    borrowed.reset();
     if (takes_color(*brush().make)) return;
     const std::string id = like(library, painter_, takes_color);
-    if (id.empty()) return;
-    former_ = in_hand = id;
-    borrowed.reset();
+    if (!id.empty()) former_ = in_hand = id;
 }
 
 void App::choose(uint32_t rgb) { paint_with(look::Hsv::of(rgb, color)); }

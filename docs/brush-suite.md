@@ -270,8 +270,8 @@ The **Brush panel** keeps its place and its look. Its rows are the pinned brushe
 brush that is not pinned gets a row of its own while it is in the hand. Two new icons in its title open the library and the studio.
 
 Two more, on the other side of the title, make the brush in the hand **erase** (Shift+E) or **blend** (U) with its own tip, grain and size. One
-of them can be on. It is a state of the app and not of the brush: the library stays as it is, and it ends when another brush is taken or the
-studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed.
+of them can be on. It is a state of the app and not of the brush: the library stays as it is, and it ends when another brush is taken, a color
+is chosen or the studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed.
 
 The Color panel has a **second color**, which brushes can vary toward. A small pair of swatches in its corner shows both, the first one in front.
 A click on it or `X` swaps them. Everything else on the panel, the dropper and fill take the first one. The second one begins as white.
