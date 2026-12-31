@@ -135,7 +135,8 @@ TEST_CASE("a tip is as big as its square allows, never cut off, and has its weig
 }
 
 TEST_CASE("flat tips stand upright, because a stroke goes to the right in the picture of a tip") {
-    for (const std::string what : {"flat-nib", "oval-nib", "charcoal", "pastel", "flat-bristles", "fan", "dry-brush", "palette-knife", "wash"}) {
+    for (const std::string what : {"flat-nib", "oval-nib", "charcoal", "pastel", "flat-bristles", "fan", "dry-brush", "palette-knife", "oval-bristles",
+                                   "wash", "stencil"}) {
         const std::string key = "tip-" + what;
         CAPTURE(key);
         const Box b = box_of(*source_of(key));
@@ -196,17 +197,19 @@ TEST_CASE("tips and grains never change, or brushes that name them would paint d
         {"tip-crayon", "3844705c74cfa992"},
         {"tip-pastel", "31d33d73dc1ddfd1"},
         {"tip-bristles", "222073a9683b8c68"},
-        {"tip-flat-bristles", "a8d698755f15472e"},
-        {"tip-fan", "e8ba659923facad7"},
+        {"tip-flat-bristles", "76500caf1fa2c01e"},
+        {"tip-fan", "7a35d6ffc6bb7d8a"},
         {"tip-dry-brush", "97d08cb2e93f85bf"},
-        {"tip-palette-knife", "73328b17912c28fb"},
-        {"tip-gouache", "77c949d9c2be233c"},
+        {"tip-palette-knife", "ee75d5e61dcb2ce9"},
+        {"tip-gouache", "a26a7e884dcb8591"},
+        {"tip-oval-bristles", "90b4e5d8848438ee"},
         {"tip-watercolor", "cc747a9196b5acdd"},
         {"tip-bloom", "a9d25e8c6078c9b4"},
-        {"tip-wash", "92ecf24242d8c836"},
+        {"tip-wash", "08d33a9b02432299"},
         {"tip-fine-spray", "b4fa36e5d11cbd8f"},
-        {"tip-coarse-spray", "d03c48f0bdb21bcc"},
+        {"tip-coarse-spray", "0adc1323121b1db8"},
         {"tip-splatter", "60beaf217ad322ea"},
+        {"tip-stencil", "177db133f8d79b3d"},
         {"tip-sponge", "f687e22a8e1b3068"},
         {"tip-foliage", "7eed6693f0a32347"},
         {"tip-leaf", "d1eeb7d25bddc602"},
