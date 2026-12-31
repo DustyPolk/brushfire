@@ -1,8 +1,8 @@
 # The brush suite
 
 Brushfire had six tools. With the suite the user has as many brushes as they like: a library to keep them in, a studio to make them in, and
-files to share them. This says what a brush is made of, what each setting does to the pixels, how the engine goes about it, and what the
-files hold. `docs/brushes.md` still says how the round tip and the six first brushes work.
+files to share them. This says what a brush is made of, what each setting does to the pixels, how the engine goes about it, what the
+files hold, and what the library and the studio do. `docs/brushes.md` still says how the round tip and the six first brushes work.
 
 The studio of Procreate is the model, because it is the one that most makers of brushes know. Its handbook describes the settings but gives no
 formulas, so the formulas here are ours. Nothing was taken from the program itself: no code, no pictures, no brushes, and nothing that anybody
@@ -16,7 +16,8 @@ found out by taking it apart.
    A damaged file is refused with a reason and never brings the app down.
 3. The six first brushes paint the same pixels as before, to the bit.
 4. A stroke is the same whether it was painted ahead of the hand or not, however the reports of the hand were split up, and with GCC and Clang.
-5. A brush of 500 px paints within the time of a picture (7 ms at 144 Hz) as far as its settings allow, and how far that is has been measured.
+5. A brush of 500 px paints within the time of a picture (7 ms at 144 Hz) as far as its settings allow. `PROGRESS.md` has the times that were
+   measured.
 
 ## What a brush is
 
@@ -68,12 +69,14 @@ Most influences go by one function. `k(a, x) = 1 - a (1 - x)` for `a` from 0 to 
 there, measured along the stroke, so the gaps get narrower with a stroke that gets thinner. For a flat tip that is how wide its ellipse is along a
 line through its middle. The chance of single stamps does not count, but for their angle.
 
-- A gap below half a pixel is doubled until it is not, and then each stamp counts for so many more, so that the paint stays as dense. Where one
-  stamp is enough, the gap is just half a pixel: with light glaze, and with a solid round tip at full flow. So it is with plain brushes whose
-  spacing is 10 % or more, as the first ones always had it.
+- A gap is never below half a pixel. If the spacing asks for less, the gap is doubled until it is not, and then each stamp counts for so many
+  more, so that the paint stays as dense. Where one stamp is enough, the gap is just half a pixel: with light glaze, and with a solid round tip
+  at full flow. So it is with plain brushes whose spacing is 10 % or more, as the first ones always had it. For a brush that blends, and for a
+  tip of a single pixel, the least gap is one pixel, and nothing is doubled.
 - With a spacing of 25 % or less there is also a stamp at the very end, and a round, hard tip gets its gap halved as in `docs/brushes.md`, if its
-  stamps are all alike. Where it falls off or tapers in opacity, that goes on until a stamp is about a hundredth clearer than the one before, or
-  there would be rings. With a wider spacing the user wants to see stamps, so nothing of this happens.
+  stamps are all alike: one on each place, none that differs by chance, and no gaps that go by the speed. Where it falls off or tapers in opacity,
+  that goes on until a stamp is about a hundredth clearer than the one before, or there would be rings. With a wider spacing the user wants to see
+  stamps, so nothing of this happens.
 
 **Place.** A stamp lies `lateral_jitter · sway · W` beside the way and `linear_jitter · sway · W` along it, also by the width without the chance of
 the stamp. `count` stamps lie on each place, of which `count_jitter` leaves out some: `max(1, round(count · (1 - count_jitter · luck)))` are left.
@@ -174,8 +177,8 @@ the color stays `S / c`. A locked layer keeps its alpha. Blend modes do nothing 
 twice, so a brush without paint would make a dark streak with "Multiply".
 
 **Blending.** A brush that blends has no paint. It carries a square of the canvas along that is as large as its largest stamp, and rubs that into
-what it passes. A plain round brush does it as before, see "Blending" in `docs/brushes.md`. That needs gaps of 5 % and nothing that changes the size
-or cuts something away. Any other brush rubs with its own tip:
+what it passes. A plain round brush does it as before, see "Blending" in `docs/brushes.md`. That needs gaps of just 5 %, full flow, one stamp on each
+place, and nothing that flattens the tip, changes its size, moves its stamps or cuts something away. Any other brush rubs with its own tip:
 
 - `s` is the opacity slider times `o`. The round brush rubs that strongly with gaps of 5 % of the width, so for others it is
   `u = 1 - (1 - s)^(step / 0.05)`, with the `step` of wet paint. The slider does not count again for the stroke as a whole.
@@ -224,7 +227,8 @@ turns them into planes of numbers per tile, and `finish` paints the tile from th
 - Wet paint and blending are not like that, as each stamp takes up what the one before has left, maybe on another tile. So these stamps are laid one
   by one, each on all of its tiles, and only the tiles of one large stamp are shared out. Such a brush always has planes for colors, and needs no
   other store of paint.
-- Only `+ - · ÷ √` go into pixels, never `sin`, `exp` or `pow` of the system, which differ in the last bit between computers.
+- The loops that lay stamps and paint pixels do with `+ - · ÷ √`, which give the same bits with every compiler and on every computer. Steadying
+  the hand takes `exp`, `log`, `pow` and `hypot` of the system, which may differ in the last bit from one system to the next. So a stroke can, too.
 - A picture is read from smaller copies of itself, each half as big as the one before, from the smallest one that is not smaller than the stamp.
   Between four pixels it goes evenly, and from one copy to the next as well. If a stamp is flat, several places are read across it, and if it is
   only a few pixels large, places all over each pixel.
@@ -268,17 +272,12 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
   picture is made smaller before the next one is read. Brushes that would need more are left out, and this is told. A JPEG picture may go over its
   pixels 250 times. Most do it ten times, and ten more bytes in the file are enough for one more time.
 
-Brushes of other programs come in as near as the engine gets to how they painted there, and what is lost is told. Procreate says nowhere what its
-numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same stroke: the brush is as wide as the file
-says, and the pressure rises from a tenth to all of it in the middle and falls again. ProCraft writes such files too, but paints otherwise with some of
-the same numbers, so its files are told apart.
-
 The library is a folder, `brushfire/brushes/` in `$XDG_DATA_HOME` or `~/.local/share`. `library.json` has the sets, the order, the pinned and the last
 brushes and how the sliders stand. Each brush that the user made or changed is a `.firebrush` file of its own, named by its id. The brushes that
 come with the app are in the app, and are only written once they are changed. A file that `library.json` does not know, because somebody put it
 there, comes into a set named "Found". Files are replaced in one step, so a crash leaves the old one or the new one. A file of
-another kind, or with several brushes, is moved into `taken/` once its brushes have files of their own. What the app could not
-read, or did not write itself, is never written over or deleted: it gets another name that ends in `.kept` or `-kept.firebrush`.
+another kind, or with several brushes, is moved into `taken/` once its brushes have files of their own. A file is only written over or deleted if the
+library has all that is in it, and if nobody else has changed it since. Any other one gets a new name that ends in `.kept` or `-kept.firebrush`.
 
 Several windows of the app may save into the folder, one after the other. Before one of them writes `library.json`, it looks whether that is still the
 one it knows. If not, it reads the folder and brings both together, by the ids of the sets and the brushes: what was changed in this window
@@ -287,26 +286,55 @@ removed in one and changed in another stays. One whose recipe was changed in bot
 a list, a name or a slider that both have changed is that of the window which saves last. The list is written before the files of the brushes. So
 whoever reads the folder meanwhile knows already where the brushes will be. They keep their places in the list, also those that cannot be read.
 
+## Brushes of other programs
+
+They come in as near as the engine gets to how they painted there. The app tells what it had to leave out, and of which brushes. What it does without
+a word is in the list below the table.
+
+| | What is read | What is left out |
+| --- | --- | --- |
+| Procreate: `.brush`, `.brushset` | tip, grain, second brush, stroke, stabilization, taper, rendering, wet mix, color, dynamics, and pen | 3D materials, blending by luminance, painting behind what is there, hard pixels, a softer edge by tilt, what the twist of a pen does beside turning the tip, and what pressure or tilt do to settings that go by neither here. Several curves for the pressure become one |
+| Photoshop: `.abr` of versions 1, 2, and 6 to 10 | tip, shape dynamics, scattering, texture, second brush, color dynamics, transfer, the pressure of a pose, noise, wet edges, build-up, smoothing, and the opacity, flow, and mode of the tool | tips with bristles, tips that wear down, tips with one bit to a pixel, the paint of the Mixer Brush, the stylus wheel, and the purity of colors |
+| GIMP: `.gbr`, `.gih` | the first picture, its size, and the spacing | the other pictures, and colors |
+
+- Procreate says nowhere what its numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same
+  stroke: the brush is as wide as the file says, and the pressure rises from a tenth to all of it in the middle and falls again. ProCraft writes such
+  files too, but paints otherwise with some of the same numbers, so its files are told apart.
+- Some brushes of Procreate only name a picture that the program has itself. One of ours stands in for it, chosen by a word in the name, such as
+  "charcoal". That is told.
+- A brush of Procreate begins with at most 120 px and at least 10 % opacity, however its sliders were left. The limits of the sliders stay.
+- A taper of Procreate is a part of the whole stroke. Here it gets as long as it is there in a stroke of 500 px.
+- The attack of Procreate is not read, because a brush without any covers there like one with all of it here.
+- Whatever goes by the pressure gets the pressure of a mouse from its speed.
+- A brush that is in a Photoshop file twice comes in once.
+- Wet edges and noise of Photoshop are near, and not the same.
+
+A picture becomes a brush with that tip. If some of it can be seen through, its alpha is the tip. Otherwise the tip is what differs from the ground
+around it, so a dark blot on white paper does as well as a white one on black. In a grain, bright places let the paint through.
+
 ## The library and the studio
 
-The **Brush panel** keeps its place and its look. Its rows are the pinned brushes, at first the six that were there before, on the keys 1 to 9. A
-brush that is not pinned gets a row of its own while it is in the hand. Two new icons in its title open the library and the studio.
+The **Brush panel** keeps its place and its look. Its rows are the pinned brushes, at first the six that were there before, on the keys 1 to 9. So
+nine can be pinned. A brush that is not pinned gets a row of its own while it is in the hand. Two new icons in its title open the library and the
+studio.
 
 Two more, on the other side of the title, make the brush in the hand **erase** (Shift+E) or **blend** (U) with its own tip, grain and size. One
 of them can be on. It is a state of the app and not of the brush: the library stays as it is, and it ends when another brush is taken, a color
-is chosen or the studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed.
+is chosen or the studio is opened. The title says so meanwhile. A brush that erases or blends by itself has that icon dimmed. E takes the brush that
+erased last, or the first one of the library that does, and leads back to the brush before it.
 
 The Color panel has a **second color**, which brushes can vary toward. A small pair of swatches in its corner shows both, the first one in front.
 A click on it or `X` swaps them. Everything else on the panel, the dropper and fill take the first one. The second one begins as white.
 
 The **library** is a large panel beside it. The sets are on the left, with "Pinned" and "Recent" on top, and the brushes of the chosen one on the right,
-each with its name and a stroke that the engine painted. A click takes a brush, a double click opens it in the studio, and dragging puts it
-elsewhere or into another set. The line at the foot shows the note of the brush under the pointer, if it has one. There are a search field, and
-buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted last can be brought back until the app is closed, and so
-can every brush that came with the app at any time.
+each with its name and a stroke that the engine painted. "Recent" has the last eight that painted. A click takes a brush, a double click opens it in the
+studio, and dragging puts it elsewhere or into another set. The line at the foot shows the note of the brush under the pointer, if it has one. There are
+a search field, and buttons for a new brush, a new set, import, export, a copy, and delete. What was deleted last can be brought back until the app is
+closed, and so can every brush that came with the app at any time. A set with more than 512 brushes cannot be exported, as no file has more.
 
-Files come in with the Import button, from the command line, or by dropping them on the window. They are read beside the app, so painting goes on, and
-a note says so if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
+Files come in with the Import button, from the command line, or by dropping them on the window. A picture that is dropped on the library becomes a
+brush, and one that is dropped on the studio becomes the tip or the grain there. Files are read beside the app, so painting goes on, and a note says so
+if it takes longer than a moment. Then the brushes of all files that were picked together come in at once, but never in the middle of a
 line, a name or a question. Files that are picked meanwhile wait for their turn. If the app is closed before, nothing comes in. Brushes are exported
 beside the app as well, as they were when that was asked for. If the app is closed before their file is there, it ends once the file is written.
 
@@ -336,6 +364,9 @@ below the pad set the size, the opacity, and how hard the mouse presses there. T
 A second brush begins as a round one or as any brush of the library. Two buttons lead from the settings of one to those of the other, and only what
 counts for a second brush is shown for it.
 
+Its keys are Ctrl+Z and Ctrl+Shift+Z to undo and redo, [ and ] for the size, + and - to zoom the pad, and Ctrl+0 for 100 %. With Space held, the hand
+moves the pad. Escape closes the list that is open, or else the studio. While something is typed, all keys but Enter, Tab and Escape are for that.
+
 "Done" saves the brush the way it was on the pad, and leaves it in the hand. "Save as new" puts it beside the one that it was made from, which
 stays as it was. "Reset" leads back to how the brush came. Cancel and Escape ask first if something was changed. If the session ends in the
 middle of it, what was made of the brush is kept as a new one.
@@ -348,6 +379,16 @@ too, and so does every new brush.
 
 69 brushes in eight sets: Basics (the six), Inking, Sketching, Painting, Wet, Airbrushes, Textures and Effects. Their tips and grains are made by
 formulas of our own when they are first asked for, so there is no picture whose license could be in doubt.
+
+## Known limits
+
+- Wet paint and blending go stamp by stamp, so they are the slowest. If such a brush cannot keep up with the hand, its stroke trails behind and is
+  there a moment after the hand has let go. That happens far zoomed out, where a large brush covers a lot of the canvas.
+- A stroke like that also takes a lot of memory while it is painted: over 2 GB for one of four seconds, 500 px wide, at a zoom of 5 %.
+- At 500 px a round tip that blends leaves faint copies of edges, and the pictures of Broken color, Watercolor blots and Thrown paint can be seen to
+  repeat.
+- Flat bristle, Fan brush, Stencil shade and Wood plank knot in turns that are tighter than the brush is wide.
+- If a tip turns with the stroke and with the lean of the pen, the two turns add up.
 
 ## What is left out for now
 

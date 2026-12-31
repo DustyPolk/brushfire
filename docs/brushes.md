@@ -1,7 +1,9 @@
-# Brushes
+# The round tip and the first six brushes
 
-The brushes behave like the ones of Photoshop. This is where they leave section 7 of the specification (`docs/spec.md`)
-on purpose.
+This is about the round tip, the six brushes that the app began with, and how a line follows the hand. All other settings of a brush are in
+`docs/brush-suite.md`.
+
+The six behave like brushes of Photoshop. This is where they leave section 7 of the specification (`docs/spec.md`) on purpose.
 
 ## Where the numbers come from
 
@@ -11,7 +13,7 @@ theirs. The rest is a choice of ours, and says so.
 
 ## One way to paint
 
-Every tool sets down dabs of a round tip along the way of the hand. What differs between tools is a row in a table (`Feel`), not code.
+Each of the six sets down dabs of a round tip along the way of the hand. What differs between them is their settings (`Recipe`), not code.
 
 A dab has a place, a radius, a flow and an opacity. For each pixel it touches:
 
@@ -54,7 +56,7 @@ A solid core, and around it a shoulder that falls off as `exp(-u)`, `u = ((d - c
 
 ## Pressure
 
-- A mouse and a finger press fully, always. The speed of the hand changes nothing.
+- With these six, a mouse and a finger press fully, always. The speed of the hand changes nothing. Other brushes can make a pressure up from it.
 - A pen changes the width, the opacity or the flow of a dab, from the least of the tool's row at no pressure up to all of it.
 - A stroke begins when the pen touches, before it is pressed. As long as it stays within 3 pixels of the window and presses harder, the stroke
   begins again with that pressure, along the way it has gone. So a dot is the one of the hardest press, and a line is not thin at its start.
@@ -157,5 +159,4 @@ as it is. Strokes with a hard tip at full flow are flat and stay flat.
 
 ## Not here
 
-Tip shapes other than round, scattering, dual brush, wet edges, color dynamics, brush files (ABR), pulled string mode, and the "pencil" of
-Photoshop, which has hard pixels.
+The "pencil" of Photoshop, whose strokes have hard pixels. The edges of a brush with a threshold come closest, as they are one pixel soft.

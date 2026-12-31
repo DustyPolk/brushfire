@@ -2,7 +2,7 @@
 
 > Brushfire was first called Bloodraw, a small app written in the Blood language. This is the specification of that app, from which it was
 > built again in C++. "The present app" is the one in Blood, and names are as they were then. Brushfire has gone on since: `NOTES.md` says where
-> it does something else, and `docs/brushes.md` takes the place of section 7.
+> it does something else, and `docs/brushes.md` and `docs/brush-suite.md` take the place of section 7. Only section 23 is kept up to date.
 
 This document says everything needed to build Bloodraw again in C++ without reading its Blood source. It was written from the source at commit `1a93e94` (version 0.1.0). Where it gives a number, a text or a formula, that is what the present app uses.
 
@@ -961,7 +961,7 @@ So undo right after drawing a shape takes the shape away in one go, and for a sh
 - **`begin_shape(shape, brush, color, zoom)`**: `settle()`, then a `Live` with `Held{feel.mouse}`: a shape drawn by hand has the same pressure everywhere, also with a pen. Its stroke begins without painting anything: split the constructor in 7.5, so that its last line (the first dab or line) is a step of its own.
 - **`reshape(shape)`** while it is first dragged out: sets `now` without a way back, `stale = true`.
 - **`pull(grip, from, to, alter)`**: `shape.pull(was -> was.pulled(grip, from, to, alter))`, `stale = true`.
-- **`show_shape()`**: if `stale`, `stroke.redraw(shape.now.outline(), tool)`. Then `stroke.go_on()`, which lays a portion of it, and paints it with the last one: `history.changes++`. So a large shape takes several pictures, and is seen as it was until then. While the hand pulls it, one that was begun is brought to its end first.
+- **`show_shape()`**: if `stale`, `stroke.redraw(shape.now.outline(), tool)`, `history.changes++`.
 - **`perfect()`** (key `S`), after `lift()`:
   - With a live shape: change it to `regular()` (section 9.5). Gives true.
   - Else put down the piece. If `last` is not of the present `state` and marked layer, false. `Shape::meant(last.way, 1 / last.zoom)` (section 10); none gives false. Then `line = history.lift_last()`, and a `Live` with the brush, color, zoom and `Held` of `last`, and with `line`.
@@ -1702,7 +1702,7 @@ Drawing and pointing go by the same list of parts, each a *spot* and its box. Th
 | --- | --- | --- |
 | Brush | 4 | 56 |
 | Color, Layers, Refs | 60, 106, 152 | 46 each |
-| Size, Opacity, Smoothing (sliders) | 206, 322, 438 | 112 each |
+| Size, Opacity, Smooth (sliders) | 206, 322, 438 | 112 each |
 | New, Open, Save, Export | the last 188, less 4 at the right | 46 each |
 | Zoom, Undo, Redo | left of those with a gap of 10, or ending 4 from the right without them | 46 each |
 
@@ -1714,8 +1714,6 @@ The files are there if the window is at least `554 + 138 + 10 + 188` wide, the v
 
 | Part | Box |
 | --- | --- |
-| Erase with this brush, Blend with this brush | (4, 0, 22, 28), (26, 0, 22, 28) |
-| Studio, Library | (124, 0, 24, 28), (148, 0, 24, 28) |
 | Tool 1 to 6 | (0, 28 + 25 i, 200, 25) |
 | Freehand, Line, Rectangle, Ellipse, Triangle, Fill, Select | (200/7 i, 178, 200/7, 28) |
 
@@ -1724,7 +1722,6 @@ The files are there if the window is at least `554 + 138 + 10 + 188` wide, the v
 | Part | Box |
 | --- | --- |
 | Wheel | middle (100, 122), ring from 73 to 86, corners at 69 |
-| The pair of the two colors | (3, 31, 30, 30), which the ring of the wheel leaves free |
 | Eraser, Dropper | (4, 184, 26, 26), (170, 184, 26, 26) |
 | 16 swatches | (7 + 23.5 (i mod 8), 217 + 23.5 (i / 8), 21.5, 21.5) |
 | 8 recent colors | the same from y 273 |
@@ -1774,9 +1771,6 @@ Swatches: `000000 3b3b3b 7a7a7a b8b8b8 ffffff 6b3f22 b97a4a f0c49a` and `b01218 
 - **Percent** beside the opacity slider: size 11.5, middle at x 172, y 47.
 - **Draw modes**: icons 18 big with lines of 1.9; the one that is on has a chosen box 4 from the sides and 3 from the top, others under the pointer white with 12%.
 - **Eraser and Dropper** on the Color panel: icons 18 big, 4 from the corner of their part, lines of 1.9. The part is a box of radius 3: chosen color while the eraser is the tool or a color is being picked, else white with 12% under the pointer.
-- **The two colors** on the Color panel: two squares of 20 with a rim 1.5 wide of the panel's color and a white frame of 45%, 90% under the pointer. The first color is in front, at (5, 33), and the second one behind it, at (12, 40). Under the pointer the title says `Swap the two colors (X)`.
-- **Erase and blend** in the title of the Brush panel: icons 15 big with lines of 2.1, soft. The one that is on has a box in the chosen color and is white, and the title says `Erasing` or `Blending` instead of `Brush`. A brush that does that by itself has the icon at 35%.
-- **Words for the icons in the title** of the Brush panel, also for the studio and the library: on a strip (4, 31, 192, 21) of `202020`, over the first row, size 11.5. They are `Erase with this brush (Shift+E)`, `Stop erasing (Shift+E)`, `This brush erases already`, the same for blending with `(U)`, `Change the brush (Ctrl+B)`, `Open the library (Shift+B)` and `Close the library (Shift+B)`.
 - **Swatches**: radius 2 with a white frame of 22%, 85% under the pointer. The present color has a white frame 2 wide and inside it a black one 1 wide with 60%. Empty places for recent colors are a frame of 10%. A line at y 268 divides the two groups.
 - **Markers on the wheel**: a circle of radius 5.5, black 3.2 wide with 55%, and in it white 1.6 wide.
 - **Question**: title of size 15 at (16, 36), cut to 352. For leaving, below it at (16, 62) in soft, size 12.5: `If you don't, what you have drawn since is lost.` For exporting, a box of 16×16 at (16, 55), radius 3, in the chosen color if it is ticked, else white with 12%, or 22% under the pointer; in it the Tick, 14 big at (17, 56), line 2.8; the text at (41, 67.5), size 12.5, with 85%, or 100% under the pointer. The first answer has the chosen color, the others `555555`; radius 4, text of size 12.5, 20.5 below the top, and white with 12% over it under the pointer.
@@ -1786,7 +1780,7 @@ Swatches: `000000 3b3b3b 7a7a7a b8b8b8 ffffff 6b3f22 b97a4a f0c49a` and `b01218 
 
 | Where | Text |
 | --- | --- |
-| Bar | tool name (with Fill: `Fill`, or `Clear` with the eraser; with Select: `Select`), `Color`, `Layers`, `Refs`, `40 px`, `45%`, `Smoothing 25%`, `100%` or the turn such as `15°`, `Undo`, `Redo`, `New`, `Open`, `Save`, `Export` |
+| Bar | tool name (with Fill: `Fill`, or `Clear` with the eraser; with Select: `Select`), `Color`, `Layers`, `Refs`, `40 px`, `45%`, `Smooth 25%`, `100%` or the turn such as `15°`, `Undo`, `Redo`, `New`, `Open`, `Save`, `Export` |
 | Name in the bar | the name, with ` *` if unsaved, size 12 in soft, cut to the free width less 24, in the middle of that, at y 28 |
 | Titles | `Brush`, `Color`, `Layers`, `References` |
 | Layers | `Multiply`, `Merge down` |
@@ -1794,7 +1788,7 @@ Swatches: `000000 3b3b3b 7a7a7a b8b8b8 ffffff 6b3f22 b97a4a f0c49a` and `b01218 
 | Question on leaving | `Save the changes to NAME?`; `Save`, `Don't save`, `Cancel` |
 | Question on export | `What should be in the picture?`; `Leave out the white paper`; `Everything`, `Choose an area`, `Cancel` |
 
-The Brush button shows the icon of the draw mode, or for freehand a brush, an eraser or a finger that smears, by what the brush does now. The Zoom button shows a mirror while the view is mirrored.
+The Brush button shows the icon of the draw mode, or for freehand a brush or an eraser. The Zoom button shows a mirror while the view is mirrored.
 
 ### 18.4 Brush samples
 
@@ -1912,8 +1906,6 @@ New shapes are made in the turned view: turn both places by `−lean`, make the 
 
 - **Tool**: `use_tool(i)`. The eraser sets the draw mode to Free. Any tool leaves Fill and Select for Free, but keeps a shape mode.
 - **Eraser** button and `E`: to the eraser, or back to `former`.
-- **Erase or blend with this brush** (the icons, Shift+`E`, `U`): the brush goes to the drawing as it is, but it erases or blends. It is a state of the app: nothing of it is saved. One of the two can be on. It ends with the same icon or key, when another brush is taken, or when the studio is opened. A brush that does it by itself is left alone, and a note says so. Turning it on ends Select, and blending ends Fill too. Fill clears while erasing is on.
-- **The two colors**: the first one is what the wheel, the swatches and the dropper change, and what is painted with. The second one is what brushes can vary toward. It begins as white. A click on the pair or `X` swaps them. Neither is kept between sessions.
 - **Choosing a color** goes back to `painter` if the tool takes no color, and keeps the draw mode.
 - **Sizes** go from 1 to 500 on a logarithmic slider: `round(exp(t ln 500))`. Opacity is a whole percent, at least 1%. The other sliders are whole percents.
 - **Row of a layer**: marks it. A second press within 400 ms names it.
@@ -1938,8 +1930,6 @@ A key is its character without Shift, or a code of SDL. Keys marked with ↻ als
 | --- | --- |
 | `1` to `6` | Ink, Pencil, Marker, Airbrush, Eraser, Blend |
 | `E` | eraser, and back |
-| Shift+`E`, `U` | erase or blend with the brush in the hand, and no longer; see 19.5 |
-| `X` | swaps the two colors |
 | `[` `]` ↻ | size by a step of 1.15; with Shift smoothing by 5% |
 | `N` `R` `O` `T` `G` `M` | line, rectangle, ellipse, triangle, fill, select; again: freehand |
 | `S` | makes the last stroke or the shape perfect. The hand lets go of a stroke, shape, handle or reference first, and no reference is selected |
@@ -2185,22 +2175,18 @@ tilt = atan(hypot(tan(x), tan(y)));                                             
 
 ```cpp
 while (!over) {
-    uint64_t before = std::exchange(asked, SDL_GetTicksNS());
-    read_events(before, asked);                        // into SDL's queue, with the right times
-    if (!something_waits() && !app.drawing.is_behind()) SDL_WaitEventTimeout(nullptr, patience()), asked = SDL_GetTicksNS();
-    bool stale = something_waits() || app.is_busy();
-    // All of them, before the next picture. After 30 ms the rest stays in line, and `known` is the time of the last one that was taken.
-    take_events();
+    SDL_Event e;
+    bool some = SDL_WaitEventTimeout(&e, patience());
+    bool stale = some || app.is_busy();
+    for (; some; some = SDL_PollEvent(&e)) take(e);    // all of them, before the next picture
     if (over) break;
     bool noted = !app.note.empty(), away = app.away;
     attend_picker();                                   // its answer, and what the app wishes for
-    app.tick(known);                                   // whether the hand has moved on since then is not known yet
+    app.tick(SDL_GetTicksNS());
     if (stale || noted || !app.note.empty() || app.away != away) show();
     keep_copy();                                       // section 16
 }
 ```
-
-On X11 SDL tells when it read an event, not when that happened. After a picture that took long, the hand would seem to have jumped, and a line that is steadied would cut its corners. So `spread()` in `input` sets the times right: nothing can have happened after SDL was asked, and what says so is spread evenly over the time since SDL was asked before. Wayland tells the times, and they stay.
 
 `is_busy()`: a stroke is being drawn, or a layer is carried past the end of the list. `patience()` in ms:
 
@@ -2285,7 +2271,7 @@ One on each line, words separated by blanks. Empty lines and lines that begin wi
 | `leave FILE` | ends like the session does, then dumps |
 | `clock` | writes to the error output how many pictures there were since the last one, their mean and longest time, the wish, whether the drawing is unsaved, and the note |
 
-These came later, for the trailer (`tools/trailer.py`). They reach into the app where a hand would need the panels, so they do not test those:
+These came later, for the trailer (`tools/trailer.py`) and for brushes. They reach into the app where a hand would need the panels, so they do not test those:
 
 | Command | Does |
 | --- | --- |
@@ -2294,7 +2280,7 @@ These came later, for the trailer (`tools/trailer.py`). They reach into the app 
 | `corner N` | the pointer goes to a corner of the box around what is taken up, 0 to 3 |
 | `gone` | the pointer is outside of the window |
 | `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
-| `brush TOOL SIZE OPACITY SMOOTH HARD FLOW` | takes a tool, 1 to 6 like the keys, and sets it |
+| `brush BRUSH SIZE OPACITY SMOOTH HARD FLOW` | takes a brush, by its id in the library or, like the keys, by its number among the pinned ones, and sets its sliders |
 | `library FOLDER` | the brushes come from this folder and are kept there. Without it, no script reads or writes any |
 | `import FILE…` | brushes from these files, as if they had been picked. The script goes on once they are in |
 | `pack FILE` | exports the brush or the set whose button for that was clicked last, as if this had been picked |

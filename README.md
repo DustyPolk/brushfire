@@ -4,8 +4,11 @@ A small, fast drawing and painting app for Linux, on a canvas that has no edges.
 
 [![A burning hillside under a full moon, painted in Brushfire from the first stroke to the last](docs/trailer.webp)](docs/trailer.mp4)
 
-- **Brushes:** Ink, Pencil, Marker, Airbrush, Eraser and Blend, from 1 to 500 pixels wide. They follow the pressure and the tilt of a pen,
-  and smooth the way of the hand as much as you like.
+- **Brushes:** 69 of them in eight sets, for inking, sketching, painting, wet paint, spraying, textures and effects, from 1 to 500 pixels wide.
+  They follow the pressure and the tilt of a pen, many make up a pressure from the speed of a mouse, and all smooth the way of the hand as much as
+  you like.
+- **Brushes of your own:** a library to sort them, and a studio with about a hundred settings and a pad that shows at once what each one does.
+  Brushes of Procreate, Photoshop and GIMP can be imported.
 - **Layers** with opacity, Normal and Multiply, alpha lock and clipping masks.
 - **Areas:** draw around something, and paint only goes in there. What is inside can be moved, resized and turned.
 - **Shapes and fill:** lines, rectangles, ellipses and triangles that can still be changed, a stroke that turns into a clean shape, and a fill
@@ -29,6 +32,24 @@ Then:
     build/release/brushfire [FILE...]
 
 A file can be a drawing, or one with brushes, which are put into the library.
+
+## Brushes
+
+Shift + `B` opens the library. A click takes a brush, and a double click opens it in the studio. To make one of your own:
+
+1. Click **New brush** in the library. The studio opens with a round brush.
+2. Choose a section on the left, and move its sliders. The strokes on the pad change with them, and you can paint on it yourself. The line below the
+   settings says what the one under the pointer does.
+3. For another tip, choose **Shape** and click the picture of the tip. It can come from the list, from a picture file, or from what is painted on
+   the marked layer.
+4. Click the name at the top to change it, and then **Done**. The brush is in the library and in your hand.
+
+To bring in brushes of other programs, click **Import** in the library, or drop the files on the window: `.brush` and `.brushset` of Procreate, `.abr`
+of Photoshop, `.gbr` and `.gih` of GIMP. They paint much like there, but not the same, and the app says what it had to leave out. A picture that is
+dropped on the library becomes a brush as well.
+
+A mouse has no pressure, but a brush can make one up from its speed: slow strokes press hard, and fast ones lightly. That is **From a mouse** in the
+section **Pen** of the studio. Most brushes that go by the pressure have it on. The first six do not.
 
 ## Keys
 
@@ -79,7 +100,8 @@ whole set as a `.firebrush` file.
 window. `src/drive` runs the app by a script, without a screen: see `scripts/`. `src/bench` tells how long the engine takes for stamps and tiles.
 
 - `docs/spec.md` says in full how the app works, and `NOTES.md` where it does something else by now.
-- `docs/brushes.md` explains the brushes.
+- `docs/brush-suite.md` says what a brush is made of, what each setting does, and how the library, the studio and the files of brushes work.
+- `docs/brushes.md` explains the round tip and the first six brushes.
 - `PROGRESS.md` tells what was checked and how, and what is open.
 - `tools/trailer.py` paints and films the trailer above.
 - `packaging/appimage.sh` makes an AppImage, which is one file that runs on Debian 12, Ubuntu 24.04 and what is newer. It says how to start it.
