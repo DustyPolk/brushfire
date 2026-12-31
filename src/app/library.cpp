@@ -339,7 +339,7 @@ void App::take_found() {
 
 void App::end_typing(bool keep) {
     const Browse::Types was = std::exchange(browse.types, Browse::Types::Nothing);
-    const std::string name = line.trimmed();
+    const std::string name = trimmed(line.text);
     if (was == Browse::Types::Search && !keep) browse.search = {};
     if (!keep || name.empty()) return;
     if (was == Browse::Types::BrushName) library.rename(browse.named, name);

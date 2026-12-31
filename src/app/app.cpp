@@ -480,7 +480,7 @@ void App::write(std::string_view text) {
 void App::end_naming(bool keep) {
     end_typing(keep);
     const auto id = std::exchange(naming, std::nullopt);
-    if (const std::string name = line.trimmed(); id && keep && !name.empty()) drawing.rename_layer(*id, name);
+    if (const std::string name = trimmed(line.text); id && keep && !name.empty()) drawing.rename_layer(*id, name);
 }
 
 // Puts the layer that the hand carries where the hand is.
