@@ -6,6 +6,7 @@
 #include <functional>
 #include <set>
 
+#include "files/format.hpp"
 #include "files/json.hpp"
 
 namespace files {
@@ -122,15 +123,6 @@ void set_sliders(paint::Brush& brush, const Json* from) {
     }
 }
 
-bool is_brush_file(const fs::path& path) {
-    std::string ending = path.extension().string();
-    for (char& c : ending)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    for (const char* known : {".firebrush", ".brush", ".brushset", ".abr", ".gbr", ".gih"})
-        if (ending == known) return true;
-    return false;
-}
-
 paint::Make make_of(paint::Recipe recipe) { return std::make_shared<const paint::Recipe>(std::move(recipe)); }
 
 }  // namespace
@@ -183,7 +175,7 @@ Shelf::Loaded Shelf::load(const std::vector<Library::Shipped>& shipped) {
     for (fs::directory_iterator it(folder_, e), end; !e && it != end; it.increment(e)) {
         const std::string name = it->path().filename().string();
         std::error_code ignored;
-        if (name[0] != '.' && is_brush_file(it->path()) && !it->is_directory(ignored)) names.push_back(name);
+        if (name[0] != '.' && has_ending(name, BRUSH_ENDINGS) && !it->is_directory(ignored)) names.push_back(name);
     }
     if (e && e != std::errc::no_such_file_or_directory) fault(folder_, e.message());
     std::sort(names.begin(), names.end());

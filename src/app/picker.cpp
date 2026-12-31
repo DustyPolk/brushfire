@@ -71,15 +71,24 @@ std::vector<std::string> picker_words(Picking what, const std::string& start) {
     }
     // The picker shows the folder that the last part of a path is in. Behind a folder that is a blank, which no file is called.
     if (!start.empty()) out.push_back("--filename=" + start + (start.back() == '/' ? " " : ""));
-    const std::string images = "*.png *.jpg *.jpeg *.webp *.bmp *.gif *.qoi *.ppm";
+    // Other programs often write their endings in capitals.
+    auto filter = [](const std::vector<std::string>& endings) {
+        std::string out;
+        for (std::string e : endings) {
+            out += " *" + e;
+            for (char& c : e) c = c >= 'a' && c <= 'z' ? char(c - 'a' + 'A') : c;
+            out += " *" + e;
+        }
+        return out;
+    };
+    const std::string images = filter(files::PICTURE_ENDINGS);
     switch (what) {
         case Picking::Export: out.push_back("--file-filter=PNG pictures | *.png"); break;
         case Picking::Picture:
-        case Picking::Ref: out.push_back("--file-filter=Images | " + images); break;
+        case Picking::Ref: out.push_back("--file-filter=Images |" + images); break;
         case Picking::ImportBrushes:
-            // Other programs often write their endings in capitals.
-            out.push_back("--file-filter=Brushes | *" + files::BRUSH_ENDING + " *.brush *.brushset *.abr *.ABR *.gbr *.GBR *.gih *.GIH");
-            out.push_back("--file-filter=Pictures to make brushes of | " + images);
+            out.push_back("--file-filter=Brushes |" + filter(files::BRUSH_ENDINGS));
+            out.push_back("--file-filter=Pictures to make brushes of |" + images);
             break;
         case Picking::ExportBrushes: out.push_back("--file-filter=Brushfire brushes | *" + files::BRUSH_ENDING); break;
         default: out.push_back("--file-filter=Brushfire drawings | *" + files::ENDING + " *" + files::OLD_ENDING); break;

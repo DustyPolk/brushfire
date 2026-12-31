@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "doctest.h"
+#include "files/letters.hpp"
 #include "samples.hpp"
 
 using namespace samples;

@@ -11,6 +11,7 @@
 
 #include "files/brushes.hpp"
 #include "files/format.hpp"
+#include "files/letters.hpp"
 #include "files/lost.hpp"
 #include "files/plist.hpp"
 #include "files/zip.hpp"

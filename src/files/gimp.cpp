@@ -7,6 +7,7 @@
 #include "files/big_endian.hpp"
 #include "files/brushes.hpp"
 #include "files/format.hpp"
+#include "files/letters.hpp"
 
 namespace files {
 

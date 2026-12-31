@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <set>
 
+#include "files/letters.hpp"
+
 namespace files {
 
 using namespace paint;

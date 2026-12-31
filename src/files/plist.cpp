@@ -3,7 +3,7 @@
 #include <bit>
 #include <charconv>
 
-#include "files/format.hpp"
+#include "files/letters.hpp"
 
 namespace files {
 
@@ -25,17 +25,6 @@ public:
 private:
     uint64_t left_ = MOST_ROOM;
 };
-
-void put_letter(std::string& to, uint32_t c) {
-    if (c > 0x10ffff || (c >= 0xd800 && c < 0xe000)) c = 0xfffd;  // no letter, or half of one
-    if (c < 0x80) {
-        to += char(c);
-        return;
-    }
-    const int more = c < 0x800 ? 1 : c < 0x10000 ? 2 : 3;
-    to += char((0xff00 >> (more + 1) & 0xff) | (c >> (6 * more)));
-    for (int i = more - 1; i >= 0; i--) to += char(0x80 | (c >> (6 * i) & 0x3f));
-}
 
 // The binary kind. A table near its end says where each object starts, and objects name what is in them by the numbers of
 // that table.

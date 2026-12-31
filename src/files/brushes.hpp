@@ -13,6 +13,8 @@
 namespace files {
 
 inline const std::string BRUSH_ENDING = ".firebrush";
+// All files that brushes can be taken from, besides pictures.
+inline const std::vector<std::string> BRUSH_ENDINGS{BRUSH_ENDING, ".brush", ".brushset", ".abr", ".gbr", ".gih"};
 
 struct Kept {
     paint::Recipe recipe;

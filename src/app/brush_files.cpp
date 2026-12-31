@@ -1,24 +1,16 @@
 #include "app/brush_files.hpp"
 
 #include <algorithm>
-#include <array>
 #include <filesystem>
 
 #include "app/faults.hpp"
+#include "files/format.hpp"
 
 namespace app {
 
 namespace {
 
 constexpr const char* FOR_SINGLES = "Imported";  // the set for brushes that come alone, unless another one is open
-
-template <size_t N>
-bool ends_with_one_of(std::string_view path, const std::array<const char*, N>& endings) {
-    std::string low(path);
-    for (char& c : low)
-        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-    return std::any_of(endings.begin(), endings.end(), [&](const char* e) { return low.ends_with(e); });
-}
 
 std::string quoted(const std::string& name) { return "“" + name + "”"; }
 
@@ -41,12 +33,8 @@ std::string set_for_singles(App& app) {
 
 }  // namespace
 
-bool is_brush_file(std::string_view path) {
-    return ends_with_one_of(path, std::array{files::BRUSH_ENDING.c_str(), ".brush", ".brushset", ".abr", ".gbr", ".gih"});
-}
-bool is_picture_file(std::string_view path) {
-    return ends_with_one_of(path, std::array{".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".qoi", ".ppm"});
-}
+bool is_brush_file(std::string_view path) { return files::has_ending(path, files::BRUSH_ENDINGS); }
+bool is_picture_file(std::string_view path) { return files::has_ending(path, files::PICTURE_ENDINGS); }
 
 void take_in(App& app, const files::Box& box, const std::string& file, Imported& so_far) {
     if (box.brushes.empty()) throw files::BadFile("there are no brushes in it");

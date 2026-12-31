@@ -9,6 +9,8 @@
 
 namespace files {
 
+inline const std::vector<std::string> PICTURE_ENDINGS{".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".qoi", ".ppm"};
+
 struct Image {
     uint32_t w = 0, h = 0;
     Bytes pixels;  // straight RGBA, row by row

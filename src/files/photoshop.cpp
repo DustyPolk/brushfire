@@ -16,6 +16,7 @@
 
 #include "files/big_endian.hpp"
 #include "files/brushes.hpp"
+#include "files/letters.hpp"
 #include "files/lost.hpp"
 
 namespace files {
@@ -33,25 +34,6 @@ constexpr int DEEPEST = 32;               // how far lists and branches go into 
 [[noreturn]] void damaged() { throw BadFile("it is damaged"); }
 
 std::string letters(std::span<const uint8_t> s) { return {s.begin(), s.end()}; }
-
-void put_letter(std::string& to, uint32_t c) {
-    auto more = [&](int bits) { to += char(0x80 | (c >> bits & 0x3f)); };
-    if (c < 0x80) {
-        to += char(c);
-    } else if (c < 0x800) {
-        to += char(0xc0 | c >> 6);
-        more(0);
-    } else if (c < 0x10000) {
-        to += char(0xe0 | c >> 12);
-        more(6);
-        more(0);
-    } else {
-        to += char(0xf0 | c >> 18);
-        more(12);
-        more(6);
-        more(0);
-    }
-}
 
 // Text in UTF-16. A zero ends it.
 std::string text_in(BigEndian& in) {

@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "files/disk.hpp"
+#include "files/letters.hpp"
 
 namespace files {
 
@@ -13,31 +14,6 @@ namespace {
 
 constexpr int MOST_DEEP = 64;
 constexpr std::string_view UNKNOWN = "\xef\xbf\xbd";  // U+FFFD, which stands for what cannot be read
-
-// How many bytes the letter at the start of this has in UTF-8, or 0 if it is none.
-size_t letter(std::string_view text) {
-    const auto byte = [&](size_t i) { return i < text.size() ? uint8_t(text[i]) : 0u; };
-    const unsigned a = byte(0);
-    if (!text.empty() && a < 0x80) return 1;
-    const size_t n = a >= 0xc2 && a <= 0xdf ? 2 : a >= 0xe0 && a <= 0xef ? 3 : a >= 0xf0 && a <= 0xf4 ? 4 : 0;
-    if (n == 0) return 0;
-    // The second byte keeps out what is written too long, halves of surrogate pairs, and what is beyond the last letter.
-    const unsigned least = a == 0xe0 ? 0xa0 : a == 0xf0 ? 0x90 : 0x80, most = a == 0xed ? 0x9f : a == 0xf4 ? 0x8f : 0xbf;
-    if (byte(1) < least || byte(1) > most) return 0;
-    for (size_t i = 2; i < n; i++)
-        if ((byte(i) & 0xc0) != 0x80) return 0;
-    return n;
-}
-
-void put_letter(std::string& to, uint32_t c) {
-    if (c < 0x80) {
-        to += char(c);
-        return;
-    }
-    const int more = c < 0x800 ? 1 : c < 0x10000 ? 2 : 3;
-    to += char((0xff00 >> (more + 1) & 0xff) | (c >> (6 * more)));
-    for (int i = more - 1; i >= 0; i--) to += char(0x80 | (c >> (6 * i) & 0x3f));
-}
 
 class Reader {
 public:
@@ -161,7 +137,7 @@ private:
                 escaped(out);
                 continue;
             }
-            const size_t n = letter(text_.substr(at_));
+            const size_t n = letter(bytes_of(text_.substr(at_)));
             if (n == 0 || uint8_t(next()) < 0x20) damaged();
             out += text_.substr(at_, n);
             at_ += n;
@@ -197,7 +173,7 @@ void write_string(std::string& to, std::string_view text) {
     to += '"';
     for (size_t i = 0; i < text.size();) {
         const char c = text[i];
-        const size_t n = letter(text.substr(i));
+        const size_t n = letter(bytes_of(text.substr(i)));
         if (c == '"' || c == '\\') to += '\\', to += c;
         else if (c == '\n') to += "\\n";
         else if (c == '\t') to += "\\t";
