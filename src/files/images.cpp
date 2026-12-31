@@ -22,6 +22,7 @@ extern thread_local size_t stb_most;  // see stb.cpp
 namespace {
 
 constexpr uint64_t MOST_PIXELS = 32'000'000, LONGEST = 1 << 24;  // stb_image reads no longer side
+constexpr size_t MOST_SCANS = 250;
 
 enum class Kind { Png, Jpeg, Gif, Bmp, Ppm, Webp, Qoi, Unknown };
 
@@ -64,6 +65,20 @@ Image decode_stb(std::span<const uint8_t> b) {
     if (px && (dw != w || dh != h)) damaged();
     take_pixels(out, px.get());
     return out;
+}
+
+// How often a JPEG file goes over its pixels, to make them finer. Most do so ten times at most. But ten bytes are enough for it, so a small
+// file could keep the program busy for hours.
+size_t scans_in(std::span<const uint8_t> b) {
+    size_t scans = 0;
+    for (size_t at = 2; at + 4 <= b.size();) {
+        const uint8_t kind = b[at + 1];
+        if (b[at] != 0xff || kind == 0xff) at++;                               // pixels, or a gap
+        else if (kind <= 0x01 || (kind >= 0xd0 && kind <= 0xd7)) at += 2;      // a mark among them
+        else if (kind == 0xd9) break;                                          // the end. Some phones put a video behind it
+        else scans += kind == 0xda, at += 2 + (size_t(b[at + 2]) << 8 | b[at + 3]);
+    }
+    return scans;
 }
 
 Image decode_qoi(std::span<const uint8_t> b) {
@@ -185,7 +200,7 @@ bool write_png(png_structp png, png_infop info, uint32_t w, uint32_t h, const ui
 Decoded decode_image(std::span<const uint8_t> bytes) {
     const Kind kind = kind_of(bytes);
     if (kind == Kind::Unknown) throw BadFile("the image format is not supported");
-    if (bytes.size() > INT_MAX) damaged();
+    if (bytes.size() > INT_MAX || (kind == Kind::Jpeg && scans_in(bytes) > MOST_SCANS)) damaged();
     Decoded out;
     out.image = kind == Kind::Webp  ? decode_webp(bytes)
                 : kind == Kind::Qoi ? decode_qoi(bytes)

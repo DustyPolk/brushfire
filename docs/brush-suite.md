@@ -258,7 +258,8 @@ A `.firebrush` file is a ZIP file with `brushes.json` and gray PNG files in `pic
   far as it has rows.
   The tip of a brush of another program, or one from a picture, has at most 1024 px a side, as no stamp is wider than 500 px. In files of
   Procreate 512 MB may be unpacked, and what stays of the pictures may take 512 MB. In files of Photoshop only what stays counts, up to 256 MB, as each
-  picture is made smaller before the next one is read. Brushes that would need more are left out, and this is told.
+  picture is made smaller before the next one is read. Brushes that would need more are left out, and this is told. A JPEG picture may go over its
+  pixels 250 times. Most do it ten times, and ten more bytes in the file are enough for one more time.
 
 Brushes of other programs come in as near as the engine gets to how they painted there, and what is lost is told. Procreate says nowhere what its
 numbers mean. So they were measured on the pictures of a stroke that lie in such files. It is always the same stroke: the brush is as wide as the file
