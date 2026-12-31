@@ -135,8 +135,8 @@ TEST_CASE("a tip is as big as its square allows, never cut off, and has its weig
 }
 
 TEST_CASE("flat tips stand upright, because a stroke goes to the right in the picture of a tip") {
-    for (const std::string what : {"flat-nib", "oval-nib", "charcoal", "pastel", "flat-bristles", "fan", "dry-brush", "palette-knife", "oval-bristles",
-                                   "wash", "stencil"}) {
+    for (const std::string what : {"flat-nib", "oval-nib", "charcoal", "pastel", "flat-bristles", "fan", "dry-brush", "palette-knife",
+                                   "oval-bristles", "wash", "stencil"}) {
         const std::string key = "tip-" + what;
         CAPTURE(key);
         const Box b = box_of(*source_of(key));
