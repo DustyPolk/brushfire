@@ -2271,7 +2271,7 @@ One on each line, words separated by blanks. Empty lines and lines that begin wi
 | `leave FILE` | ends like the session does, then dumps |
 | `clock` | writes to the error output how many pictures there were since the last one, their mean and longest time, the wish, whether the drawing is unsaved, and the note |
 
-These came later, for the trailer (`tools/trailer.py`) and for brushes. They reach into the app where a hand would need the panels, so they do not test those:
+These came later, for the trailers (`tools/trailer.py` and `tools/portrait.py`) and for brushes. They reach into the app where a hand would need the panels, so they do not test those:
 
 | Command | Does |
 | --- | --- |
@@ -2279,6 +2279,7 @@ These came later, for the trailer (`tools/trailer.py`) and for brushes. They rea
 | `by DX DY` | the pointer goes on by some px |
 | `corner N` | the pointer goes to a corner of the box around what is taken up, 0 to 3 |
 | `gone` | the pointer is outside of the window |
+| `quick on`, `quick off` | from now on, the window is only drawn for `shot` and `film`. The app takes its events and ticks as before, so the drawing is the same, but a script with many strokes is much faster |
 | `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
 | `brush BRUSH SIZE OPACITY SMOOTH HARD FLOW` | takes a brush, by its id in the library or, like the keys, by its number among the pinned ones, and sets its sliders |
 | `library FOLDER` | the brushes come from this folder and are kept there. Without it, no script reads or writes any |

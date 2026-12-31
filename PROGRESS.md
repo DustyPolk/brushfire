@@ -127,6 +127,8 @@ What it does is in `docs/brush-suite.md`, and how the rest of the app has change
 - 828 exported brushes came back the same. Brushes of Procreate were compared with the pictures that lie in their files: they are near, not equal.
 - GCC and Clang paint the same pixels with all 102 brushes: 2754 strokes and 1836 shapes.
 - A library that was saved before there was metal, stone and nature has these sets below its own, and what was pinned still is.
+- With `quick on`, the script driver skips the pictures that nobody asked for. The drawing and the window at the end are the same without it, in 8
+  made-up scripts with 15 brushes.
 - The sets Metal, Stone and Nature came last, with light and shade. After them the test cases, the 6000 drawings, the pixels of both compilers,
   the speed and the old library were checked again. The 160 scripts, the reviews, and the checks of saving and of damaged files are older.
 

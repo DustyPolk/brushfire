@@ -127,11 +127,13 @@ private:
     void dump(const std::string& path) { files::save(d_.app.drawing, d_.app.upright(), path); }
     [[noreturn]] void leave(const std::string& path);
     void tell();
+    void listen();
     void turn();
     void frame();
 
     Desk d_;
     uint64_t now_ = 1'000'000'000, drawn_ = 1'000'000'000;  // and when the last picture was drawn
+    bool quick_ = false;  // draws the window only for `film` and `shot`
     double x_ = 0, y_ = 0;
     bool pen_ = false, eraser_ = false;
     double tilt_ = 0;  // of the pen to the right, in degrees
@@ -160,6 +162,7 @@ void Driver::act(const Words& words) {
         }
     } else if (what == "shot") shot(name_in(words));
     else if (what == "film") film();
+    else if (what == "quick") quick_ = name_in(words) != "off";
     else if (what == "at") {
         const paint::Point p = d_.app.camera.to_window(number(words, 1), number(words, 2));
         go(p.x, p.y, words.size() > 3 ? number(words, 3) : 0);
@@ -391,15 +394,25 @@ void Driver::leave(const std::string& path) {
     std::_Exit(0);
 }
 
-// One picture, as the app makes it.
-void Driver::turn() {
+// What the app does before every picture.
+void Driver::listen() {
     for (SDL_Event e; SDL_PollEvent(&e);) d_.take(e);
     d_.app.tick(now_);
+}
+
+// One picture, as the app makes it.
+void Driver::turn() {
+    listen();
     d_.view.draw(d_.app);
 }
 
 // The same, shown, and how long that took.
 void Driver::frame() {
+    if (quick_) {
+        listen();
+        drawn_ = now_;
+        return;
+    }
     const uint64_t start = SDL_GetTicksNS();
     turn();
     d_.view.present();
