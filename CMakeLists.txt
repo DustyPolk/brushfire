@@ -80,6 +80,10 @@ install(FILES packaging/brushfire.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons
 add_executable(drive src/drive/main.cpp)
 target_link_libraries(drive PRIVATE shell)
 
+# How long the engine takes for stamps and tiles.
+add_executable(bench src/bench/main.cpp)
+target_link_libraries(bench PRIVATE paint)
+
 enable_testing()
 add_test(NAME borders COMMAND ${CMAKE_SOURCE_DIR}/tests/borders.sh ${CMAKE_SOURCE_DIR}/src)
 

@@ -74,7 +74,7 @@ whole set as a `.firebrush` file.
     ./check.sh          all tests with GCC, Clang and the sanitizers
 
 `src/paint` is the engine and depends on nothing. `src/files` reads and writes, `src/look` draws the panels, and `src/app` is the app with its
-window. `src/drive` runs the app by a script, without a screen: see `scripts/`.
+window. `src/drive` runs the app by a script, without a screen: see `scripts/`. `src/bench` tells how long the engine takes for stamps and tiles.
 
 - `docs/spec.md` says in full how the app works, and `NOTES.md` where it does something else by now.
 - `docs/brushes.md` explains the brushes.

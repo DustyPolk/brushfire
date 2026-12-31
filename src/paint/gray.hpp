@@ -54,8 +54,9 @@ public:
     const Copies& tip() const;
     // For a grain: it goes on and on without a seam, and each side is 2^n texels long.
     const Copies& grain() const;
-    // How deep inside of the tip each place is: nothing at its outline and outside, and full where it is farthest from
-    // that. For the edges of wet and burnt strokes. It lies like `tip()`, but has fewer texels.
+    // How deep inside of the tip each place is: nothing where there is no paint, and full where that is farthest. The less
+    // paint a place has, the nearer it is to none, so this goes evenly down to the end of a soft tip as well. For the edges
+    // of wet and burnt strokes. It lies like `tip()`, but has fewer texels.
     const Copies& depth() const;
     // How far the picture reaches from its middle, as a part of half its longer side: 1 for a disc that touches the
     // sides. The ring around the pointer goes by this.
