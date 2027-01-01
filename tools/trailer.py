@@ -522,17 +522,26 @@ def paint_name(f):
 
 # Out of the script and into a file
 
+# What plays a film takes its colors for those of bt709. They must be made that way as well, or reds turn to orange.
+COLORS = ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]
+
+
+def film_colors(pixels):
+    """The step for FFmpeg from the colors of the screen to those of a film."""
+    return f"scale=out_color_matrix=bt709:out_range=tv,format={pixels}"
+
+
 def run(*command, **more):
     subprocess.run(list(map(str, command)), check=True, **more)
 
 
 def shoot(f, folder):
-    """The bare window: raw.mkv."""
+    """The bare window without any loss: raw.mkv."""
     (folder / "script.txt").write_text("\n".join(f.lines) + "\n")
     env = dict(os.environ, SDL_VIDEODRIVER="offscreen", HOME=str(folder))
     drive = subprocess.Popen([DRIVE, "script.txt"], cwd=folder, env=env, stdout=subprocess.PIPE)
     run("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", FPS, "-i", "-",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", 12, "-pix_fmt", "yuv444p", "raw.mkv", cwd=folder, stdin=drive.stdout)
+        "-c:v", "libx264rgb", "-preset", "ultrafast", "-qp", 0, "raw.mkv", cwd=folder, stdin=drive.stdout)
     if drive.wait() != 0:
         sys.exit("drive did not get to the end of the script")
 
@@ -567,10 +576,10 @@ def finish(f, folder):
     draw_frame(folder)
     steps = "[0:v]pad=1920:1080:160:32[v];[v][1:v]overlay=format=gbrp"
     steps += words([(start / FPS, large, small) for start, large, small in f.captions], f.pictures / FPS + 9, folder)  # the last one stays
-    run("ffmpeg", "-v", "error", "-y", "-i", "raw.mkv", "-i", "frame.png", "-filter_complex", steps + ",format=yuv420p[out]", "-map", "[out]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", 20, "-tune", "animation", "-color_primaries", "bt709", "-color_trc", "bt709",
-        "-colorspace", "bt709", "-movflags", "+faststart", "trailer.mp4", cwd=folder)
-    run("ffmpeg", "-v", "error", "-y", "-i", "trailer.mp4", "-vf", "fps=24,scale=1200:-2:flags=lanczos",
+    run("ffmpeg", "-v", "error", "-y", "-i", "raw.mkv", "-i", "frame.png", "-filter_complex", f"{steps},{film_colors('yuv420p')}[out]",
+        "-map", "[out]", *COLORS, "-c:v", "libx264", "-preset", "medium", "-crf", 20, "-tune", "animation", "-movflags", "+faststart",
+        "trailer.mp4", cwd=folder)
+    run("ffmpeg", "-v", "error", "-y", "-i", "trailer.mp4", "-vf", "fps=24,scale=1200:-2:flags=lanczos:out_color_matrix=bt601",
         "-c:v", "libwebp_anim", "-q:v", 84, "-compression_level", 4, "-loop", 0, "-an", "trailer.webp", cwd=folder)
 
 
