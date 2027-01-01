@@ -415,7 +415,8 @@ with a grain that is smaller than on the canvas.
 
 - Wet paint and blending go stamp by stamp, so they are the slowest. If such a brush cannot keep up with the hand, its stroke trails behind and is
   there a moment after the hand has let go. That happens far zoomed out, where a large brush covers a lot of the canvas.
-- A stroke like that also takes a lot of memory while it is painted: over 2 GB for one of four seconds, 500 px wide, at a zoom of 5 %.
+- Far zoomed out, a stroke of any large brush with a picture takes a lot of memory while it is painted. One of four seconds at a zoom of 5 % took 3.9 GB
+  with Loose rocks at 400 px, 2.6 GB with Chain at 400 px, and over 2 GB with wet paint at 500 px.
 - A straight line with Shift is laid all at once. With one of the slowest brushes, 500 px wide, that holds the window up for up to 0.2 s at 100 %. Far
   zoomed out it takes one second across a small window, and two and a half across one of 2560x1440.
 - Whoever comes back to a window after another one has taken in dozens of brushes with large pictures waits for up to a second until they are read.
@@ -427,6 +428,8 @@ with a grain that is smaller than on the canvas.
 - Steel pipe, Chain, Steel cable, Metal hose and Barbed wire turn with the stroke, and so does the light on them. It comes from above in a stroke that
   goes to the right, and from below in one that goes to the left.
 - The rocks of Loose rocks are all made from one picture, turned, flattened and in many sizes.
+- Erasing with a brush that has light and shade, like Chain, leaves a faint picture of it, as it erases less where the picture is dark.
+- If S makes a rectangle of a stroke with Steel cable, two of its corners have a small stub.
 
 ## What is left out for now
 
