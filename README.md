@@ -131,7 +131,8 @@ window. `src/drive` runs the app by a script, without a screen: see `scripts/`. 
 - `packaging/appimage.sh` makes an AppImage, which is one file that runs on Debian 12, Ubuntu 24.04 and what is newer. It says how to start it.
 
 GitHub runs all tests for every push. For a release, set the version in `CMakeLists.txt` and push a tag with the same one, like `v0.1.0`. GitHub
-tests it once more, makes the AppImage, and leaves a draft of the release for you to try and to publish.
+tests it once more, makes the AppImage, and leaves a draft of the release for you to try and to publish. Or make the release on GitHub's website, with
+a new tag like that. The AppImage is added to it about 15 minutes later.
 
 ## License
 
