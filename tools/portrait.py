@@ -613,10 +613,11 @@ def finish(scenes, folder):
     steps = (f"[0:v]settb=AVTB,fps={FPS}[a];[1:v]settb=AVTB,fps={FPS}[b];[a][b]xfade=duration={FADE}:offset={HOOK},pad=1920:1080:160:32[v];"
              "[v][2:v]overlay=format=gbrp" + trailer.words(captions, HOOK + pictures / FPS + 9, folder) +
              f",split[all][half];[all]{trailer.film_colors('yuv420p')}[film];[half]fps=30,{trailer.film_colors('yuv420p10le')}[page]")
+    # GitHub serves a picture of 15 MB as a plain file, and one below 10 MB as a picture.
     run("ffmpeg", "-v", "error", "-y", "-sseof", -(HOOK + FADE), "-i", names[-1], "-f", "concat", "-i", "scenes.txt", "-i", "frame.png",
         "-filter_complex", steps,
         "-map", "[film]", *trailer.COLORS, "-c:v", "libx264", "-preset", "slow", "-crf", 17, "-movflags", "+faststart", "mona-lisa.mp4",
-        "-map", "[page]", *trailer.COLORS, "-c:v", "libsvtav1", "-preset", 5, "-crf", 18, "-svtav1-params", "tune=0", "-loop", 0, "mona-lisa.avif",
+        "-map", "[page]", *trailer.COLORS, "-c:v", "libsvtav1", "-preset", 5, "-crf", 27, "-svtav1-params", "tune=0", "-loop", 0, "mona-lisa.avif",
         cwd=folder)
     run("magick", f"scene-{len(scenes) - 1:02d}/portrait.png", "-filter", "Lanczos", "-resize", "2560x", "-quality", 92, "portrait.jpg", cwd=folder)
     return HOOK + pictures / FPS
