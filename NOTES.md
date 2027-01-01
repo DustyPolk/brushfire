@@ -39,7 +39,8 @@ are sections of the specification, `docs/spec.md`.
 - **19 and 21, tests.** The 18 tests of `app_tests` that need a pen, fingers or SDL's key events are in `tests/shell/input_tests.cpp`. `Input`
   reads SDL's event structures but calls none of its functions. `App` and its tests build without SDL.
 - **19.10, another drawing.** `show` also drops a lasso that is being drawn. The old app would leave its line on the screen.
-- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it.
+- **22.3, the picker** is ended by SIGKILL, as in the old app, so the app never waits for it. A folder that it is to begin in gets a blank
+  behind it, or zenity 4 would begin in the one above.
 - **22.5, links.** The bytes of a decoded path are kept as they are, so names that are not UTF-8 can be opened too.
 - **Sanitizers.** On Wayland, the leak sanitizer reports 112 bytes from the graphics driver, below SDL's calls. They are the same after every
   run. On X11 there are none.
@@ -88,6 +89,43 @@ The old app has none of these. They work much like in Procreate, because the use
 - **18.1, panels.** The buttons of the Layers panel take two rows. In a window 800 high it shows 2 layers before it scrolls.
 - **21, pictures.** On Wayland the app no longer waits for the screen after each picture, since that made a line up to two pictures old. It
   counts the time itself, and draws at most about two pictures for each one of the screen. On X11 it waits as before.
+
+## A library of brushes
+
+The old app has its six brushes and no others. `docs/brush-suite.md` says how the library and the studio work. What follows from the library
+elsewhere:
+
+- **8.6, shapes.** A large one is laid in portions over several pictures, and seen as it was until then. While the hand pulls it, one that was
+  begun is brought to its end first. A click or a key that comes after it waits for its end, and pictures go on meanwhile.
+- **18.1 and 19.2, panels.** The Brush panel has a row for each pinned brush, and one more for a brush in the hand that is not pinned. When it
+  gets higher, the panels below make room, also those that the user has put there, and the Layers panel can do with one row. The room for the
+  brush that is not pinned stays until the library closes, so that nothing jumps about. While the library is open, no panel goes to a new
+  column, because the library would cover it. The library and the report are above the other panels and below the bar.
+- **18.1 and 18.3, icons.** The title of the Brush panel has four, for the library, the studio, erasing and blending, and the first row of the panel
+  says what the one under the pointer does. The Color panel has the pair of the two colors in the corner that the wheel leaves free. The slider
+  that was called `Smooth` is `Smoothing`, as in the studio.
+- **18.2, notes.** One that is too wide for the window is broken into lines, and it is above the buttons of the library if that is in its way.
+- **18.4, strokes** of brushes are painted at the scale of the window, some milliseconds for each picture, and only those that are in sight. So the
+  first picture of the window can be without some of them.
+- **19.5, the opacity slider** goes from the least opacity of the brush to its largest, as a brush can have limits. For the first six that is from
+  1 % to 100 %, and in the old app it was from 0. So the same click can give 1 % more.
+- **19.7, keys.** `1` to `9` take the pinned brushes, and `Shift+B`, `Ctrl+B`, `Shift+E`, `U` and `X` are new. Escape closes the report first and the
+  library last, unless the pointer is on it. Tab closes both and does not open them. Enter on the number pad does what the other one does.
+- **19.7, typing.** Only Enter, Tab and Escape end it, and all other keys are for the line. With Ctrl, Backspace, Delete, Left and Right go word
+  by word, `Ctrl+V` puts in the text of the clipboard, and what a line does not know does nothing. In the old app such a key ends the typing and is
+  carried out: a word could not be taken out with `Ctrl+Backspace`, and `Ctrl+Z` undid the last stroke.
+- **21.4, dropped files.** Those with brushes come in wherever they are dropped, and pictures become brushes on the library.
+- **22.1, the start.** More than one file can be given: brushes, and one drawing. A library with many large pictures takes a second or more to
+  open. The window is there meanwhile and says so, and what the user does waits until the brushes are there.
+- **22.1, the end.** The window closes once the brushes are saved, and asks if they cannot be. If the session ends, the copy of the drawing is made
+  first and the brushes are saved after that, since many of them take a while. What cannot be saved then is told on the error output.
+- **22.2, the loop.** Before each picture it looks whether the brushes have to be saved, or were changed by another window of the app. It takes
+  events for at most 30 ms, and what is left of them waits for the next picture. So the window stays alive with a brush that is slower than the hand.
+- **22.2, times.** On X11 SDL tells when it read an event, not when that happened. After a picture that took long, the hand would seem to have
+  jumped, and a line that is steadied would cut its corners. So `spread` in `input` spreads what SDL read all at once evenly over the time since it
+  was asked before. Wayland tells the times, but by a clock that is kept right over the network, and the one of SDL is not. After hours the times
+  can be behind that by so much that a line gets corners. So `mend_times` in `main` adds what they are behind.
+- **22.3, the picker.** Its filters also have the endings in capitals, as other programs write them. More than one file with brushes can be picked.
 
 ## Better than the old app, as the specification asks
 
@@ -142,6 +180,8 @@ No tablet, pen or touch screen was there, and every pen event in the tests was m
 - whether the line keeps up with a real pen, and whether its end is calm while it runs ahead;
 - how the brushes feel: pressure, smoothing, the airbrush, and the blending brush. The numbers come from measurements of Photoshop that others
   made (`docs/brushes.md`), not from Photoshop beside this app;
+- the brushes of the library: how they follow the pressure, the lean and the twist of a pen, and how near the ones of other programs come to what
+  they are there;
 - a touch screen: painting with a finger until a pen was seen, and moving the canvas with a finger after that;
 - a screen with another scale, and moving the window from one screen to another;
 - pasting from the browser and the file manager in daily use. The tests used GTK and `wl-copy` in their place;

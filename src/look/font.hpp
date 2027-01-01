@@ -28,6 +28,8 @@ public:
     double width(std::string_view text, double size) const;
     // The text, or as much of its beginning as fits, with dots to show that there is more.
     std::string fit(std::string_view text, double size, double width) const;
+    // The text in as many lines as it takes so that none is wider than this. They end between words, if they can.
+    std::vector<std::string> wrap(std::string_view text, double size, double width) const;
     // Adds the outlines of a line of text that starts at (x, y), on the line that the letters stand on.
     void outline(std::string_view text, double x, double y, double size, plutovg_path* out) const;
 

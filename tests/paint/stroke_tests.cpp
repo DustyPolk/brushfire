@@ -46,10 +46,10 @@ TEST_CASE("the reference numbers of the paper and the pencil's side") {
     CHECK(grain[256] == 0.3881988f);
     CHECK(grain[12345] == 0.42413938f);
     CHECK(grain[65535] == 0.43167874f);
-    CHECK(side_at(30) == 0);
-    CHECK(side_at(40) == 0.25925925f);
-    CHECK(side_at(45) == 0.5f);
-    CHECK(side_at(60) == 1);
+    CHECK(lean_of(*basic(Tool::Pencil), 30) == 0);
+    CHECK(lean_of(*basic(Tool::Pencil), 40) == 0.25925925f);
+    CHECK(lean_of(*basic(Tool::Pencil), 45) == 0.5f);
+    CHECK(lean_of(*basic(Tool::Pencil), 60) == 1);
 }
 
 TEST_CASE("each of these strokes comes out bit for bit as before") {
@@ -64,20 +64,20 @@ TEST_CASE("each of these strokes comes out bit for bit as before") {
     SUBCASE("airbrush, pen") { draw(s, fresh(Tool::Air), true); CHECK(print_of(s) == Print{8088299074460576482u, 7, 1452049, {-92, -82, 337, 274}}); }
     SUBCASE("airbrush, mouse") { draw(s, fresh(Tool::Air), false); CHECK(print_of(s) == Print{776867463353841868u, 7, 2739391, {-97, -81, 342, 281}}); }
     SUBCASE("over a marker") {
-        draw(s, {Tool::Marker, 60, 1, 0}, true);
+        draw(s, {basic(Tool::Marker), 60, 1, 0}, true);
         CHECK(print_of(s) == Print{4712218816989779334u, 1, 4244377, {8, 16, 241, 182}});
         SUBCASE("eraser, pen") { draw(s, fresh(Tool::Eraser), true); CHECK(print_of(s) == Print{3334494554861731659u, 1, 2686430, {8, 16, 241, 182}}); }
         SUBCASE("eraser, mouse") { draw(s, fresh(Tool::Eraser), false); CHECK(print_of(s) == Print{6452292254985793232u, 1, 2164209, {8, 16, 241, 182}}); }
         SUBCASE("marker, then blend") {
-            draw(s, {Tool::Marker, 20, 1, 0}, true, 0xff4020);
+            draw(s, {basic(Tool::Marker), 20, 1, 0}, true, 0xff4020);
             CHECK(print_of(s) == Print{4892115669577444720u, 1, 4244377, {8, 16, 241, 182}});
             draw(s, fresh(Tool::Blend), true);
             CHECK(print_of(s) == Print{8972711434997324710u, 1, 4243639, {8, 14, 245, 184}});
         }
     }
     SUBCASE("ink on a locked layer") {
-        draw(s, {Tool::Marker, 30, 0.5f, 0}, true);
-        draw(s, {Tool::Ink, 20, 1, 0}, true, 0xff4020, 0, true);
+        draw(s, {basic(Tool::Marker), 30, 0.5f, 0}, true);
+        draw(s, {basic(Tool::Ink), 20, 1, 0}, true, 0xff4020, 0, true);
         CHECK(print_of(s) == Print{5539897370096622415u, 1, 973395, {23, 31, 226, 167}});
     }
 }

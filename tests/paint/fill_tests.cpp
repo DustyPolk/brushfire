@@ -9,7 +9,7 @@ namespace {
 using Corners = std::vector<Point>;
 using Place = std::pair<int64_t, int64_t>;
 
-constexpr Brush LINER{Tool::Ink, 6, 1, 0};
+const Brush LINER{basic(Tool::Ink), 6, 1, 0};
 constexpr uint32_t GREEN = 0x00c000;
 constexpr Area SIGHT{0, 0, 1000, 800};
 
@@ -194,7 +194,7 @@ TEST_CASE("a click into a corner fills the whole place, and does not get out thr
 
 TEST_CASE("under a thick line that is see-through, there is no rim") {
     Drawing d;
-    trace(d, {Tool::Marker, 24, 0.5f, 0}, BLACK, {{100, 100}, {400, 100}, {400, 300}, {100, 300}, {100, 100}});
+    trace(d, {basic(Tool::Marker), 24, 0.5f, 0}, BLACK, {{100, 100}, {400, 100}, {400, 300}, {100, 300}, {100, 100}});
     std::vector<uint32_t> before;
     for (int64_t y = 85; y < 110; y++) before.push_back(d.pixel(250, y));
     CHECK(d.fill(250, 200, GREEN, SIGHT) == Filled::Done);
@@ -238,7 +238,7 @@ TEST_CASE("without a colour, a place is cleared") {
 
 TEST_CASE("on a locked layer, only the colour of what is there changes") {
     Drawing d;
-    draw(d, {Tool::Air, 90, 0.6f, 0}, RED, 1.0f, {{200, 200}, {260, 200}});
+    draw(d, {basic(Tool::Air), 90, 0.6f, 0}, RED, 1.0f, {{200, 200}, {260, 200}});
     d.toggle_lock(d.layer().id);
     auto alphas = [&] {
         std::vector<uint32_t> out;
@@ -297,7 +297,7 @@ TEST_CASE("a fill with the color that is under the pointer still fills the rest 
     Drawing shaded = boxed(0);
     CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Done);
     CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Same);
-    draw(shaded, {Tool::Marker, 40, 0.1f, 0}, BLACK, 1.0f, {{200, 200}, {300, 200}});
+    draw(shaded, {basic(Tool::Marker), 40, 0.1f, 0}, BLACK, 1.0f, {{200, 200}, {300, 200}});
     CHECK(shaded.pixel(250, 200) != solid(GREEN));
     CHECK(shaded.fill(130, 280, GREEN, SIGHT) == Filled::Same);
     CHECK(shaded.fill(250, 200, GREEN, SIGHT) == Filled::Done);
@@ -308,7 +308,7 @@ TEST_CASE("a fill with the color that is under the pointer still fills the rest 
     Drawing below = boxed(0);
     CHECK(below.fill(250, 200, GREEN, SIGHT) == Filled::Done);
     below.add_layer();
-    draw(below, {Tool::Marker, 40, 1, 0}, GREEN, 1.0f, {{200, 200}, {300, 200}});
+    draw(below, {basic(Tool::Marker), 40, 1, 0}, GREEN, 1.0f, {{200, 200}, {300, 200}});
     CHECK(below.fill(250, 200, GREEN, SIGHT) == Filled::Done);
     CHECK(below.layer().sheet.pixel(130, 280) == solid(GREEN));
 }
@@ -317,7 +317,7 @@ TEST_CASE("a second click changes nothing, also if the lines look much like the 
     for (float hard : {0.0f, 0.5f, 1.0f}) for (float size : {3.0f, 8.0f, 30.0f}) for (uint32_t line : {0x000000u, 0x4888d8u, 0x808080u})
         for (uint32_t paint : {0x60a0f0u, 0x101010u, 0x90a0b0u, 0xffffffu}) {
             Drawing d;
-            d.begin_shape(Shape::formed(Form::Rectangle, {100, 100}, {400, 300}, false), {Tool::Ink, size, 1, 0, hard}, line, 1);
+            d.begin_shape(Shape::formed(Form::Rectangle, {100, 100}, {400, 300}, false), {basic(Tool::Ink), size, 1, 0, hard}, line, 1);
             REQUIRE(d.fill(250, 200, paint, SIGHT) != Filled::Open);
             const auto before = print_of(d.layer().sheet);
             CAPTURE(hard);

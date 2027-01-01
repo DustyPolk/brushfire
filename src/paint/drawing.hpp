@@ -52,13 +52,14 @@ public:
     const History& history() const { return history_; }
     Mark mark() const;
 
-    // What the hand does. `color` is 0xBBGGRR, and `zoom` tells how fast the hand is on the screen.
-    void press(Brush brush, uint32_t color, double zoom, Touch t);
+    // What the hand does.
+    void press(Brush brush, Colors colors, Seen seen, Touch t);
     void follow(Touch t);
     void tick(uint64_t now_ns);  // once a picture: time went by, so paint what is covered by now
     void lift();                 // ends the stroke or whatever else the hand was changing
     void settle();               // the hand is done with all that it was making
     bool is_drawing() const { return stroke_ != nullptr; }
+    bool is_behind() const { return live_ && (live_->stale || live_->stroke.is_behind()); }  // a shape needs more than one picture
     // Where the stroke that is being made has got to, and where the line ends that is shown of it.
     std::optional<Point> tip() const, reached() const;
 
@@ -75,9 +76,10 @@ public:
     std::vector<Handle> grips(double unit) const;
     std::optional<std::array<Point, 4>> frame(double unit) const;  // the box that the handles are on, if there is one
 
-    // `color` and `zoom` are as in `press`.
     bool has_shape() const { return live_ != nullptr; }
-    void begin_shape(Shape shape, Brush brush, uint32_t color, double zoom);
+    // `at_ns` is when the hand went down for it. As with a stroke, that tells what comes by chance, which stays the same
+    // while the shape is changed.
+    void begin_shape(Shape shape, Brush brush, Colors colors, Seen seen, uint64_t at_ns = 0);
     void reshape(Shape shape);  // while it is first dragged out: there is no way back to what it was
     // Makes the last stroke into the shape it was meant to be, or a shape into a more regular one. Says whether there
     // was anything to do that with.
@@ -151,18 +153,20 @@ private:
         Held tool;              // the same everywhere along the shape
         std::vector<Old> line;  // the line drawn by hand that it was made from, as tiles
         bool stale = true;      // it is not painted the way it is now
+        bool pulled = false;    // the hand still changes it
     };
     // What the last stroke was, to make a shape of it. Only good as long as the drawing is in that state.
     struct Last {
         uint64_t state, layer;
         Brush brush;
-        uint32_t color;
-        double zoom;
+        Colors colors;
+        Seen seen;
+        uint32_t lot;
         Way way;
     };
 
     void end_stroke();
-    void go_live(Shape shape, Brush brush, uint32_t color, double zoom, Held tool, std::vector<Old> line);
+    void go_live(Shape shape, Brush brush, Colors colors, Seen seen, uint32_t lot, Held tool, std::vector<Old> line);
     void show_shape();
     void end_shape();
     void let_piece_go();

@@ -13,7 +13,7 @@ namespace {
 
 constexpr uint64_t START = 1'000'000'000, MS = 1'000'000;
 
-Brush round_tip(float size, float hard, float flow = 1, float opacity = 1) { return {Tool::Marker, size, opacity, 0, hard, flow}; }
+Brush round_tip(float size, float hard, float flow = 1, float opacity = 1) { return {basic(Tool::Marker), size, opacity, 0, hard, flow}; }
 
 void click(Drawing& d, Brush b, Point at) {
     d.press(b, BLACK, 1, {at.x, at.y, {}, 0, START});
@@ -252,7 +252,7 @@ TEST_CASE("one stroke never goes beyond the opacity, and a second one adds to it
 // Airbrush
 
 TEST_CASE("an airbrush leaves as much as measured, after a click and after two seconds") {
-    const Brush spray{Tool::Air, 13, 1, 0, 0, 0.1f};
+    const Brush spray{basic(Tool::Air), 13, 1, 0, 0, 0.1f};
     auto left = [&](Brush b, int ms) {
         Drawing d;
         d.press(b, BLACK, 1, {30.5, 30.5, {}, 0, START});
@@ -268,7 +268,7 @@ TEST_CASE("an airbrush leaves as much as measured, after a click and after two s
 }
 
 TEST_CASE("an airbrush adds no spots to a line, and goes on for a hand that trembles") {
-    const Brush spray{Tool::Air, 100, 1, 0, 0, 0.1f};
+    const Brush spray{basic(Tool::Air), 100, 1, 0, 0, 0.1f};
     Drawing line;
     line.press(spray, BLACK, 1, {100, 200, {}, 0, START});
     for (int i = 1; i <= 100; i++) {
@@ -318,7 +318,7 @@ TEST_CASE("an airbrush that is drawn slowly and unevenly leaves no blotches") {
 // The dot of a pen
 
 TEST_CASE("a pen that is pressed down slowly leaves the dot of its hardest press") {
-    for (const Brush b : {Brush{Tool::Ink, 60, 1, 0, 0}, Brush{Tool::Ink, 60, 1, 0, 0.5f}, Brush{Tool::Marker, 60, 1, 0, 0}, Brush{Tool::Air, 60, 1, 0, 0, 0.3f}}) {
+    for (const Brush& b : {Brush{basic(Tool::Ink), 60, 1, 0, 0}, Brush{basic(Tool::Ink), 60, 1, 0, 0.5f}, Brush{basic(Tool::Marker), 60, 1, 0, 0}, Brush{basic(Tool::Air), 60, 1, 0, 0, 0.3f}}) {
         Drawing at_once;
         at_once.press(b, BLACK, 1, {100, 100, 0.6f, 0, START});
         at_once.lift();
@@ -327,7 +327,7 @@ TEST_CASE("a pen that is pressed down slowly leaves the dot of its hardest press
             slowly.press(b, BLACK, 1, {100, 100, 0.0f, 0, START});
             for (int i = 1; i <= reports; i++) slowly.follow({100, 100, 0.6f * float(i) / float(reports), 0, START + uint64_t(i) * 8 * MS});
             slowly.lift();
-            CAPTURE(int(b.tool));
+            CAPTURE(b.make->name);
             CAPTURE(reports);
             CHECK(alpha(at_once, 100, 100) > 20);
             for (int x = 40; x < 160; x++) CHECK(std::abs(int(alpha(slowly, x, 100)) - int(alpha(at_once, x, 100))) <= 8);
@@ -369,7 +369,7 @@ TEST_CASE("nothing that a pen has painted goes away again while it stays where i
 
 TEST_CASE("a light tap with a thin pen leaves a mark") {
     for (float size : {1.0f, 1.5f, 2.0f, 3.0f}) for (float hardest : {0.2f, 0.4f, 0.6f, 1.0f}) for (double zoom : {1.0, 4.0}) {
-        const Brush b{Tool::Ink, size, 1, 0};
+        const Brush b{basic(Tool::Ink), size, 1, 0};
         auto ink = [](const Drawing& d) {
             int sum = 0;
             for (int64_t y = 95; y < 106; y++)
@@ -395,7 +395,7 @@ TEST_CASE("a light tap with a thin pen leaves a mark") {
 
 TEST_CASE("a tiny mark keeps its form while the pen presses harder") {
     Drawing d;
-    const Brush b{Tool::Ink, 1.5f, 1, 0};
+    const Brush b{basic(Tool::Ink), 1.5f, 1, 0};
     const Point c{100, 100};
     d.press(b, BLACK, 1, {c.x + 1.4, c.y, 0.5f, 0, START});
     for (int i = 1; i <= 32; i++) {
@@ -411,7 +411,7 @@ TEST_CASE("a pen is still as long as it stays within 3 pixels of the window") {
     // It goes some way with little pressure, and then presses hard. How strong is what only a hard dot at the start covers?
     auto start = [](double zoom, float size, double way) {
         Drawing d;
-        const Brush b{Tool::Ink, size, 1, 0};
+        const Brush b{basic(Tool::Ink), size, 1, 0};
         d.press(b, BLACK, zoom, {200, 200.5, 0.2f, 0, START});
         d.follow({200 + way, 200.5, 0.2f, 0, START + 8 * MS});
         for (int i = 1; i <= 5; i++) d.follow({200 + way + i * way / 10, 200.5, 1.0f, 0, START + uint64_t(1 + i) * 8 * MS});
@@ -424,7 +424,7 @@ TEST_CASE("a pen is still as long as it stays within 3 pixels of the window") {
 
 TEST_CASE("a pen that stops and presses harder goes on with that pressure at once") {
     Drawing d;
-    const Brush b{Tool::Ink, 40, 1, 0};
+    const Brush b{basic(Tool::Ink), 40, 1, 0};
     d.press(b, BLACK, 1, {100, 100, 0.2f, 0, START});
     d.follow({150, 100, 0.2f, 0, START + 8 * MS});
     d.follow({200, 100, 0.2f, 0, START + 16 * MS});
@@ -439,7 +439,7 @@ TEST_CASE("a pen that stops and presses harder goes on with that pressure at onc
 
 TEST_CASE("an airbrush that was asleep does not make up for all of it") {
     Drawing d;
-    d.press({Tool::Air, 40, 1, 0, 0, 0.01f}, BLACK, 1, {100.5, 100.5, {}, 0, START});
+    d.press({basic(Tool::Air), 40, 1, 0, 0, 0.01f}, BLACK, 1, {100.5, 100.5, {}, 0, START});
     d.tick(START + 3600 * 1000 * MS);
     d.lift();
     CHECK(int(alpha(d, 100, 100)) > 100);
@@ -449,7 +449,7 @@ TEST_CASE("an airbrush that was asleep does not make up for all of it") {
 TEST_CASE("a pen line is as wide at its start as after it") {
     for (float smooth : {0.0f, 0.1f, 0.5f}) for (double step : {4.0, 15.0, 40.0}) {
         Drawing d;
-        const Brush b{Tool::Ink, 20, 1, smooth};
+        const Brush b{basic(Tool::Ink), 20, 1, smooth};
         d.press(b, BLACK, 1, {100, 100, 0.0f, 0, START});
         // It lands and is pressed down, then it goes.
         for (int i = 1; i <= 5; i++) d.follow({100, 100, float(i) / 5, 0, START + uint64_t(i) * 8 * MS});
@@ -602,7 +602,7 @@ TEST_CASE("fast curves are round, though the hand tells few places") {
 TEST_CASE("a smoothed way is straight between two turns that go opposite ways, and round where it goes on turning") {
     // How far the way is off the straight lines between the places it goes through.
     auto off = [](float smooth, const std::vector<Point>& hand) {
-        Trail t(smooth, {hand[0].x, hand[0].y, 1.0f, 0, START});
+        Trail t({.smooth = smooth}, {hand[0].x, hand[0].y, 1.0f, 0, START});
         std::vector<Link> way{t.tip()};
         std::vector<Point> tips{hand[0]};
         for (size_t i = 1; i < hand.size(); i++) {
@@ -636,7 +636,7 @@ TEST_CASE("a stroke is the same whenever pictures are made") {
         Drawing d;
         for (int i = 0; i <= 30; i++) {
             const Touch t{50 + i * 9.0, 100 + 40 * std::sin(i * 0.4), 0.3f + 0.02f * float(i), 0, START + uint64_t(i) * 8 * MS};
-            if (i == 0) d.press({Tool::Ink, 20, 0.8f, 0.2f, 0.4f, 0.5f}, 0x3060c0, 1, t);
+            if (i == 0) d.press({basic(Tool::Ink), 20, 0.8f, 0.2f, 0.4f, 0.5f}, 0x3060c0, 1, t);
             else d.follow(t);
             for (int k = 0; k < ticks; k++) d.tick(t.at_ns + uint64_t(k + 1) * MS);
         }
@@ -655,7 +655,7 @@ TEST_CASE("while the hand draws, the line is seen up to where the hand is") {
         double most = 0;
         for (int i = 0; i <= 60; i++) {
             const Touch t{100 + i * 6.0, 100, 1.0f, 0, START + uint64_t(i) * 5 * MS};
-            if (i == 0) d.press({Tool::Ink, 10, 1, smooth}, BLACK, 1, t);
+            if (i == 0) d.press({basic(Tool::Ink), 10, 1, smooth}, BLACK, 1, t);
             else d.follow(t);
             d.tick(t.at_ns);
             int64_t x = 100;
@@ -676,7 +676,7 @@ TEST_CASE("while the hand draws, the line is seen up to where the hand is") {
 
 TEST_CASE("what was only seen for a moment leaves nothing behind") {
     for (const Brush& fresh : FRESH) {
-        CAPTURE(name_of(fresh.tool));
+        CAPTURE(fresh.make->name);
         // The hand swings far out between two pictures, into tiles that the line itself never gets to.
         auto stroke = [&](bool pictures) {
             Drawing d;
@@ -708,7 +708,7 @@ namespace {
 
 constexpr uint32_t WHITE = 0xffffffff, DARK = 0xff000000;
 
-Brush finger(float strength) { return {Tool::Blend, 20, strength, 0, 1, 1}; }
+Brush finger(float strength) { return {basic(Tool::Blend), 20, strength, 0, 1, 1}; }
 
 // Black on the left and white on the right of x = 400. Further down, red and blue.
 Drawing halves() {

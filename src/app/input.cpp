@@ -4,17 +4,32 @@
 #include <cmath>
 #include <numbers>
 
+#include "paint/turns.hpp"
+
 namespace app {
 
 // The app knows some keys by SDL's codes, without knowing SDL.
 static_assert(KEY_BACKSPACE == SDLK_BACKSPACE && KEY_TAB == SDLK_TAB && KEY_ENTER == SDLK_RETURN && KEY_ESCAPE == SDLK_ESCAPE);
 static_assert(KEY_SPACE == SDLK_SPACE && KEY_DELETE == SDLK_DELETE && KEY_F11 == SDLK_F11 && KEY_HOME == SDLK_HOME && KEY_END == SDLK_END);
 static_assert(KEY_RIGHT == SDLK_RIGHT && KEY_LEFT == SDLK_LEFT && KEY_PAD_MINUS == SDLK_KP_MINUS && KEY_PAD_PLUS == SDLK_KP_PLUS);
-static_assert(KEY_NAMELESS == SDLK_SCANCODE_MASK);
 
 namespace {
 
 Mods mods_of(SDL_Keymod bits) { return {(bits & SDL_KMOD_CTRL) != 0, (bits & SDL_KMOD_SHIFT) != 0, (bits & SDL_KMOD_ALT) != 0}; }
+
+// What a key of the number pad means, if it does not write anything. Without Num Lock most of them move the caret.
+uint32_t key_of(const SDL_KeyboardEvent& e) {
+    if (e.key == SDLK_KP_ENTER) return KEY_ENTER;
+    if (e.mod & SDL_KMOD_NUM) return e.key;
+    switch (e.key) {
+        case SDLK_KP_1: return KEY_END;
+        case SDLK_KP_4: return KEY_LEFT;
+        case SDLK_KP_6: return KEY_RIGHT;
+        case SDLK_KP_7: return KEY_HOME;
+        case SDLK_KP_PERIOD: return KEY_DELETE;
+        default: return e.key;
+    }
+}
 
 std::optional<Button> button_of(Uint8 n) {
     switch (n) {
@@ -39,15 +54,29 @@ Button tip_of(SDL_PenInputFlags state) {
 }
 
 constexpr int SILENT = 3;  // moves with the tip down
+constexpr double DEGREE = std::numbers::pi / 180;
 
 }  // namespace
 
-float Input::tilt(SDL_PenID pen) const {
-    const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
-    if (k == pens_.end() || (k->right == 0 && k->near == 0)) return 0;
-    constexpr double ONE = std::numbers::pi / 180;
-    return float(std::atan(std::hypot(std::tan(double(k->right) * ONE), std::tan(double(k->near) * ONE))) / ONE);
+std::vector<uint64_t> spread(std::vector<uint64_t> told, uint64_t before, uint64_t now) {
+    for (auto at = told.begin(); at != told.end();) {
+        const auto next = std::find_if(at, told.end(), [&](uint64_t t) { return t < now; });
+        const bool ends = next == told.end();
+        const uint64_t until = ends ? now : std::max(*next, before);
+        const uint64_t steps = uint64_t(next - at) + (ends ? 0 : 1);
+        for (uint64_t i = 1; at != next; i++) *at++ = before + (until - before) * i / steps;
+        if (!ends) before = until, at++;
+    }
+    return told;
 }
+
+paint::Point Input::lean(SDL_PenID pen) const {
+    const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
+    if (k == pens_.end()) return {};
+    return {std::tan(double(k->right) * DEGREE), std::tan(double(k->near) * DEGREE)};
+}
+
+float Input::tilt(SDL_PenID pen) const { return float(std::atan(paint::length(lean(pen))) / DEGREE); }
 
 Input::Known& Input::known(SDL_PenID pen) {
     const auto k = std::find_if(pens_.begin(), pens_.end(), [&](const Known& o) { return o.pen == pen; });
@@ -60,7 +89,8 @@ Hand Input::hand_of(const Pen& pen) {
     // SDL does not say whether a pen can tell its pressure, and on Wayland tells it only after the touch. One that is still
     // silent after a few moves cannot, and presses fully like a mouse.
     const bool full = !k.told_pressure && k.silent_moves >= SILENT;
-    return {double(pen.x) * density, double(pen.y) * density, full ? std::nullopt : std::optional(pressure_), tilt(pen.which), eraser, pen.at_ns};
+    return {double(pen.x) * density, double(pen.y) * density, full ? std::nullopt : std::optional(pressure_), tilt(pen.which), eraser, pen.at_ns,
+            float(paint::turns_of(lean(pen.which))), k.twist};
 }
 
 // The pen takes hold of something.
@@ -101,8 +131,9 @@ void Input::pass_axis(App& a, const SDL_PenAxisEvent& e) {
         // While it touches, a pen that only presses harder has not moved, but it still paints.
         if (grasp_ == Button::Left) a.follow(hand_of(pen_of(e)));
     }
-    if (e.axis != SDL_PEN_AXIS_XTILT && e.axis != SDL_PEN_AXIS_YTILT) return;
     Known& k = known(e.which);
+    if (e.axis == SDL_PEN_AXIS_ROTATION) k.twist = e.value / 360;
+    if (e.axis != SDL_PEN_AXIS_XTILT && e.axis != SDL_PEN_AXIS_YTILT) return;
     // Nothing is flatter than flat.
     (e.axis == SDL_PEN_AXIS_XTILT ? k.right : k.near) = std::clamp(e.value * tilt_unit, -89.0f, 89.0f);
 }
@@ -116,7 +147,7 @@ void Input::pass(App& a, const SDL_Event& e) {
             // It goes to where the pointer was last. The place that the event tells is not always right.
             if (const auto p = a.pointer) a.wheel(double(e.wheel.x), double(e.wheel.y), {.x = p->x, .y = p->y, .at_ns = e.wheel.timestamp});
             break;
-        case SDL_EVENT_KEY_DOWN: a.key(e.key.key, mods_of(e.key.mod), e.key.repeat); break;
+        case SDL_EVENT_KEY_DOWN: a.key(key_of(e.key), mods_of(e.key.mod), e.key.repeat); break;
         case SDL_EVENT_KEY_UP: a.key_up(e.key.key, mods_of(e.key.mod)); break;
         case SDL_EVENT_TEXT_INPUT:
             if (e.text.text) a.write(e.text.text);

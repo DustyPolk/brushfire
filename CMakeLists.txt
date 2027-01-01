@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(brushfire VERSION 0.1.0 LANGUAGES CXX C)
+project(brushfire VERSION 0.2.0 LANGUAGES CXX C)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Release or Debug" FORCE)
@@ -43,11 +43,12 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(ZSTD REQUIRED IMPORTED_TARGET libzstd)
 pkg_check_modules(PNG REQUIRED IMPORTED_TARGET libpng)
 pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp libwebpdemux)
+pkg_check_modules(ZLIB REQUIRED IMPORTED_TARGET zlib)
 
 file(GLOB FILES_SOURCES CONFIGURE_DEPENDS src/files/*.cpp)
 add_library(files STATIC ${FILES_SOURCES})
 target_include_directories(files SYSTEM PRIVATE third_party/stb third_party/qoi)
-target_link_libraries(files PUBLIC paint PRIVATE PkgConfig::ZSTD PkgConfig::PNG PkgConfig::WEBP)
+target_link_libraries(files PUBLIC paint PRIVATE PkgConfig::ZSTD PkgConfig::PNG PkgConfig::WEBP PkgConfig::ZLIB)
 set_source_files_properties(src/files/stb.cpp PROPERTIES COMPILE_OPTIONS "-w")
 
 # Pictures of the panels.
@@ -56,12 +57,15 @@ add_library(look STATIC ${LOOK_SOURCES})
 target_link_libraries(look PUBLIC ours PRIVATE plutovg)
 
 # What the app is doing, and its panels.
-add_library(app STATIC src/app/app.cpp src/app/hand.cpp src/app/faces.cpp src/app/line.cpp src/app/links.cpp src/app/panels.cpp)
+add_library(app STATIC src/app/app.cpp src/app/hand.cpp src/app/faces.cpp src/app/features.cpp src/app/library.cpp src/app/library_panel.cpp
+            src/app/line.cpp src/app/links.cpp src/app/pad.cpp src/app/panels.cpp src/app/places.cpp src/app/previews.cpp src/app/report.cpp
+            src/app/studio.cpp src/app/studio_face.cpp src/app/values.cpp)
 target_link_libraries(app PUBLIC paint look)
 
 # What is around it: the window, the hand and the keys. Only this knows SDL.
 find_package(SDL3 3.4 REQUIRED CONFIG)
-add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/desk.cpp)
+add_library(shell STATIC src/app/input.cpp src/app/mesh.cpp src/app/view.cpp src/app/picker.cpp src/app/brush_files.cpp
+            src/app/keeper.cpp src/app/desk.cpp)
 target_link_libraries(shell PUBLIC app files SDL3::SDL3)
 target_compile_definitions(shell PRIVATE BRUSHFIRE_VERSION="${PROJECT_VERSION}")
 
@@ -76,6 +80,10 @@ install(FILES packaging/brushfire.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons
 # The app without a screen and without a hand, see scripts/.
 add_executable(drive src/drive/main.cpp)
 target_link_libraries(drive PRIVATE shell)
+
+# How long the engine takes for stamps and tiles.
+add_executable(bench src/bench/main.cpp)
+target_link_libraries(bench PRIVATE paint)
 
 enable_testing()
 add_test(NAME borders COMMAND ${CMAKE_SOURCE_DIR}/tests/borders.sh ${CMAKE_SOURCE_DIR}/src)
@@ -104,7 +112,7 @@ module_tests(app app)
 module_tests(shell shell)
 
 # Tools for checking the app, also beside the old one. The app itself does not need them.
-foreach(tool repack pixels fuzz)
+foreach(tool repack pixels fuzz pace)
   add_executable(${tool} tools/${tool}.cpp)
   target_link_libraries(${tool} PRIVATE files)
 endforeach()

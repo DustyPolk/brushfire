@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "files/brushes.hpp"
 #include "files/format.hpp"
 
 namespace files {
@@ -81,6 +82,11 @@ public:
     std::optional<Found> find(const std::string& path) const;
     // The drawing from this copy is shown now, as number `no`. So nobody needs the one that was shown before.
     void brought_back(const std::string& copy, uint64_t no);
+
+    // The brush in the studio is not saved either, so the app keeps a copy of it here as well: where this process has its own, and those
+    // that are left behind. An empty path means that no copies are made.
+    std::string brush_copy() const { return own_.empty() ? "" : folder_ + "/" + name_ + BRUSH_ENDING; }
+    std::vector<std::string> left_brushes() const;
 
     const Store& store() const { return store_; }  // what is packed already
     // The same of the drawing with this number, to save it with. It is empty while a job is out.

@@ -6,7 +6,7 @@ using namespace hands;
 
 namespace {
 
-constexpr Brush BRICK{Tool::Marker, 60, 1, 0};
+const Brush BRICK{basic(Tool::Marker), 60, 1, 0};
 constexpr Grip WHOLE{GripKind::Whole}, TURN{GripKind::Turn}, CORNER{GripKind::Edge, 0, 1, 1};
 
 // A red and a green line beside each other, and a soft blue one across both.
@@ -14,7 +14,7 @@ Drawing scene(double dx = 0, double dy = 0) {
     Drawing d;
     draw(d, BRICK, 0x0000ff, 1.0f, {{200 + dx, 200 + dy}, {200 + dx, 400 + dy}});
     draw(d, BRICK, 0x00ff00, 1.0f, {{400 + dx, 200 + dy}, {400 + dx, 400 + dy}});
-    draw(d, {Tool::Air, 50, 0.5f, 0, 0, 0.3f}, 0xff0000, 1.0f, {{150 + dx, 300 + dy}, {450 + dx, 300 + dy}});
+    draw(d, {basic(Tool::Air), 50, 0.5f, 0, 0, 0.3f}, 0xff0000, 1.0f, {{150 + dx, 300 + dy}, {450 + dx, 300 + dy}});
     return d;
 }
 
@@ -46,7 +46,7 @@ Area bounds_of(const Drawing& d) {
 
 TEST_CASE("a turned piece comes out bit for bit as before") {
     Drawing d;
-    d.begin_shape(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false), {Tool::Ink, 6, 1, 0}, 0, 1);
+    d.begin_shape(Shape::formed(Form::Rectangle, {50, 50}, {450, 350}, false), {basic(Tool::Ink), 6, 1, 0}, 0, 1);
     CHECK(d.fill(200, 200, 0x2040ff, {0, 0, 500, 400}) == Filled::Done);
     CHECK(d.take_up() == Picked::Done);
     d.pull(TURN, {250, 0}, {400, 60}, true);

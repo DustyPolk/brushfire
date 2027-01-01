@@ -228,7 +228,7 @@ TEST_CASE("pressing a row twice gives the layer another name") {
     plain(a, '3');
     a.write("3");
     CHECK(a.frame(Panel::Brushes));
-    CHECK(a.brush().tool == Tool::Ink);
+    CHECK(a.brush().make == paint::basic(Tool::Ink));
     plain(a, KEY_ENTER);
     CHECK(!a.naming);
     CHECK(all_names(a) == "b3;Layer 2;");
@@ -261,13 +261,8 @@ TEST_CASE("a name that is being typed can be kept in many ways, or given up") {
     CHECK(!a.naming);
     press_twice(a, id);
     a.write("ink");
-    // The key that commands are held with is no command yet.
-    a.key(KEY_CTRL, {.ctrl = true}, false);
-    CHECK(a.naming);
-    with_ctrl(a, 's');
+    plain(a, KEY_TAB);
     CHECK(all_names(a) == "Layer 1;ink;");
-    CHECK(a.wish == Wish::Save);
-    a.wish = Wish::Nothing;
     a.has_saved("/tmp/x.brushfire");
     press_twice(a, id);
     a.write("last");
@@ -279,7 +274,7 @@ TEST_CASE("a name that is being typed can be kept in many ways, or given up") {
 TEST_CASE("a color is taken up the way all layers show it") {
     App a = small();
     a.choose(0xff0000);
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     set(a, Tool::Marker).opacity = 1;
     drag(a, 300, 300, 500, 300);
     click_on(a, Panel::Layers, {What::NewLayer});
@@ -348,6 +343,29 @@ TEST_CASE("a line of text is written and changed letter by letter") {
     CHECK(l.text.size() == 2 * 80);
 }
 
+TEST_CASE("with Ctrl, a line of text is changed word by word") {
+    constexpr Mods CTRL{.ctrl = true};
+    Line l = Line::of("soft  über brush");
+    l.key(KEY_HOME, {});
+    l.key(KEY_RIGHT, CTRL);
+    CHECK(l.caret == 4);
+    l.key(KEY_RIGHT, CTRL);
+    l.key(KEY_BACKSPACE, CTRL);
+    CHECK(l.text == "soft   brush");
+    l.key(KEY_BACKSPACE, CTRL);
+    CHECK(l.text == " brush");
+    l.key(KEY_BACKSPACE, CTRL);
+    l.key(KEY_DELETE, CTRL);
+    CHECK(l.text.empty());
+}
+
+TEST_CASE("a line that is marked stays if nothing is written that can be in it") {
+    Line l = Line::of("soft");
+    l.write("");
+    l.write("\n");
+    CHECK(l == Line::of("soft"));
+}
+
 TEST_CASE("K and the button lock the layer, and the app says why nothing can be erased there") {
     App a = stacked(2);
     plain(a, 'k');
@@ -358,7 +376,7 @@ TEST_CASE("K and the button lock the layer, and the app says why nothing can be 
     drag(a, 300, 100, 300, 200);
     CHECK(a.drawing.layer().sheet.pixel(300, 130) == 0);
     CHECK(state(a) == was + 1);
-    a.use_tool(Tool::Eraser);
+    take(a, Tool::Eraser);
     drag(a, 300, 100, 300, 200);
     CHECK(state(a) == was + 1);
     CHECK(says(a, "nothing on it can be erased"));
@@ -369,7 +387,7 @@ TEST_CASE("K and the button lock the layer, and the app says why nothing can be 
     // Without this, painting would do nothing without a word.
     click_on(a, Panel::Layers, {What::NewLayer});
     click_on(a, Panel::Layers, {What::Lock});
-    a.use_tool(Tool::Ink);
+    take(a, Tool::Ink);
     drag(a, 300, 100, 300, 200);
     CHECK(is_clean(a));
     CHECK(says(a, "nothing on it to paint over"));
@@ -381,7 +399,7 @@ TEST_CASE("the button makes the layer multiply, and the dropper finds what is se
     a.drawing.set_reference_above(0, false);
     click_on(a, Panel::Layers, {What::NewLayer});
     a.choose(0xff8080);
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     set(a, Tool::Marker).opacity = 1;
     drag(a, 200, 130, 400, 130);
     click_on(a, Panel::Layers, {What::Multiply});

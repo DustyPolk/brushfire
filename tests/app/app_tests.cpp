@@ -22,8 +22,8 @@ TEST_CASE("the left button paints on the canvas, and not through a panel") {
 
 TEST_CASE("a click with a brush of one pixel fills the pixel that the mouse is on") {
     App a = small();
-    a.use_tool(Tool::Marker);
-    a.brushes[size_t(Tool::Marker)].size = a.brushes[size_t(Tool::Marker)].opacity = 1;
+    take(a, Tool::Marker);
+    set(a, Tool::Marker).size = set(a, Tool::Marker).opacity = 1;
     drag(a, 200, 300, 200, 300);
     CHECK(alpha_at(a, 200, 300) == 255);
     CHECK(alpha_at(a, 199, 300) + alpha_at(a, 200, 299) + alpha_at(a, 199, 299) == 0);
@@ -31,7 +31,7 @@ TEST_CASE("a click with a brush of one pixel fills the pixel that the mouse is o
 
 TEST_CASE("a stroke that goes over a panel goes on beneath it") {
     App a = small();
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     drag(a, 900, 300, 1200, 300);
     CHECK(alpha_at(a, 1150, 300) > 100);
     CHECK(a.color.rgb() == 0);
@@ -93,7 +93,7 @@ TEST_CASE("each tool keeps its own size") {
     drag(a, x, y, x + 500, y);
     CHECK(a.brush().size == 500);
     plain(a, '2');
-    CHECK(a.brush().tool == Tool::Pencil);
+    CHECK(a.brush().make == paint::basic(Tool::Pencil));
     CHECK(a.brush().size == 5);
     drag(a, x, y, x - 500, y);
     CHECK(a.brush().size == 1);
@@ -155,6 +155,27 @@ TEST_CASE("the sliders on the panel set the hardness and the flow of each tool")
     CHECK(is_clean(a));
 }
 
+TEST_CASE("the size and the opacity stay within the limits of the brush, whatever changes them") {
+    App a = small();
+    paint::Recipe r;
+    r.least_size = 5, r.most_size = 60, r.least_opacity = 0.2f, r.most_opacity = 0.7f;
+    a.take(a.library.add(r, ""));
+    const auto [sx, sy] = middle_of(a, Panel::Bar, {What::Size});
+    const auto [ox, oy] = middle_of(a, Panel::Bar, {What::Opacity});
+    for (const int way : {1, -1}) {
+        const float size = way > 0 ? 60 : 5, opacity = way > 0 ? 0.7f : 0.2f;
+        drag(a, sx, sy, sx + way * 500, sy);
+        drag(a, ox, oy, ox + way * 500, oy);
+        CHECK(a.brush().size == size);
+        CHECK(a.brush().opacity == opacity);
+        a.wheel(0, way, hand(sx, sy, 0));
+        a.wheel(0, way, hand(ox, oy, 0));
+        a.key(way > 0 ? ']' : '[', {}, true);
+        CHECK(a.brush().size == size);
+        CHECK(a.brush().opacity == opacity);
+    }
+}
+
 TEST_CASE("the flow of the blending brush does not move") {
     App a = small();
     plain(a, '6');
@@ -191,7 +212,7 @@ TEST_CASE("shift and the brackets change the hardness by quarters") {
 
 TEST_CASE("a line is seen between the pointer and a line that trails it") {
     App a = small();
-    a.brushes[0].smooth = 1;
+    set(a, Tool::Ink).smooth = 1;
     a.press(Button::Left, hand(200, 300, 0));
     CHECK(!a.tether());
     for (uint64_t i = 1; i <= 40; i++) a.follow(hand(200 + double(i) * 5, 300, i * 8));
@@ -205,10 +226,25 @@ TEST_CASE("a line is seen between the pointer and a line that trails it") {
     a.release(Button::Left, hand(400, 300, 330));
     CHECK(!a.tether());
     // Without smoothing the line is close enough.
-    a.brushes[0].smooth = 0;
+    set(a, Tool::Ink).smooth = 0;
     a.press(Button::Left, hand(200, 400, 400));
     a.follow(hand(400, 400, 408));
     CHECK(!a.tether());
+}
+
+TEST_CASE("a line that trails the pointer is seen as well if the brush itself steadies the hand") {
+    for (float paint::Recipe::*steadies : {&paint::Recipe::stabilization, &paint::Recipe::motion_filtering}) {
+        App a = small();
+        paint::Recipe r;
+        r.size = 8, r.*steadies = 1;
+        a.take(a.library.add(r, ""));
+        a.press(Button::Left, hand(200, 300, 0));
+        for (uint64_t i = 1; i <= 20; i++) a.follow(hand(200 + double(i) * 10, 300, i * 8));
+        const auto t = a.tether();
+        REQUIRE(t);
+        CHECK(t->to.x < 380);
+        a.release(Button::Left, hand(400, 300, 170));
+    }
 }
 
 TEST_CASE("the bracket keys always change the size") {
@@ -224,21 +260,21 @@ TEST_CASE("the bracket keys always change the size") {
     for (int i = 0; i < 80; i++) a.key('[', {}, true);
     CHECK(a.brush().size == 1);
     // The slider shows the size it was dragged to.
-    for (float size : sizes) CHECK(std::abs(size_at(place_of_size(size)) - size) <= 0.01f);
+    for (float size : sizes) CHECK(std::abs(size_at(*a.brush().make, place_of_size(*a.brush().make, size)) - size) <= 0.01f);
 }
 
 TEST_CASE("the eraser takes turns with the last brush") {
     App a = small();
     plain(a, '3');
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Eraser);
+    CHECK(a.brush().make == paint::basic(Tool::Eraser));
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
     click_on(a, Panel::Colors, {What::Eraser});
-    CHECK(a.brush().tool == Tool::Eraser);
+    CHECK(a.brush().make == paint::basic(Tool::Eraser));
     // Whoever chooses a color wants to paint.
     click_on(a, Panel::Colors, {What::Swatch, 8});
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
     CHECK(a.color.rgb() == SWATCHES[8]);
 }
 
@@ -260,7 +296,7 @@ TEST_CASE("colors come from the wheel") {
 TEST_CASE("alt and the dropper take up the color that is seen") {
     App a = small();
     a.choose(0xff0000);
-    a.use_tool(Tool::Marker);
+    take(a, Tool::Marker);
     set(a, Tool::Marker).opacity = 0.5f;
     drag(a, 300, 300, 500, 300);
     a.choose(0x00ff00);
@@ -578,7 +614,7 @@ constexpr paint::Grip edge(double x, double y) { return {.kind = paint::GripKind
 TEST_CASE("s makes a circle perfect, also before the hand lets go") {
     for (bool early : {false, true}) {
         App a = small();
-        a.brushes[0].smooth = 0;  // which would make it smaller
+        set(a, Tool::Ink).smooth = 0;  // which would make it smaller
         swing(a, 400, 400, 120);
         if (!early) a.release(Button::Left, hand(519, 390, 500));
         plain(a, 's');
@@ -609,7 +645,7 @@ TEST_CASE("s says so if there is nothing to make perfect") {
 
 TEST_CASE("shapes are drawn from corner to corner, and pulled by their handles") {
     App a = small();
-    a.brushes[0].size = 10;
+    set(a, Tool::Ink).size = 10;
     plain(a, 'r');
     drag(a, 200, 200, 400, 300);
     CHECK((size_of(a) == Size{210, 110}));
@@ -637,7 +673,7 @@ TEST_CASE("shapes are drawn from corner to corner, and pulled by their handles")
 
 TEST_CASE("shift makes a square, and also when it is pressed on the way") {
     App a = small();
-    a.brushes[0].size = 10;
+    set(a, Tool::Ink).size = 10;
     plain(a, 'r');
     a.press(Button::Left, hand(200, 200, 0));
     a.follow(hand(300, 240, 10));
@@ -683,6 +719,36 @@ TEST_CASE("enter and escape are done with a shape, and escape then with drawing 
     }
     plain(a, KEY_ESCAPE);
     CHECK(a.draws == Draws::Free);
+}
+
+TEST_CASE("a line that is taken back and drawn again is another plank") {
+    App a = small();
+    a.take("wood-plank");
+    plain(a, 'n');
+    auto drawn = [&](uint64_t ms) {
+        a.press(Button::Left, hand(200, 300, ms));
+        a.follow(hand(700, 320, ms + 10));
+        a.release(Button::Left, hand(700, 320, ms + 20));
+        a.tick(0);
+        return a.drawing.layer().sheet.tile(0, {1, 1})->pixels;
+    };
+    const auto first = drawn(0);
+    with_ctrl(a, 'z');
+    CHECK(drawn(1000) != first);
+}
+
+TEST_CASE("the app goes on until a large shape is painted, though nothing happens any more") {
+    App a = small();
+    a.take("pooling-watercolor");
+    a.library.sliders("pooling-watercolor")->size = 200;
+    plain(a, 'n');
+    drag(a, 200, 200, 900, 600);
+    int pictures = 0;
+    for (; a.is_busy() && pictures < 100; pictures++) a.tick(2'000'000'000 + uint64_t(pictures) * 16'000'000);
+    CHECK(pictures > 1);
+    CHECK(pictures < 100);
+    CHECK(!a.drawing.is_behind());
+    CHECK(paints_at(a, 550, 400));
 }
 
 TEST_CASE("a shape that is saved halfway is not begun a second time") {
@@ -902,7 +968,7 @@ TEST_CASE("Esc stops choosing a part, and the hand paints again") {
 TEST_CASE("6 blends, which needs paint on the layer and no color") {
     App a = small();
     plain(a, '6');
-    CHECK(a.brush().tool == Tool::Blend);
+    CHECK(a.brush().make == paint::basic(Tool::Blend));
     drag(a, 200, 300, 400, 300);
     CHECK(says(a, "nothing on “Layer 1” to blend"));
     CHECK(state(a) == 0);
@@ -919,12 +985,12 @@ TEST_CASE("6 blends, which needs paint on the layer and no color") {
     // The eraser goes back to it, but whoever takes a color wants to paint.
     plain(a, 'e');
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Blend);
+    CHECK(a.brush().make == paint::basic(Tool::Blend));
     a.choose(0x00ff00);
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
     plain(a, 'e');
     plain(a, 'e');
-    CHECK(a.brush().tool == Tool::Marker);
+    CHECK(a.brush().make == paint::basic(Tool::Marker));
 }
 
 TEST_CASE("G fills with the color, and says so when it cannot") {
@@ -1114,7 +1180,7 @@ TEST_CASE("after M and a line around it, paint only goes in there, until Ctrl+D"
     // Within it the eraser leaves what is beside it.
     plain(a, 'm');
     rope_around(a, 630, 450, 660, 550);
-    a.use_tool(Tool::Eraser);
+    take(a, Tool::Eraser);
     drag(a, 600, 500, 700, 500);
     CHECK(!paints_at(a, 645, 500));
     CHECK(paints_at(a, 610, 500));
@@ -1365,9 +1431,22 @@ TEST_CASE("shift and a click draw a straight line from where the last stroke end
     CHECK(alpha_at(a, 400, 500) == 255);
 }
 
+TEST_CASE("a straight line gets to the hand and is as wide everywhere, whatever the brush does otherwise") {
+    App a = small();
+    paint::Recipe r;
+    r.size = 20, r.stabilization = r.motion_filtering = r.pressure_smoothing = 1;
+    r.pressure_size = r.mouse_pressure = 1;
+    a.take(a.library.add(r, ""));
+    click(a, 200, 300);
+    a.key(KEY_SHIFT, {.shift = true}, false);
+    a.press(Button::Left, hand(600, 300, 100));
+    a.tick(1'160'000'000);
+    for (int x : {210, 400, 595}) for (int y : {292, 307}) CHECK(alpha_at(a, x, y) == 255);
+}
+
 TEST_CASE("the straight line does not trail the hand, and the stroke goes on with the button") {
     App a = small();
-    a.brushes[0].smooth = 1;
+    set(a, Tool::Ink).smooth = 1;
     click(a, 200, 300);
     a.key(KEY_SHIFT, {.shift = true}, false);
     a.press(Button::Left, hand(600, 300, 100));
@@ -1388,7 +1467,7 @@ TEST_CASE("the straight line does not trail the hand, and the stroke goes on wit
 
 TEST_CASE("a straight line does not bend toward where the hand goes next") {
     App a = small();
-    a.brushes[0].size = 4;
+    set(a, Tool::Ink).size = 4;
     click(a, 200, 300);
     a.key(KEY_SHIFT, {.shift = true}, false);
     a.press(Button::Left, hand(600, 300, 100));

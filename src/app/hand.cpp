@@ -4,8 +4,10 @@
 #include <numbers>
 
 #include "app/app.hpp"
+#include "app/studio.hpp"
 #include "paint/numbers.hpp"
 #include "paint/pixels.hpp"
+#include "paint/turns.hpp"
 
 namespace app {
 
@@ -23,8 +25,12 @@ double far(Point a, Point b) { return length(minus(a, b)); }
 
 }  // namespace
 
-// The brush in the hand. The other end of the pen always rubs out.
-Brush App::held_brush() const { return turned_ ? brushes[size_t(Tool::Eraser)] : brush(); }
+// The brush that the drawing gets from the hand. The other end of the pen always rubs out.
+Brush App::held_brush() const {
+    if (!turned_) return wielded();
+    const Entry* e = library.find(rubber());
+    return e ? e->brush : fresh(basic(Tool::Eraser));
+}
 
 // Whether the next press takes up a color. Alt has another meaning while areas are selected.
 bool App::drops() const { return picking || (mods_.alt && (draws != Draws::Select || turned_)); }
@@ -39,17 +45,22 @@ Touch App::touch(const Hand& hand) const {
     // With a brush of one pixel a mouse means the pixel it is on, not the corner of it, where four of them meet.
     const bool aims = !hand.pressure && held_brush().size <= 1;
     const Point p = aims ? place_at(std::floor(hand.x) + 0.5, std::floor(hand.y) + 0.5) : place_at(hand.x, hand.y);
-    return {p.x, p.y, hand.pressure, hand.tilt, hand.at_ns};
+    // The canvas may be turned, and it may be in a mirror.
+    auto on_canvas = [&](double turns) {
+        const Point way = heading(turns);
+        return turns_of(minus(place_at(hand.x + way.x, hand.y + way.y), place_at(hand.x, hand.y)));
+    };
+    // A pen that is not twisted faces upward.
+    return {p.x, p.y, hand.pressure, hand.tilt, hand.at_ns, float(on_canvas(double(hand.toward))), float(on_canvas(double(hand.twist) - 0.25) + 0.25)};
 }
 
 // Which way the hand is from the middle of the window.
 double App::angle_of(const Hand& hand) const { return angle(minus({hand.x, hand.y}, middle())); }
 
-// The color to paint with, as the canvas has it.
-uint32_t App::use_color() {
-    const uint32_t rgb = color.rgb();
-    if (takes_color(held_brush().tool)) remember(rgb);
-    return swapped(rgb);
+// The colors to paint with. The first one is among the recent ones from now on.
+Colors App::use_color() {
+    if (takes_color(*held_brush().make)) remember(color.rgb());
+    return colors();
 }
 
 // Takes up the color under the pointer, the way it looks on the white paper, with the reference images.
@@ -60,6 +71,7 @@ void App::take_color(const Hand& hand) {
 
 void App::press(Button button, const Hand& hand) {
     pointer = {hand.x, hand.y};
+    if (to_studio([&] { studio->press(button, hand); })) return;
     turned_ = hand.eraser;
     tilt_ = hand.tilt;
     end_naming(true);
@@ -125,7 +137,7 @@ void App::press(Button button, const Hand& hand) {
     if (!layer_takes_paint()) return;
     if (now == Draws::Fill) return fill_at(hand);
     if (now != Draws::Free) {
-        hold_ = Shaping{at, false};
+        hold_ = Shaping{at, hand.at_ns, false};
         return;
     }
     // With Shift a straight line leads here from where the last one ended.
@@ -139,43 +151,48 @@ void App::press(Button button, const Hand& hand) {
 void App::put_down(const Hand& hand, std::optional<Point> from) {
     hold_ = Stroking{};
     Brush b = held_brush();
+    library.use(turned_ ? rubber() : in_hand);
+    const Colors c = use_color();
     Touch t = touch(hand);
-    if (from) b.smooth = 0, t.x = from->x, t.y = from->y;
-    const uint32_t c = use_color();
-    drawing.press(b, c, camera.zoom, t);
     if (from) {
-        drawing.follow(touch(hand));
+        // Nothing is steadied, and no speed tells how hard a mouse presses.
+        Recipe r = *b.make;
+        r.stabilization = r.motion_filtering = r.pressure_smoothing = r.mouse_pressure = 0;
+        b.make = std::make_shared<const Recipe>(std::move(r));
+        b.smooth = 0;
+        drawing.press(b, c, seen(), {from->x, from->y, t.pressure, t.tilt, t.at_ns, t.toward, t.twist});
+        drawing.follow(t);
         drawing.tick(hand.at_ns + PRESS_NS);  // as if it rested, so that the line does not bend toward where the hand goes next
-    }
+    } else drawing.press(b, c, seen(), t);
     left_off_ = place_at(hand.x, hand.y);
 }
 
 // Whether painting on the marked layer does anything. If not, it says why.
 bool App::layer_takes_paint() {
     const Layer& l = drawing.layer();
-    const std::string name = "“" + l.name + "”";
+    const std::string name = quoted(l.name);
     const bool empty = l.sheet.count() == 0;
-    const Tool held = held_brush().tool;
+    const Does does = held_brush().make->does;
     if (!l.shows()) {
         say(name + " is " + (l.shown ? "at 0% opacity. Turn it up" : "hidden. Show it") + " in the Layers panel to paint on it");
         return false;
     }
     const Layer& base = drawing.base_of(drawing.at());
     if (!base.shows()) {
-        say(name + " is clipped to “" + base.name + "”, which cannot be seen. Show that in the Layers panel to paint here");
+        say(name + " is clipped to " + quoted(base.name) + ", which cannot be seen. Show that in the Layers panel to paint here");
         return false;
     }
-    if (l.locked && (empty || held == Tool::Eraser)) {
+    if (l.locked && (empty || does == Does::Erase)) {
         say(name + " has its alpha locked, so " + (empty ? "there is nothing on it to paint over" : "nothing on it can be erased") + ". K unlocks it.");
         return false;
     }
     const bool fills = draws == Draws::Fill && !turned_;
-    if (held == Tool::Blend && !fills && empty) {
+    if (does == Does::Blend && !fills && empty) {
         say("There is nothing on " + name + " to blend. The brush only mixes paint that is on one layer.");
         return false;
     }
     // It is painted all the same, and shows once there is something below.
-    if (base.id != l.id && base.sheet.count() == 0) say("There is nothing on “" + base.name + "” yet, so what you paint on " + name + " does not show. J unclips it.");
+    if (base.id != l.id && base.sheet.count() == 0) say("There is nothing on " + quoted(base.name) + " yet, so what you paint on " + name + " does not show. J unclips it.");
     return true;
 }
 
@@ -183,8 +200,8 @@ bool App::layer_takes_paint() {
 void App::fill_at(const Hand& hand) {
     const Point p = place_at(hand.x, hand.y);
     const uint32_t rgb = color.rgb();
-    const bool clears = tool == Tool::Eraser;
-    const std::string name = "“" + drawing.layer().name + "”";
+    const bool clears = held_brush().make->does == Does::Erase;
+    const std::string name = quoted(drawing.layer().name);
     const auto with = clears ? std::nullopt : std::optional(swapped(rgb));
     switch (drawing.fill(whole_number<int64_t>(std::floor(p.x)), whole_number<int64_t>(std::floor(p.y)), with, sight())) {
         case Filled::Done:
@@ -219,6 +236,7 @@ void App::rule() {
 
 void App::follow(const Hand& hand) {
     pointer = {hand.x, hand.y};
+    if (to_studio([&] { studio->follow(hand); })) return;
     turned_ = hand.eraser;
     tilt_ = hand.tilt;
     point();
@@ -239,25 +257,32 @@ void App::follow(const Hand& hand) {
     else if (const Pressing* p = std::get_if<Pressing>(&hold_)) {
         if (p->spot.slides()) slide(p->spot, hand);
     } else if (const Dragging* d = std::get_if<Dragging>(&hold_)) {
-        place_of(d->panel) = kept_in({hand.x / scale - d->x, hand.y / scale - d->y, place_of(d->panel).open});
-        tidy_ = false;
+        place_of(d->panel) = kept_in(d->panel, {hand.x / scale - d->x, hand.y / scale - d->y, place_of(d->panel).open});
+        if (d->panel == Panel::Library) browse.moved = true;
+        else if (d->panel != Panel::Report) tidy_ = false;
     } else if (Carrying* c = std::get_if<Carrying>(&hold_)) {
         if (!c->goes && std::abs(hand.y - c->y) < SLIPS * scale) return;
         c->goes = true;
         last_row_.reset();
         carry(c->id);
+    } else if (Moving* m = std::get_if<Moving>(&hold_)) {
+        if (!m->goes && far({hand.x, hand.y}, {m->x, m->y}) < SLIPS * scale) return;
+        m->goes = true;
+        pressed_.reset();
     } else if (holds<Dropping>()) take_color(hand);
     else if (holds<Shaping, Pulling, Posing>()) stretch();
     else if (holds<Roping>()) throw_rope(hand);
 }
 
 void App::release(Button button, const Hand& hand) {
+    if (to_studio([&] { pointer = {hand.x, hand.y}, studio->release(button, hand); })) return;
     // Another button has nothing to let go.
     if (button != holds_with_) return;
     follow(hand);
     rule();
     if (holds<Cutting>()) end_cut();
     if (holds<Roping>()) close_rope();
+    const std::optional<Goal> to = goal();
     const Hold held = std::exchange(hold_, Nothing{});
     const uint64_t was = drawing.history().state();
     drawing.lift();
@@ -266,11 +291,13 @@ void App::release(Button button, const Hand& hand) {
     if (std::holds_alternative<Dropping>(held)) picking = false;
     // The layer whose row was pressed is the marked one now.
     if (std::holds_alternative<Carrying>(held)) take_up();
+    if (to) sort_in(std::get<Moving>(held), *to);
     // A button counts if it is let go where it was pressed.
     if (const Pressing* p = std::get_if<Pressing>(&held); p && hover == p->spot) click(p->spot);
 }
 
 void App::lose_hand() {
+    if (studio) studio->lose_hand();
     hold_ = Nothing{};
     lasso_.clear();
     drawing.lift();
@@ -300,7 +327,8 @@ void App::stretch() {
     }
     if (s->begun) return drawing.reshape(shape->turned(lean));
     s->begun = true;
-    drawing.begin_shape(shape->turned(lean), brush(), use_color(), camera.zoom);
+    library.use(in_hand);
+    drawing.begin_shape(shape->turned(lean), wielded(), use_color(), seen(), s->at_ns);
 }
 
 // Makes the last line into the shape it was meant to be, or a shape into a more regular one. The hand need not let go
@@ -316,7 +344,7 @@ void App::perfect() {
 // Whether something of the layer can be taken up. If not, it says why.
 bool App::can_select() {
     const Layer& l = drawing.layer();
-    const std::string name = "“" + l.name + "”";
+    const std::string name = quoted(l.name);
     if (!drawing.shows(drawing.at())) say(name + " cannot be seen. Show it in the Layers panel to move something on it.");
     else if (l.locked) say(name + " has its alpha locked, so nothing on it can be moved. K unlocks it.");
     else if (l.sheet.count() == 0) say("There is nothing on " + name + " to select");
@@ -420,7 +448,7 @@ void App::delete_piece() {
         if (!drawing.area() || !can_select()) return;
         switch (drawing.take_up()) {
             case Picked::Done: break;
-            case Picked::Nothing: return say("There is nothing of “" + drawing.layer().name + "” in the selected area");
+            case Picked::Nothing: return say("There is nothing of " + quoted(drawing.layer().name) + " in the selected area");
             case Picked::Vast: return say("There is too much in there to delete at once");
         }
     }
@@ -481,13 +509,15 @@ bool App::over_piece() const {
 }
 
 Cursor App::cursor() const {
+    if (studio && !is_waiting()) return studio->cursor();
     const Carrying* c = std::get_if<Carrying>(&hold_);
-    if (holds<Panning, Turning, Dragging, Posing>() || (c && c->goes)) return Cursor::Move;
+    const Moving* m = std::get_if<Moving>(&hold_);
+    if (holds<Panning, Turning, Dragging, Posing>() || (c && c->goes) || (m && m->goes)) return Cursor::Move;
     if (holds<Pressing>() || hover) return Cursor::Arrow;
     return space_ || grip() || over_ref() || over_piece() ? Cursor::Move : Cursor::Cross;
 }
 
-std::optional<App::Ring> App::ring() const {
+std::optional<Ring> App::ring() const {
     const bool painting = holds<Stroking, Ruling>() || (!is_holding() && !hover);
     if (!pointer || !painting || takes_aim() || grip() || over_ref()) return {};
     // These take no brush.
@@ -502,7 +532,7 @@ std::optional<App::Tether> App::tether() const {
     const Point to = camera.to_window(tip->x, tip->y);
     const Brush b = held_brush();
     const double off = far(to, *pointer) - double(reach(b, tilt_)) * camera.zoom;
-    if (b.smooth <= 0 || off < 10) return {};
+    if ((b.smooth <= 0 && b.make->stabilization <= 0 && b.make->motion_filtering <= 0) || off < 10) return {};
     return Tether{*pointer, to, float(std::clamp((off - 10) / 20, 0.0, 1.0))};
 }
 

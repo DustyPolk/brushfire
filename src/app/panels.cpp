@@ -11,7 +11,6 @@ namespace {
 
 constexpr double BUTTON_W = 46, SLIDER_W = 112;
 constexpr double TOOLS_W = 554;  // the sliders and the buttons beside them end here
-constexpr double MAX_SIZE = 500;
 
 // One of the little squares of color, counted along the rows.
 Frame cell(uint64_t i, double top) { return {7 + double(i % 8) * 23.5, top + double(i / 8) * 23.5, 21.5, 21.5}; }
@@ -45,6 +44,9 @@ Panel Spot::panel() const {
         case What::Blank: return Panel(n);
         case What::Row:
         case What::Draws:
+        case What::Library:
+        case What::Studio:
+        case What::Borrow:
         case What::Hard:
         case What::Flow: return Panel::Brushes;
         case What::Ring:
@@ -52,7 +54,8 @@ Panel Spot::panel() const {
         case What::Swatch:
         case What::Recent:
         case What::Eraser:
-        case What::Dropper: return Panel::Colors;
+        case What::Dropper:
+        case What::Swap: return Panel::Colors;
         case What::NewLayer:
         case What::Fade:
         case What::Lock:
@@ -69,6 +72,13 @@ Panel Spot::panel() const {
         case What::Ref:
         case What::RefEye:
         case What::RefDelete: return Panel::Refs;
+        case What::Group:
+        case What::Entry:
+        case What::GroupBar:
+        case What::EntryBar:
+        case What::Search:
+        case What::Act: return Panel::Library;
+        case What::ReportBar: return Panel::Report;
         case What::Answer:
         case What::Bare: return Panel::Question;
         case What::Outline:
@@ -82,7 +92,8 @@ Panel Spot::panel() const {
 
 bool Spot::slides() const {
     return what == What::Size || what == What::Opacity || what == What::Smooth || what == What::Hard || what == What::Flow || what == What::Fade ||
-           what == What::RefFade || what == What::Ring || what == What::Triangle;
+           what == What::RefFade || what == What::Ring || what == What::Triangle || what == What::GroupBar || what == What::EntryBar ||
+           what == What::ReportBar;
 }
 
 std::vector<Part> bar_parts(double w) {
@@ -113,21 +124,30 @@ Frame bar_middle(double w) {
     return {TOOLS_W, 0, std::max(right - TOOLS_W, 0.0), BAR_H};
 }
 
-std::vector<Part> brush_parts() {
-    std::vector<Part> out;
+std::vector<Part> brush_parts(size_t rows) {
+    constexpr double wide_icon = 24, left = PANEL_W - TITLE_H - 2 * wide_icon;
+    std::vector<Part> out{{{What::Studio}, {left, 0, wide_icon, TITLE_H}}, {{What::Library}, {left + wide_icon, 0, wide_icon, TITLE_H}}};
+    // On the other side of the title: these are about how the brush is used, and those about what it is. They are a bit
+    // narrower, so that there is still enough of the title to move the panel by.
+    constexpr double narrow = 22;
+    out.push_back({Spot::borrow(paint::Does::Erase), {4, 0, narrow, TITLE_H}});
+    out.push_back({Spot::borrow(paint::Does::Blend), {4 + narrow, 0, narrow, TITLE_H}});
     add_title(out, Panel::Brushes);
-    for (uint64_t i = 0; i < paint::TOOLS; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
-    constexpr double tips = BRUSHES_H - DRAWS_H - TIPS_H, half = PANEL_W / 2;
+    for (uint64_t i = 0; i < rows; i++) out.push_back({{What::Row, i}, {0, TITLE_H + double(i) * TOOL_H, PANEL_W, TOOL_H}});
+    const double tips = TITLE_H + double(rows) * TOOL_H;
+    constexpr double half = PANEL_W / 2;
     out.push_back({{What::Hard}, {0, tips, half, TIPS_H}});
     out.push_back({{What::Flow}, {half, tips, half, TIPS_H}});
     constexpr double wide = PANEL_W / DRAWS;
-    for (int i = 0; i < DRAWS; i++) out.push_back({Spot::draws(Draws(i)), {i * wide, BRUSHES_H - DRAWS_H, wide, DRAWS_H}});
+    for (int i = 0; i < DRAWS; i++) out.push_back({Spot::draws(Draws(i)), {i * wide, tips + TIPS_H, wide, DRAWS_H}});
     return out;
 }
 
 std::vector<Part> color_parts() {
     std::vector<Part> out;
     add_title(out, Panel::Colors);
+    // In a corner that the ring of the wheel leaves free.
+    out.push_back({{What::Swap}, {3, 31, 30, 30}});
     out.push_back({{What::Eraser}, {4, 184, 26, 26}});
     out.push_back({{What::Dropper}, {PANEL_W - 30, 184, 26, 26}});
     for (uint64_t i = 0; i < SWATCHES.size(); i++) out.push_back({{What::Swatch, i}, cell(i, 217)});
@@ -186,7 +206,23 @@ Spot spot_on(Panel p, const std::vector<Part>& parts, double x, double y) {
     return Spot::blank(p);
 }
 
-float size_at(double t) { return float(std::round(std::exp(std::clamp(t, 0.0, 1.0) * std::log(MAX_SIZE)))); }
-double place_of_size(float size) { return std::log(std::max(double(size), 1.0)) / std::log(MAX_SIZE); }
+float whole_percent(double t) { return float(std::round(std::clamp(t, 0.0, 1.0) * 100)) / 100; }
+std::string in_percent(float part) { return std::to_string(std::lround(part * 100)) + "%"; }
+
+float size_at(const paint::Recipe& r, double t) {
+    const double least = double(r.least_size), most = double(r.most_size);
+    return float(std::clamp(std::round(least * std::pow(most / least, std::clamp(t, 0.0, 1.0))), least, most));
+}
+double place_of_size(const paint::Recipe& r, float size) {
+    const double least = double(r.least_size), most = double(r.most_size);
+    return most > least ? std::log(std::clamp(double(size), least, most) / least) / std::log(most / least) : 1;
+}
+
+float opacity_at(const paint::Recipe& r, double t) {
+    return std::clamp(whole_percent(std::lerp(double(r.least_opacity), double(r.most_opacity), t)), r.least_opacity, r.most_opacity);
+}
+double place_of_opacity(const paint::Recipe& r, float opacity) {
+    return r.most_opacity > r.least_opacity ? double(opacity - r.least_opacity) / double(r.most_opacity - r.least_opacity) : 1;
+}
 
 }  // namespace app

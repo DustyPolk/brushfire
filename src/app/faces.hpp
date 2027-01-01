@@ -4,12 +4,14 @@
 // and only then.
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "app/line.hpp"
 #include "app/panels.hpp"
+#include "app/previews.hpp"
 #include "look/board.hpp"
 #include "look/color.hpp"
 #include "paint/brush.hpp"
@@ -18,19 +20,6 @@
 namespace app {
 
 class App;
-
-constexpr double AROUND = 12;  // units around a panel that its shadow takes up
-
-// A stroke of each tool, for the list, made by the engine itself.
-struct Samples {
-    double scale;
-    int w;
-    std::vector<std::vector<uint32_t>> strokes;
-
-    // The scale that they are made at for a window. Bigger ones would not fit on a tile.
-    static double scale_for(double scale);
-    static Samples make(double scale);
-};
 
 struct BarFace {
     double w, scale;
@@ -54,20 +43,32 @@ struct BarFace {
 };
 
 struct BrushesFace {
+    struct Row {
+        std::string name;
+        std::shared_ptr<const Preview> stroke;  // none while it is not painted yet
+        bool operator==(const Row&) const = default;
+    };
     double scale;
-    paint::Tool tool;
+    std::vector<Row> rows;
+    size_t chosen;  // the row of the brush in the hand
+    bool hardens, flows;  // and whether it has a hardness and a flow
+    std::optional<paint::Does> borrowed;  // what it does for now
+    bool rubs, smears;                    // or what it does by itself, so that there is nothing to borrow
     Draws draws;
     float hard, flow;
+    bool library_open;
     std::optional<Spot> hover;
     bool operator==(const BrushesFace&) const = default;
 
     static BrushesFace of(const App& a);
-    look::Board draw(const look::Font& font, const Samples& samples) const;
+    look::Board draw(const look::Font& font) const;
+    const char* words_for_title() const;
 };
 
 struct ColorsFace {
     double scale;
     look::Hsv color;
+    uint32_t second;  // 0xRRGGBB
     std::vector<uint32_t> recent;
     std::optional<Spot> hover;
     bool erasing, picking;
@@ -118,7 +119,7 @@ struct RefsFace {
 struct QuestionFace {
     double scale;
     bool exports;
-    std::string name;
+    std::string name, fault;
     bool bare;
     std::optional<Spot> hover;
     bool operator==(const QuestionFace&) const = default;
@@ -140,7 +141,7 @@ struct AreaFace {
 };
 
 struct NoteFace {
-    double scale;
+    double scale, room;  // the width of the window
     std::string text;
     bool operator==(const NoteFace&) const = default;
 

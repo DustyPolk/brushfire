@@ -1,9 +1,11 @@
 // Shapes on the canvas while they can still be changed, and what undoing makes of them.
 #include "doctest.h"
 #include "hands.hpp"
+#include "recipes.hpp"
 #include "shaky.hpp"
 
 using namespace hands;
+using recipes::held;
 using shaky::arc;
 using shaky::near;
 
@@ -34,7 +36,7 @@ constexpr Grip edge(double x, double y) { return {GripKind::Edge, 0, x, y}; }
 }  // namespace
 
 TEST_CASE("some shapes come out bit for bit as before") {
-    const Brush ink{Tool::Ink, 6, 1, 0};
+    const Brush ink{basic(Tool::Ink), 6, 1, 0};
     auto print = [&](Shape s) {
         Drawing d;
         d.begin_shape(std::move(s), ink, 0, 1);
@@ -48,7 +50,7 @@ TEST_CASE("some shapes come out bit for bit as before") {
 
 TEST_CASE("a line that was made perfect comes back by undoing, pixel by pixel") {
     for (Brush b : FRESH) {
-        CAPTURE(name_of(b.tool));
+        CAPTURE(b.make->name);
         Drawing d;
         // Something to rub out, and something below that must not change.
         draw(d, with(INK, 200), RED, 1.0f, {{200, 300}, {400, 300}});
@@ -93,6 +95,74 @@ TEST_CASE("a perfect circle is as wide and as thick everywhere") {
     CHECK(std::abs(up - low) <= 1);
     CHECK(up >= 6);
     CHECK(up <= 10);
+}
+
+TEST_CASE("a line has thin ends with a brush that tapers, and a closed shape has none") {
+    Recipe even, second;
+    second.spacing = 0.1f;
+    even.second = std::make_shared<const Recipe>(second), even.second_cut = Cut::Multiply;
+    Recipe tapers = even;
+    second.taper_start = 2, second.taper_opacity = 1;
+    tapers.taper_start = 1, tapers.taper_end = 3, tapers.taper_opacity = 0.5f, tapers.second = std::make_shared<const Recipe>(second);
+    auto drawn = [](const Recipe& r, const Shape& s) {
+        Drawing d;
+        d.begin_shape(s, held(r, 20), BLACK, 1);
+        d.settle();
+        return hash_of(d);
+    };
+    CHECK(drawn(tapers, Shape::line({50, 50}, {350, 100}, false)) != drawn(even, Shape::line({50, 50}, {350, 100}, false)));
+    for (Form form : {Form::Rectangle, Form::Ellipse, Form::Triangle}) {
+        const Shape shape = Shape::formed(form, {50, 50}, {350, 250}, false);
+        CHECK(drawn(tapers, shape) == drawn(even, shape));
+    }
+    // It is the same with a ring that was drawn by hand.
+    auto made_perfect = [](const Recipe& r) {
+        Drawing d;
+        draw_circle(d, held(r, 20));
+        CHECK(d.perfect());
+        d.settle();
+        return hash_of(d);
+    };
+    CHECK(made_perfect(tapers) == made_perfect(even));
+}
+
+TEST_CASE("what comes by chance is another for each shape, and stays the same while one is changed") {
+    Recipe r;
+    r.lateral_jitter = r.size_jitter = r.stroke_lightness = 0.5f;
+    Drawing d;
+    auto drawn = [&](uint64_t at_ns) {
+        d.begin_shape(square(100, 100, 200), held(r, 20), RED, 1, at_ns);
+        d.tick(0);
+        return hash_of(d);
+    };
+    const uint64_t first = drawn(1'000'000'000);
+    d.reshape(square(400, 100, 300));
+    d.tick(0);
+    CHECK(hash_of(d) != first);
+    d.reshape(square(100, 100, 200));
+    d.tick(0);
+    CHECK(hash_of(d) == first);
+    // It is taken back, and drawn again a second later.
+    CHECK(d.undo());
+    CHECK(drawn(2'000'000'000) != first);
+}
+
+TEST_CASE("a stroke that has got its color by chance keeps it when it is made perfect") {
+    Recipe r;
+    r.stroke_hue = r.stroke_lightness = 0.5f;
+    Drawing d;
+    draw_circle(d, held(r, 20));
+    auto color = [&] {
+        for (const Key k : d.layer().sheet.sorted_keys())
+            for (const uint32_t p : d.layer().sheet.tile(0, k)->pixels)
+                if (p >> 24 == 255) return p;
+        return 0u;
+    };
+    const uint32_t by_hand = color();
+    CHECK(by_hand != 0);
+    CHECK(d.perfect());
+    d.tick(0);
+    CHECK(color() == by_hand);
 }
 
 TEST_CASE("a shape leaves nothing behind where it is pulled away from") {
@@ -238,7 +308,7 @@ TEST_CASE("a line cannot be made perfect any more once the way back to before it
     std::vector<Layer> all(2);
     for (int32_t i = 0; i < 1100; i++) all[1].sheet.exchange({100 + i, 100}, Pixels(AREA, 0xff0000ffu));
     Drawing d(std::move(all), 0);
-    draw(d, {Tool::Ink, 10, 1, 0}, 0, 1.0f, {{0, 0}, {100, 33}, {200, 66}, {300, 100}});
+    draw(d, {basic(Tool::Ink), 10, 1, 0}, 0, 1.0f, {{0, 0}, {100, 33}, {200, 66}, {300, 100}});
     const uint64_t before = hash_of(d);
     d.delete_layer(d.layers()[1].id);  // so big that nothing before it is kept
     d.undo();
@@ -262,7 +332,7 @@ TEST_CASE("a line that goes straight out and back again does not become an endle
 }
 
 TEST_CASE("a shape that blends carries paint onto empty tiles, however it is dragged there") {
-    constexpr Brush BLEND{Tool::Blend, 40, 1, 0, 0.5f, 1};
+    const Brush BLEND{basic(Tool::Blend), 40, 1, 0, 0.5f, 1};
     const Shape near_one = Shape::line({150, 128}, {180, 128}, false), far_one = Shape::line({150, 128}, {600, 128}, false);
     Drawing dragged, at_once;
     for (Drawing* d : {&dragged, &at_once}) draw(*d, with(FULL, 60), RED, 1.0f, {{100, 128}, {200, 128}});

@@ -12,8 +12,8 @@ namespace samples {
 
 using namespace paint;
 
-inline constexpr Brush INK{Tool::Ink, 12, 1, 0};
-inline constexpr Brush PENCIL{Tool::Pencil, 30, 0.8f, 0};
+inline const Brush INK{basic(Tool::Ink), 12, 1, 0};
+inline const Brush PENCIL{basic(Tool::Pencil), 30, 0.8f, 0};
 
 inline void line(Drawing& d, Brush brush, uint32_t color, Point from, Point to) {
     d.press(brush, color, 1, {from.x, from.y, 1.0f, 0, 1'000'000'000});

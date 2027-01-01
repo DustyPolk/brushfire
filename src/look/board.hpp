@@ -28,6 +28,10 @@ uint32_t premultiplied(Ink ink);          // 0xAABBGGRR
 uint32_t over(uint32_t low, uint32_t top);  // one premultiplied pixel laid over another
 uint32_t between(uint32_t from, uint32_t to, double t);  // some way from one 0xRRGGBB to another
 
+struct At {
+    double x, y;
+};
+
 class Board {
 public:
     // For a panel of `width` by `height` units, with some more units around it for its shadow.
@@ -44,8 +48,9 @@ public:
     void rule(double x, double y, double wide, Ink ink);  // a line across, one pixel high, below y
     void disc(double x, double y, double r, Ink ink);
     void circle(double x, double y, double r, double width, Ink ink);
+    void curve(std::span<const At> places, double width, Ink ink);  // from one place to the next
     void shade(double x, double y, double wide, double high, uint32_t top, uint32_t low);
-    void shadow(double x, double y, double wide, double high, double r, double reach, double strength);
+    void shadow(double x, double y, double wide, double high, double r, double reach, double strength);  // of a box that goes on top
     // A line of text that starts at x and stands on y, or has its middle at x.
     void text(const Font& f, std::string_view text, double x, double y, double size, Ink ink);
     void text_mid(const Font& f, std::string_view text, double x, double y, double size, Ink ink);

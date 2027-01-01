@@ -31,10 +31,8 @@ Opened open(const std::string& path);
 
 // A path with an ending, if its name has none yet.
 std::string with_ending(const std::string& path, const std::string& ending);
+bool has_ending(std::string_view path, const std::vector<std::string>& endings);  // one of these, in small letters or in capitals
 std::string without_ending(const std::string& path);  // without that of a drawing, if it has it
-
-bool is_utf8(std::span<const uint8_t> text);
-std::string as_utf8(std::span<const uint8_t> text);  // with U+FFFD for each byte that is wrong
 
 // The same in parts, for whoever cannot wait until all tiles are packed.
 

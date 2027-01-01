@@ -103,8 +103,62 @@ before. How the app behaves differently is in `NOTES.md`.
 - `tools/rescue.py` no longer lets one app bring back the copies of the other one, as each has a folder of its own: no differences.
 - `tools/live.py` tells the same on X11 and Wayland as before.
 
+## The brush suite
+
+What it does is in `docs/brush-suite.md`, and how the rest of the app has changed with it is in `NOTES.md`. "The app before" is commit `bac67f5`.
+
+- `./check.sh`: all 1018 test cases pass with GCC and with Clang, and all 1017 with the sanitizers. They pass at GitHub as well, where the C
+  library is another one, and with GCC 12, which makes the AppImage.
+- The first six brushes paint as they did, to the bit: 6000 made-up drawings with one to four strokes each, with shapes, locked layers and areas,
+  also seen while they were drawn and after undoing all. They are the same with a C library that was built for newer processors, though its `hypot`
+  has another last bit.
+- The whole app beside the app before, by 160 scripts of `tools/compare.py`, with a driver that has neither the new keys and icons nor the new way
+  to read the opacity slider: all drawings are the same. With the app as it is they differ where a script uses one of those, as that slider can
+  give 1 % more now (`NOTES.md`, 19.5).
+- `tools/live.py` tells the same on X11 and Wayland as the app before, but for the filters of the file picker. An idle window takes no time
+  of the processor.
+- The tests of the app pass with no time and with endless time to paint for each picture, so it does not matter how fast the computer is.
+- `packaging/appimage.sh` works at GitHub, and the AppImage starts on Debian 12, Ubuntu 24.04 and Fedora.
+- Two reviews by eight agents that had not written the code. What they proved with a program was mended, or is under "Known limits" in
+  `docs/brush-suite.md`.
+- Saving: stopped before each call of the system or let fail there (1620 ways), killed midway (4427 times), and done by two and three windows at
+  once (10,200 made-up rounds). No brush was lost, and none was there twice.
+- Damaged files: 385,000 altered files with brushes and 60,000 JPEG pictures. None ended the app, and the slowest took 0.9 s.
+- 828 exported brushes came back the same. Brushes of Procreate were compared with the pictures that lie in their files: they are near, not equal.
+- GCC and Clang paint the same pixels with all 102 brushes: 2754 strokes and 1836 shapes.
+- A library that was saved before there was metal, stone and nature has these sets below its own, and what was pinned still is.
+- With `quick on`, the script driver skips the pictures that nobody asked for. The drawing and the window at the end are the same without it, in 8
+  made-up scripts with 15 brushes.
+- The sets Metal, Stone and Nature came last, with light and shade. After them the test cases, the 6000 drawings, the pixels of both compilers,
+  the speed and the old library were checked again. The 160 scripts, the reviews, and the checks of saving and of damaged files are older.
+
+How long the engine works for a picture, in milliseconds, on 4 cores of a rented Xeon with 2.1 GHz. The hand goes 1500 px a second. Median of
+5 runs that took turns, and the picture that one in a hundred is slower than:
+
+| | App before | One in 100 | Now | One in 100 |
+| --- | --- | --- | --- | --- |
+| Ink, 8 px | 0.08 | 0.2 | 0.08 | 0.2 |
+| Ink, 500 px | 0.56 | 1.2 | 0.30 | 0.7 |
+| Pencil, 500 px | 2.34 | 3.8 | 0.93 | 2.0 |
+| Marker, 500 px | 1.06 | 1.4 | 0.36 | 0.7 |
+| Airbrush, 160 px | 0.65 | 1.1 | 0.49 | 0.9 |
+| Airbrush, 500 px | 3.59 | 6.1 | 1.05 | 1.8 |
+| Blend, 500 px | 1.34 | 3.4 | 1.21 | 3.1 |
+
+On one core both are equally fast. What is gained comes from sharing large stamps out to the cores. The other brushes stay below 7 ms at their
+largest size, but for Dry brush pen, which took 7.4 to 9.5 ms at 500 px. `build/release/pace` measures all of them.
+
+The longest pause between two pictures of the real program, with Pooling watercolor, one of the slowest brushes, 500 px wide:
+
+- 0.09 s while painting at a zoom of 6 %, and 0.05 s while a rectangle is pulled at 19 %;
+- 0.07 s when a second shape comes right after a huge one at 11 %, and 0.06 s for Ctrl+Z after one.
+
+With 120 brushes whose grains are 2048 px wide the window is there 0.4 s after the start. Without brushes of the user it takes 0.06 s.
+
 ## Open
 
+- Nobody has painted with these brushes with a real pen, or on a computer with a graphics card.
+- The library was never tried on a network disk, nor with a clock that jumps.
 - Exporting a picture of 13 million pixels holds the app up for 1.6 seconds.
 - If the graphics driver has to start anew, the canvas is not sent to it again. There was no way to cause that here.
 - On a locked layer with see-through paint, each further click with the fill changes a few pixels at the edges of lines again.

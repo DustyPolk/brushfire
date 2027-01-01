@@ -2,7 +2,7 @@
 
 > Brushfire was first called Bloodraw, a small app written in the Blood language. This is the specification of that app, from which it was
 > built again in C++. "The present app" is the one in Blood, and names are as they were then. Brushfire has gone on since: `NOTES.md` says where
-> it does something else, and `docs/brushes.md` takes the place of section 7.
+> it does something else, and `docs/brushes.md` and `docs/brush-suite.md` take the place of section 7. Only section 23 is kept up to date.
 
 This document says everything needed to build Bloodraw again in C++ without reading its Blood source. It was written from the source at commit `1a93e94` (version 0.1.0). Where it gives a number, a text or a formula, that is what the present app uses.
 
@@ -2243,7 +2243,7 @@ Before saving or exporting, `settle()`: a stroke that is being made belongs to t
 
 `drive SCRIPT` runs the real app by a script, without a screen and without a hand, and saves what came out. It is how the two apps are compared as a whole, so build it early. Run it with `SDL_VIDEODRIVER=offscreen`.
 
-The app gets the same SDL events as from a real hand, by `SDL_PushEvent`, and its clock is the script's. The driver does not do what the app wishes for (22.4): Ctrl+S or Ctrl+V only leave a wish, which `clock` shows. Files come and go by the commands below.
+The app gets the same SDL events as from a real hand, by `SDL_PushEvent`, and its clock is the script's. What the app wishes for (22.4) is done, as in the window: Ctrl+S starts the file picker, and Ctrl+V takes what is in the clipboard. Files also come and go by the commands below.
 
 ### 23.1 Commands
 
@@ -2271,7 +2271,7 @@ One on each line, words separated by blanks. Empty lines and lines that begin wi
 | `leave FILE` | ends like the session does, then dumps |
 | `clock` | writes to the error output how many pictures there were since the last one, their mean and longest time, the wish, whether the drawing is unsaved, and the note |
 
-These came later, for the trailer (`tools/trailer.py`). They reach into the app where a hand would need the panels, so they do not test those:
+These came later, for the trailers (`tools/trailer.py` and `tools/portrait.py`) and for brushes. They reach into the app where a hand would need the panels, so they do not test those:
 
 | Command | Does |
 | --- | --- |
@@ -2279,8 +2279,13 @@ These came later, for the trailer (`tools/trailer.py`). They reach into the app 
 | `by DX DY` | the pointer goes on by some px |
 | `corner N` | the pointer goes to a corner of the box around what is taken up, 0 to 3 |
 | `gone` | the pointer is outside of the window |
+| `quick on`, `quick off` | from now on, the window is only drawn for `shot` and `film`. The app takes its events and ticks as before, so the drawing is the same, but a script with many strokes is much faster |
 | `look X Y ZOOM [DEGREES]` | shows that place of the canvas in the middle below the bar |
-| `brush TOOL SIZE OPACITY SMOOTH HARD FLOW` | takes a tool, 1 to 6 like the keys, and sets it |
+| `brush BRUSH SIZE OPACITY SMOOTH HARD FLOW` | takes a brush, by its id in the library or, like the keys, by its number among the pinned ones, and sets its sliders |
+| `library FOLDER` | the brushes come from this folder and are kept there. Without it, no script reads or writes any |
+| `import FILE…` | brushes from these files, as if they had been picked. The script goes on once they are in |
+| `pack FILE` | exports the brush or the set whose button for that was clicked last, as if this had been picked |
+| `studio ID`, `studio new` | opens the studio with a brush of the library, or with a new one |
 | `color RRGGBB` | paints with that color |
 | `layer NAME`, `name NAME`, `mark NAME` | adds a layer with that name, names the marked one, marks the one with that name. One word each |
 
@@ -2295,7 +2300,8 @@ These rules are a **must** if the numbers of 24.3 are to come out:
 5. **A button, key, wheel or text**: send it, then make a picture. The time stays.
 6. **`wait`**: until the time is over, `now += 6,944,444` and a picture.
 7. **`path`** has `MS` moves. For move `s` from 1: `t = s / MS * n`, with `n` ways between places, `k = min(int(t), n − 1)`, `u = t − k`. The place is on the Catmull-Rom curve through `k − 1`, `k`, `k + 1`, `k + 2`, kept inside of the list: `0.5 (2b + (c − a) u + (2a − 5b + 4c − d) u² + (3b − a − 3c + d) u³)`. The pressure is `0.9 sin(3.1416 s / MS) + 0.1`.
-8. After every line, if the app is not busy, make the rescue copies that are due.
+8. After every line, if the app is not busy, make the rescue copies that are due, and save the brushes if it is time for that.
+9. For `shot` and `film`, make pictures until all strokes that the library shows are painted. The time stays.
 
 ---
 

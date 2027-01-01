@@ -145,7 +145,7 @@ struct Tester {
 
 TEST_CASE("the pen's pressure sets the width of ink") {
     Tester t;
-    t.a.brushes[0].size = 40;
+    set(t.a, Tool::Ink).size = 40;
     t.pen_line(300, 200, 0.2f);
     t.pen_line(300, 400, 1);
     const int light = t.width_at(400, 200), hard = t.width_at(400, 400);
@@ -160,7 +160,7 @@ TEST_CASE("the other end of the pen rubs out, whatever the tool is") {
     CHECK(alpha_at(t.a, 400, 300) == 255);
     t.pen_line(300, 300, 1, SDL_PEN_INPUT_ERASER_TIP);
     CHECK(alpha_at(t.a, 400, 300) == 0);
-    CHECK(t.a.brush().tool == Tool::Ink);
+    CHECK(t.a.brush().make == paint::basic(Tool::Ink));
 }
 
 // The ring goes where the edge of a hard brush is half as strong, which is just inside its size.
@@ -211,7 +211,7 @@ TEST_CASE("the upper switch of the pen takes up a color, and the third one rubs 
     CHECK(paints_at(t.a, 400, 300));
     t.pen_line(300, 300, 1, SDL_PEN_INPUT_BUTTON_3);
     CHECK(!paints_at(t.a, 400, 300));
-    CHECK(t.a.brush().tool == Tool::Ink);
+    CHECK(t.a.brush().make == paint::basic(Tool::Ink));
 }
 
 TEST_CASE("a switch that is pressed while the pen paints does not end the line") {
@@ -246,7 +246,7 @@ TEST_CASE("a tablet that is unplugged ends the line, and the mouse does not go o
 
 TEST_CASE("a pen that cannot tell its pressure presses fully") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 20, 1, 0};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 20, 1, 0};
     t.pen_touches(true, 0, 200, 300);
     t.pen_goes(200, 300, 400, 300, SDL_PEN_INPUT_DOWN);
     t.pen_touches(false, 110, 400, 300);
@@ -259,7 +259,7 @@ TEST_CASE("a pen that cannot tell its pressure presses fully") {
 
 TEST_CASE("the first touch of a pen leaves no blot before it tells its pressure") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 40, 1, 0};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 40, 1, 0};
     t.pen_line(200, 300, 0.2f);
     for (int64_t x = 180; x < 420; x++) CHECK(t.width_at(x, 300) <= 10);
 }
@@ -291,7 +291,7 @@ TEST_CASE("fingers paint until there is a pen, and then move the canvas") {
     // They still work on the panels.
     const auto [x, y] = middle_of(t.a, Panel::Brushes, {What::Row, 2});
     t.finger_goes(x, y, x, y);
-    CHECK(t.a.brush().tool == Tool::Marker);
+    CHECK(t.a.brush().make == paint::basic(Tool::Marker));
 }
 
 TEST_CASE("a palm on the screen does not keep the pen from painting") {
@@ -342,6 +342,38 @@ TEST_CASE("keys come through with what is held along with them") {
     CHECK((t.a.question == Question{false, Next::Quit}));
 }
 
+TEST_CASE("enter on the number pad does what the other one does") {
+    Tester t;
+    click(t.a, 300, 300);
+    t.plain_event(SDL_EVENT_WINDOW_CLOSE_REQUESTED);
+    REQUIRE(t.a.question);
+    t.key_down(SDLK_KP_ENTER, SDL_KMOD_NUM);
+    CHECK(!t.a.question);
+    CHECK(t.a.wish == Wish::Save);
+}
+
+TEST_CASE("without Num Lock the number pad moves in what is typed") {
+    Tester t;
+    t.a.open_library();
+    click_on(t.a, Panel::Library, {What::Search});
+    t.a.write("nd");
+    auto types_after = [&](SDL_Keycode key, const char* text) {
+        t.key_down(key, 0);
+        t.a.write(text);
+        return t.a.browse.search.text;
+    };
+    CHECK(types_after(SDLK_KP_7, "a") == "and");
+    CHECK(types_after(SDLK_KP_1, "y") == "andy");
+    CHECK(types_after(SDLK_KP_4, "r") == "andry");
+    CHECK(types_after(SDLK_KP_6, "!") == "andry!");
+    t.key_down(SDLK_KP_7, 0);
+    CHECK(types_after(SDLK_KP_PERIOD, "l") == "lndry!");
+    // With it they write digits, which come by themselves.
+    t.key_down(SDLK_KP_7, SDL_KMOD_NUM);
+    t.a.write("7");
+    CHECK(t.a.browse.search.text == "l7ndry!");
+}
+
 TEST_CASE("brackets with alt or shift come through") {
     Tester t;
     paint::Brush& ink = set(t.a, Tool::Ink);
@@ -360,7 +392,7 @@ TEST_CASE("brackets with alt or shift come through") {
 
 TEST_CASE("shift and the tip of the pen draw a line that has the pressure of the pen all along") {
     Tester t;
-    t.a.brushes[0].size = 40;
+    set(t.a, Tool::Ink).size = 40;
     t.pen_line(100, 300, 1);
     t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
     // The pen tells how hard it presses only after it has touched.
@@ -380,7 +412,7 @@ TEST_CASE("a straight line has the hardest press of the tap that draws it") {
         CAPTURE(held);
         CAPTURE(step);
         Tester t;
-        set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
+        set(t.a, Tool::Ink) = {basic(Tool::Ink), 30, 1, 0.1f};
         t.pen_line(100, 300, 1);
         t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
         t.pen_moves_to(1000, 700, 300);
@@ -402,7 +434,7 @@ TEST_CASE("a straight line has the hardest press of the tap that draws it") {
 
 TEST_CASE("a straight line does not wait for a hand that is not quite even") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, 0.1f};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 30, 1, 0.1f};
     t.pen_line(100, 300, 1);
     t.key_down(SDLK_LSHIFT, SDL_KMOD_LSHIFT);
     t.pen_moves_to(1000, 700, 300);
@@ -420,7 +452,7 @@ TEST_CASE("the line leaves the first touch of the pen as wide as that") {
         CAPTURE(smooth);
         CAPTURE(rests);
         Tester t;
-        set(t.a, Tool::Ink) = {Tool::Ink, 30, 1, smooth};
+        set(t.a, Tool::Ink) = {basic(Tool::Ink), 30, 1, smooth};
         t.pen_touches(true, 0, 200, 300);
         t.pen_axis(SDL_PEN_AXIS_PRESSURE, 0.6f, 0, 200, 300, SDL_PEN_INPUT_DOWN);
         for (uint64_t k = 1; k <= 60; k++) t.pen_moves_to(k * 8 + (rests ? 300 : 0), 200 + double(k) * 4, 300, SDL_PEN_INPUT_DOWN);
@@ -431,7 +463,7 @@ TEST_CASE("the line leaves the first touch of the pen as wide as that") {
 
 TEST_CASE("what one pen cannot tell, another one may") {
     Tester t;
-    set(t.a, Tool::Ink) = {Tool::Ink, 20, 1, 0};
+    set(t.a, Tool::Ink) = {basic(Tool::Ink), 20, 1, 0};
     t.pen_line(200, 300, 0.5f);
     t.pen_touches(true, 1000, 200, 500, SDL_PEN_INPUT_DOWN, 7);
     t.pen_touches(false, 1010, 200, 500, 0, 7);
@@ -447,7 +479,7 @@ TEST_CASE("the eraser rubs freely, whatever was drawn before") {
     plain(t.a, 'e');
     CHECK(t.a.draws == Draws::Free);
     plain(t.a, 'e');
-    CHECK(t.a.brush().tool == Tool::Ink);
+    CHECK(t.a.brush().make == paint::basic(Tool::Ink));
     CHECK(t.a.draws == Draws::Free);
 }
 
@@ -460,10 +492,10 @@ TEST_CASE("a tilted pencil shades with its side, and no other brush minds") {
             set(t.a, tool).size = 12;
             set(t.a, tool).opacity = 1;
             if (tool == Tool::Eraser) {
-                t.a.use_tool(Tool::Marker);
+                take(t.a, Tool::Marker);
                 drag(t.a, 200, 300, 600, 300);
             }
-            t.a.use_tool(tool);
+            take(t.a, tool);
             t.tilt_pen(0, tilt, 0);
             t.pen_line(300, 300, 1);
             widths.push_back(t.rows());
@@ -506,7 +538,7 @@ TEST_CASE("the tilt is one angle, however the pen leans, and each pen has its ow
 
 TEST_CASE("the ring shows how wide the side of the pencil is, and a mouse has none") {
     Tester t;
-    t.a.use_tool(Tool::Pencil);
+    take(t.a, Tool::Pencil);
     set(t.a, Tool::Pencil).size = 10;
     set(t.a, Tool::Pencil).hard = 1;
     t.tilt_pen(0, 70, 0);
@@ -521,7 +553,7 @@ TEST_CASE("the ring shows how wide the side of the pencil is, and a mouse has no
 
 TEST_CASE("a line drawn with the side of the pencil keeps that when S makes it perfect") {
     Tester t;
-    t.a.use_tool(Tool::Pencil);
+    take(t.a, Tool::Pencil);
     set(t.a, Tool::Pencil).size = 12;
     t.tilt_pen(0, 65, 0);
     t.pen_line(300, 300, 0.8f);
@@ -529,4 +561,79 @@ TEST_CASE("a line drawn with the side of the pencil keeps that when S makes it p
     t.a.tick(3'000'000'000);
     CHECK(t.a.drawing.has_shape());
     CHECK(t.rows() > 55);
+}
+
+TEST_CASE("a tip can point where the pen leans, or turn as the pen is twisted, however the canvas is turned") {
+    // How many pixels a dot of a very flat tip takes up across and down on the screen.
+    auto dot = [](paint::Turner by, float right, float near, float degrees, double turn, bool flipped) {
+        Tester t;
+        paint::Recipe r;
+        r.size = 60, r.roundness = 0.1f, r.turned_by = by;
+        t.a.take(t.a.library.add(r, ""));
+        if (flipped) t.a.camera.flip(400, 300);
+        t.a.camera.turn_to(400, 300, turn);
+        t.tilt_pen(0, right, near);
+        t.pen_axis(SDL_PEN_AXIS_ROTATION, degrees);
+        t.pen_moves_to(0, 400, 300);
+        t.pen_touches(true, 0, 400, 300);
+        t.pen_axis(SDL_PEN_AXIS_PRESSURE, 1, 1, 400, 300);
+        t.pen_touches(false, 10, 400, 300);
+        std::pair<int, int> seen{0, 0};
+        for (int i = -40; i < 40; i++) {
+            auto is_on = [&](double x, double y) {
+                const Point p = t.a.camera.to_canvas(x + 0.5, y + 0.5);
+                return alpha_at(t.a, int64_t(std::floor(p.x)), int64_t(std::floor(p.y))) >= 128;
+            };
+            seen.first += is_on(400 + i, 300), seen.second += is_on(400, 300 + i);
+        }
+        return seen;
+    };
+    for (double turn : {0.0, 0.7}) for (bool flipped : {false, true}) {
+        CAPTURE(turn);
+        CAPTURE(flipped);
+        const auto right = dot(paint::Turner::Lean, 50, 0, 0, turn, flipped), near = dot(paint::Turner::Lean, 0, 50, 0, turn, flipped);
+        CHECK(right.first > 50);
+        CHECK(right.second < 10);
+        CHECK(near.first < 10);
+        CHECK(near.second > 50);
+        const auto twisted = dot(paint::Turner::Twist, 0, 0, 90, turn, flipped), not_twisted = dot(paint::Turner::Twist, 0, 0, 0, turn, flipped);
+        CHECK(twisted.second > 50);
+        CHECK(not_twisted.first > 50);
+    }
+}
+
+TEST_CASE("what was read all at once is spread over the time since SDL was asked before") {
+    using Times = std::vector<uint64_t>;
+    // X11: a few hundred nanoseconds from one to the next, while a picture took 40 ms.
+    CHECK((spread({at(140), at(140) + 300, at(140) + 900, at(140) + 1400}, at(100), at(140)) == Times{at(110), at(120), at(130), at(140)}));
+    CHECK((spread({at(140) + 300}, at(100), at(140)) == Times{at(140)}));
+    CHECK(spread({}, at(100), at(140)).empty());
+    // Wayland tells when each of them happened, and what was read earlier has its time already.
+    CHECK((spread({at(95), at(101), at(107), at(139)}, at(100), at(140)) == Times{at(95), at(101), at(107), at(139)}));
+    CHECK((spread({at(95), at(98), at(140), at(140) + 300}, at(100), at(140)) == Times{at(95), at(98), at(120), at(140)}));
+    // One that does not tell lies between those that do.
+    CHECK((spread({at(110), at(140) + 300, at(130)}, at(100), at(140)) == Times{at(110), at(120), at(130)}));
+}
+
+TEST_CASE("a quick stroke gets as far when its moves are only read after each slow picture") {
+    // The hand goes to and fro, with a brush that steadies it. Every 200 ms the app has time to look.
+    enum { Told, Read, Spread };
+    auto farthest = [](int how) {
+        Tester t;
+        set(t.a, Tool::Ink).smooth = 0.4f;
+        t.button(true, 0, 200, 300);
+        for (uint64_t from = 0; from < 1200; from += 200) {
+            std::vector<uint64_t> times;
+            for (uint64_t ms = from + 5; ms <= from + 200; ms += 5) times.push_back(how == Told ? at(ms) : at(from + 200) + ms);
+            if (how == Spread) times = spread(times, at(from), at(from + 200));
+            for (size_t i = 0; i < times.size(); i++) {
+                const double way = 3 * double(from + 5 * (i + 1)), x = std::abs(std::fmod(way, 1200.0) - 600);
+                t.a.follow({.x = 800 - x, .y = 300 + 0.05 * way, .at_ns = times[i]});
+            }
+            t.a.tick(at(from + 200));
+        }
+        return t.a.drawing.layer().sheet.bounds().value_or(paint::Area{}).x1;
+    };
+    CHECK(farthest(Told) - farthest(Read) > 20);
+    CHECK(std::abs(farthest(Told) - farthest(Spread)) <= 1);
 }

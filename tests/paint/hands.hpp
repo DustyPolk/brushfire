@@ -13,10 +13,10 @@ namespace hands {
 
 using namespace paint;
 
-inline constexpr Brush INK{Tool::Ink, 10, 1, 0};
-inline constexpr Brush MARKER{Tool::Marker, 20, 0.5f, 0};
-inline constexpr Brush FULL{Tool::Marker, 40, 1, 0};
-inline constexpr Brush RUBBER{Tool::Eraser, 40, 1, 0};
+inline const Brush INK{basic(Tool::Ink), 10, 1, 0};
+inline const Brush MARKER{basic(Tool::Marker), 20, 0.5f, 0};
+inline const Brush FULL{basic(Tool::Marker), 40, 1, 0};
+inline const Brush RUBBER{basic(Tool::Eraser), 40, 1, 0};
 inline constexpr uint32_t BLACK = 0, RED = 0x0000ff;
 
 inline Brush with(Brush b, float size) { b.size = size; return b; }

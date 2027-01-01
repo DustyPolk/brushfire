@@ -25,6 +25,10 @@ private:
     void go(size_t at);
 };
 
+// A name in a message. Nobody could read a message with one that goes on and on.
+std::string quoted(const std::string& name);
+std::string trimmed(const std::string& text);  // without blanks around it
+
 // Where the letter before a place begins, and where the one after it ends.
 size_t left_of(std::string_view text, size_t at);
 size_t right_of(std::string_view text, size_t at);

@@ -10,8 +10,8 @@ using namespace hands;
 
 namespace {
 
-constexpr Brush BAND{Tool::Marker, 100, 1, 0};
-constexpr Brush MIXER{Tool::Blend, 40, 0.8f, 0};
+const Brush BAND{basic(Tool::Marker), 100, 1, 0};
+const Brush MIXER{basic(Tool::Blend), 40, 0.8f, 0};
 
 // Goes through some places in small steps, as a hand does.
 void drag(Drawing& d, Brush brush, uint32_t color, const std::vector<Point>& places) {
@@ -154,7 +154,7 @@ TEST_CASE("on a locked layer, blending from beside the paint into it keeps its c
         Drawing d;
         drag(d, BAND, 0x2040ff, {{200, 128}, {400, 128}});
         d.toggle_lock(d.layer().id);
-        drag(d, {Tool::Blend, 60, opacity, 0, hard, 1}, 0, {{60, 128}, {320, 128}});
+        drag(d, {basic(Tool::Blend), 60, opacity, 0, hard, 1}, 0, {{60, 128}, {320, 128}});
         int other = 0;
         for (uint32_t p : part(d, {160, 90, 440, 166})) {
             if (p >> 24 != 255) continue;

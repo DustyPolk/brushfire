@@ -11,6 +11,8 @@
 #include <filesystem>
 #include <set>
 
+#include "files/letters.hpp"
+
 namespace files {
 
 using namespace paint;
@@ -241,6 +243,16 @@ std::vector<Rescue::Left> Rescue::left_behind() const {
         if (const auto at = changed_at(file)) out.push_back({file, *at, names.size() > 1});
     }
     std::stable_sort(out.begin(), out.end(), [](const Left& a, const Left& b) { return a.at > b.at; });
+    return out;
+}
+
+std::vector<std::string> Rescue::left_brushes() const {
+    std::vector<std::string> out;
+    std::error_code error;
+    for (std::filesystem::directory_iterator i(folder_, error), end; !error && i != end; i.increment(error)) {
+        const std::string stem = i->path().stem().string(), pid = pid_of(stem);
+        if (i->path().extension() == BRUSH_ENDING && !pid.empty() && name_of(pid) != stem) out.push_back(i->path().string());
+    }
     return out;
 }
 

@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "files/images.hpp"
+#include "files/letters.hpp"
 
 namespace files {
 
@@ -140,18 +141,6 @@ Reference unpack_reference(Reader& in) {
     return r;
 }
 
-// How many bytes the letter at the front takes up, or 0 if it is none.
-size_t letter(std::span<const uint8_t> s) {
-    const uint8_t c = s[0];
-    const size_t n = c < 0x80 ? 1 : c >= 0xc2 && c < 0xe0 ? 2 : c >= 0xe0 && c < 0xf0 ? 3 : c >= 0xf0 && c < 0xf5 ? 4 : 0;
-    if (n == 0 || s.size() < n) return 0;
-    for (size_t k = 1; k < n; k++)
-        if ((s[k] & 0xc0) != 0x80) return 0;
-    // Too long for what they say, halves of pairs, and beyond the last one.
-    if ((c == 0xe0 && s[1] < 0xa0) || (c == 0xed && s[1] >= 0xa0) || (c == 0xf0 && s[1] < 0x90) || (c == 0xf4 && s[1] >= 0x90)) return 0;
-    return n;
-}
-
 // The oldest version that can hold all of it, so that an older app can open whatever it understands.
 uint32_t version_of(const Outline& o) {
     if (std::any_of(o.layers.begin(), o.layers.end(), [](const auto& l) { return l.clipped; })) return 5;
@@ -161,26 +150,6 @@ uint32_t version_of(const Outline& o) {
 }
 
 }  // namespace
-
-bool is_utf8(std::span<const uint8_t> s) {
-    while (!s.empty()) {
-        const size_t n = letter(s);
-        if (n == 0) return false;
-        s = s.subspan(n);
-    }
-    return true;
-}
-
-std::string as_utf8(std::span<const uint8_t> s) {
-    std::string out;
-    while (!s.empty()) {
-        const size_t n = letter(s);
-        if (n == 0) out += "\ufffd";
-        else out.append(s.begin(), s.begin() + std::ptrdiff_t(n));
-        s = s.subspan(std::max<size_t>(n, 1));
-    }
-    return out;
-}
 
 struct Packer::Impl {
     std::unique_ptr<ZSTD_CCtx, size_t (*)(ZSTD_CCtx*)> zstd{ZSTD_createCCtx(), ZSTD_freeCCtx};
@@ -296,6 +265,13 @@ std::string with_ending(const std::string& path, const std::string& ending) {
     const size_t slash = path.rfind('/'), from = slash == std::string::npos ? 0 : slash + 1;
     // The dot of a hidden file does not start an ending.
     return path.find('.', from + 1) != std::string::npos ? path : path + ending;
+}
+
+bool has_ending(std::string_view path, const std::vector<std::string>& endings) {
+    std::string low(path);
+    for (char& c : low)
+        if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+    return std::any_of(endings.begin(), endings.end(), [&](const std::string& e) { return low.ends_with(e); });
 }
 
 std::string without_ending(const std::string& path) {

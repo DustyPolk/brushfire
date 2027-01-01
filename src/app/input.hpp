@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL_events.h>
 
+#include <cstdint>
 #include <cstring>
 #include <optional>
 #include <vector>
@@ -18,6 +19,11 @@ inline SDL_Event blank_event() {
     std::memset(&e, 0, sizeof e);
     return e;
 }
+
+// When events really happened that were read at once, by what each of them tells. On X11 that is when SDL read it: so a hand that went
+// on while a picture was painted seems to have jumped. But nothing can have happened after `now`, when SDL was asked. What says so is
+// spread evenly over the time since `before`, when SDL was asked before, or since the last one that knows better.
+std::vector<uint64_t> spread(std::vector<uint64_t> told, uint64_t before, uint64_t now);
 
 class Input {
 public:
@@ -34,10 +40,12 @@ private:
     struct Known {  // about a pen. SDL only tells what changes, and does not begin again when a pen comes back
         SDL_PenID pen;
         float right = 0, near = 0;  // how far it is tilted to the right and towards the hand, in degrees
+        float twist = 0;            // around itself, in whole turns
         bool told_pressure = false;
         int silent_moves = 0;       // with the tip down
     };
     Known& known(SDL_PenID pen);
+    paint::Point lean(SDL_PenID pen) const;  // how far the top of the pen is beside its tip, for each part of its height
     // What all events of a pen tell but its coming and going.
     struct Pen {
         SDL_PenID which;

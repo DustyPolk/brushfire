@@ -21,4 +21,9 @@ Picture picture(paint::Drawing& d, const std::optional<paint::Area>& part = {}, 
 // Writes a PNG of that, and gives `shrunk`.
 int export_picture(paint::Drawing& d, const std::string& path, const std::optional<paint::Area>& part = {}, bool bare = false);
 
+// What the marked layer has in the selected area, or all of it if there is none, with nothing behind it. It is as big as
+// the area, or only as what is in there if it is to be `trimmed`. What is longer than `most` on a side is shown smaller.
+// Throws BadFile.
+Image cut_out(paint::Drawing& d, bool trimmed, int64_t most);
+
 }  // namespace files

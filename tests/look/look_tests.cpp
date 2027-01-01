@@ -149,6 +149,18 @@ TEST_CASE("text that is too long ends in dots") {
     CHECK(f.width(cut, 10) <= 24);
 }
 
+TEST_CASE("text that is too long for a line goes on in the next one") {
+    const Font f(tiny_font());
+    using Lines = std::vector<std::string>;
+    CHECK(f.wrap("AA AA AA", 10, 30) == Lines{"AA AA", "AA"});
+    CHECK(f.wrap("AA AA AA", 10, 100) == Lines{"AA AA AA"});
+    CHECK(f.wrap("  AA \n  AA ", 10, 100) == Lines{"AA AA"});
+    // A word that no line is long enough for is broken.
+    CHECK(f.wrap("A AAAAAAAA A", 10, 30) == Lines{"A", "AAAAA", "AAA A"});
+    CHECK(f.wrap("éééé", 10, 1) == Lines{"é", "é", "é", "é"});
+    CHECK(f.wrap("", 10, 30) == Lines{""});
+}
+
 TEST_CASE("one pixel laid over another mixes with it") {
     CHECK(over(0xff0000ff, 0) == 0xff0000ff);
     CHECK(over(0xff0000ff, 0xff123456) == 0xff123456);

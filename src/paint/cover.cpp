@@ -2,8 +2,8 @@
 
 #include <cmath>
 
-#include "paint/eight.hpp"
 #include "paint/pixels.hpp"
+#include "paint/sample.hpp"
 
 namespace paint {
 
@@ -11,37 +11,11 @@ namespace paint {
 
 namespace {
 
-// How far a circle goes to each side of its middle in a row that is `dy` from it, or less than 0 if not that far.
-float half_width(float radius, float dy) {
-    const float room = radius * radius - dy * dy;
-    return room > 0 ? std::sqrt(room) : -1;
-}
-
 // Goes `v` of the way to the opacity, if that is up. Only a dab `at_full` flow can go all of it.
 template <bool at_full> inline void add(float* at, F8 v, F8 opacity) {
     const F8 c = load(at), more = c + v * (opacity - c);
     if constexpr (at_full) store(at, most(c, v < 1.0f ? more : opacity));
     else store(at, most(c, more));
-}
-
-// What a part of a dab leaves where the whole one would leave `v`.
-F8 part(F8 v, int halvings) {
-    for (int i = 0; i < halvings; i++) v = 1.0f - root(within(1.0f - v, all(0.0f), all(1.0f)));
-    return v;
-}
-
-// The mean of the tip over 4x4 places in each pixel.
-F8 mean(const Tip& tip, F8 ux, float uy) {
-    if (tip.square) return within(1.0f - (ux < 0.0f ? -ux : ux), all(0.0f), all(1.0f)) * std::max(1.0f - std::abs(uy), 0.0f);
-    F8 sum = all(0.0f);
-    for (int j = 0; j < 4; j++) {
-        const float sy = uy + (float(j) * 0.25f - 0.375f);
-        for (int i = 0; i < 4; i++) {
-            const F8 sx = ux + (float(i) * 0.25f - 0.375f);
-            sum += falloff(tip, root(sx * sx + sy * sy));
-        }
-    }
-    return sum * (1.0f / 16.0f);
 }
 
 // The dab is a copy: the compiler has to know that nothing which is written here changes it.
@@ -90,27 +64,15 @@ bool lay_dab(float* amount, Patch on, const Dab& dab, Disc done) {
 void blend(uint32_t* to, const Pixels& before, const float* amount, Patch on, uint32_t paint, float opacity, bool keeps,
            Paper paper, const Noise* noise, const uint32_t* beside) {
     const float fixed = keeps ? 0.0f : 1.0f, scaled = keeps ? 1.0f / 255.0f : 0.0f;
-    constexpr U8 ALONG = {0, 1, 2, 3, 4, 5, 6, 7};
     for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
         const int at = y * SIDE + x;
         U8 old = before.empty() ? all(0u) : load(before.data() + at), out = all(0u);
         F8 k = load(amount + at);
-        if (paper.grain) {  // a light hand reaches only the hills of the paper
-            const F8 depth = 1.0f - load(paper.grain + at);
-            const F8 g = within((k * paper.deep * 1.45f - depth) * 2.6f, all(0.0f), all(1.0f));
-            k = g * (0.3f + 0.7f * k);
-        }
+        if (paper.grain) k = on_hills(k, load(paper.grain + at), paper.deep);
         k *= opacity;
         if (beside) k *= 1.0f - channel8(load(beside + at), 24) * (1.0f / 255.0f);
         F8 share = fixed + channel8(old, 24) * scaled;
-        F8 round = all(0.5f);
-        if (noise) {
-            U8 h = (noise->x + uint32_t(x) + ALONG) * 0x9e3779b1u + (noise->y + uint32_t(y)) * 0x85ebca77u + noise->seed * 0xc2b2ae3du;
-            h = (h ^ (h >> 15)) * 0x2c1b3c6du;
-            h = (h ^ (h >> 12)) * 0x297a2d39u;
-            // Less than half a level up or down, so an exact number stays as it is.
-            round += __builtin_convertvector(I8(h >> 16), F8) * (0.98f / 65536.0f) - 0.49f;
-        }
+        const F8 round = noise ? rough_half(noise->x + uint32_t(x), noise->y + uint32_t(y), noise->seed) : all(0.5f);
         for (int s = 0; s < 32; s += 8) {
             F8 c = channel8(old, s);
             out |= cut(c + (channel(paint, s) * share - c) * k + round) << s;

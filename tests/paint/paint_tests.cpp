@@ -99,7 +99,7 @@ TEST_CASE("a marker is even where its stroke crosses itself, and darker where tw
 TEST_CASE("an eraser takes paint away, and a tile with nothing left on it goes") {
     Drawing d;
     draw(d, INK, BLACK, 1.0f, {{60, 60}, {90, 60}, {120, 60}});
-    Brush eraser{Tool::Eraser, 16, 1, 0};
+    Brush eraser{basic(Tool::Eraser), 16, 1, 0};
     draw(d, eraser, RED, {}, {{90, 30}, {90, 60}, {90, 90}});
     CHECK(alpha(d, 90, 60) == 0);
     CHECK(alpha(d, 65, 60) == 255);
@@ -120,7 +120,7 @@ TEST_CASE("an eraser takes paint away, and a tile with nothing left on it goes")
 TEST_CASE("an airbrush is soft, and sprays on while it is held still") {
     Drawing d;
     Touch t{128, 128, {}, 0, 1'000'000'000};
-    d.press({Tool::Air, 100, 1, 0, 0, 0.1f}, BLACK, 1, t);
+    d.press({basic(Tool::Air), 100, 1, 0, 0, 0.1f}, BLACK, 1, t);
     d.tick(t.at_ns + 1'000'000);
     uint32_t first = alpha(d, 128, 128);
     for (uint64_t i = 1; i <= 200; i++) d.tick(t.at_ns + i * 7'000'000);
@@ -137,7 +137,7 @@ TEST_CASE("an airbrush is soft, and sprays on while it is held still") {
 
 TEST_CASE("a flick far out only takes up the tiles near its line") {
     Sheet sheet;
-    Stroke s({Tool::Ink, 8, 1, 0}, BLACK, false, 0.02, {0, 0, {}, 0, 0}, paper_grain(), sheet);
+    Stroke s({basic(Tool::Ink), 8, 1, 0}, BLACK, false, 0.02, {0, 0, {}, 0, 0}, paper_grain(), sheet);
     s.touch_down();
     s.follow({25'600, 25'600, {}, 0, 8'000'000});
     s.lift();
@@ -150,7 +150,7 @@ TEST_CASE("a flick far out only takes up the tiles near its line") {
 
 TEST_CASE("an airbrush fades out where its stroke ends") {
     Drawing d;
-    draw(d, {Tool::Air, 100, 1, 0, 0, 0.1f}, BLACK, {}, {{100, 100}, {150, 100}, {200, 100}, {250, 100}});
+    draw(d, {basic(Tool::Air), 100, 1, 0, 0, 0.1f}, BLACK, {}, {{100, 100}, {150, 100}, {200, 100}, {250, 100}});
     // No step anywhere across the end of the stroke.
     for (int x = 200; x < 340; x++) CHECK(int(alpha(d, x, 100)) - int(alpha(d, x + 1, 100)) < 12);
     CHECK(alpha(d, 340, 100) == 0);
@@ -273,7 +273,7 @@ TEST_CASE("a quick tap of the pen leaves its whole dot with smoothing too") {
 }
 
 TEST_CASE("a pencil shows the grain of the paper") {
-    const Brush pencil{Tool::Pencil, 40, 1, 0};
+    const Brush pencil{basic(Tool::Pencil), 40, 1, 0};
     const std::vector<Point> line = {{40, 100}, {100, 100}, {160, 100}, {220, 100}};
     Drawing d;
     draw(d, pencil, BLACK, 0.4f, line);
@@ -297,7 +297,7 @@ TEST_CASE("undo gives back every pixel, and redo makes the strokes again") {
     for (int i = 0; i < TOOLS; i++) {
         Brush b = with(FRESH[size_t(i)], 30);
         // The last one needs paint to blend.
-        double x = b.tool == Tool::Blend ? 90 : i * 90.0;
+        double x = b.make == paint::basic(Tool::Blend) ? 90 : i * 90.0;
         draw(d, b, RED, 0.7f, {{x, 0}, {x + 60, 50}, {x - 40, 300}});
         // The eraser goes over what the others left.
         draw(d, with(FRESH[size_t(Tool::Eraser)], 12), RED, {}, {{0, 20}, {400, 30}});
@@ -326,7 +326,7 @@ TEST_CASE("the oldest strokes can no longer be undone once the way back takes up
     Drawing d;
     // Over 68 tiles, two rows of 34.
     const std::vector<Point> across = {{0, 512}, {8000, 512}};
-    const Brush wide{Tool::Marker, 500, 0.5f, 0};
+    const Brush wide{basic(Tool::Marker), 500, 0.5f, 0};
     draw(d, wide, BLACK, {}, across);
     // Where there was nothing, nothing has to be kept.
     CHECK(d.layer().sheet.count() == 68);

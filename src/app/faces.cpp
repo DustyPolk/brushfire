@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "app/app.hpp"
+#include "app/features.hpp"
 #include "look/icons.hpp"
 
 namespace app {
@@ -16,15 +17,8 @@ namespace icons = look::icons;
 
 namespace {
 
-constexpr uint32_t PANEL = 0x3d3d3d, PANEL_LINE = 0x333333, BAR_TOP = 0x595959, BAR_LOW = 0x474747, EDGE = 0x282828;
-constexpr uint32_t TEXT = 0xececec, SOFT = 0xa8a8a8, CHOSEN = 0x363691, WHITE = 0xffffff, BLACK = 0;
-constexpr double ROUND = 3;
 constexpr double NOTE_H = 34;
-
-std::string in_percent(float part) { return std::to_string(std::lround(part * 100)) + "%"; }
-
-void box(Board& b, const Frame& f, double r, Ink ink) { b.rect(f.x, f.y, f.w, f.h, r, ink); }
-double middle(const Frame& f) { return f.x + f.w / 2; }
+constexpr double STROKE_X = PANEL_W - 6 - SAMPLE_W;  // where the strokes on the Brush panel begin
 
 const char* icon_of(Draws d) {
     switch (d) {
@@ -37,43 +31,6 @@ const char* icon_of(Draws d) {
         case Draws::Select: break;
     }
     return icons::LASSO;
-}
-
-// A slider in a part of a panel, at some height.
-void draw_slider(Board& b, const Frame& at, double y, double t, bool lit, bool works = true) {
-    const double x = at.x + SLIDER_PAD, w = at.w - 2 * SLIDER_PAD, alpha = works ? 1 : 0.35;
-    b.rect(x, y - 1, w, 2, 1, {0x202020, 0.8});
-    b.rect(x, y - 1, w * t, 2, 1, {TEXT, alpha});
-    if (works && lit) b.disc(x + w * t, y, 9, {WHITE, 0.15});
-    b.disc(x + w * t, y, 5.5, {TEXT, alpha});
-}
-
-// The body of a panel or of a note, with its shadow.
-Board body(double w, double h, double r, double scale) {
-    Board b(w, h, scale, AROUND);
-    b.shadow(0, 1, w, h, r, AROUND - 1, 0.42);
-    b.rect(0, 0, w, h, r, {PANEL});
-    return b;
-}
-
-Board titled(double h, double scale, const char* title, const std::optional<Spot>& hover, const Font& font) {
-    Board b = body(PANEL_W, h, ROUND, scale);
-    const double line = 1 / scale;
-    b.shade(line, line, PANEL_W - 2 * line, TITLE_H - line, BAR_TOP, BAR_LOW);
-    b.rule(0, TITLE_H - line, PANEL_W, {EDGE});
-    b.text_mid(font, title, PANEL_W / 2, 18.5, 12, {TEXT});
-    b.icon(icons::CROSS, PANEL_W - 21, 7, 14, 2.4, {hover && hover->what == What::Close ? WHITE : SOFT});
-    b.frame(0, 0, PANEL_W, h, ROUND, 1, {EDGE});
-    return b;
-}
-
-// A button at the foot of a panel. One that stays down while something is on has the chosen color then.
-void draw_button(Board& b, const Frame& at, bool on, bool lit, bool works = true) {
-    box(b, at, 3, on ? Ink{CHOSEN} : Ink{WHITE, !works ? 0.04 : lit ? 0.22 : 0.12});
-}
-
-void draw_label(Board& b, const Font& font, const Frame& at, const char* text, bool works = true) {
-    b.text_mid(font, text, middle(at), at.y + 15, 11.5, {TEXT, works ? 1 : 0.35});
 }
 
 // Which part of a list is in sight, if not all of it is.
@@ -97,21 +54,24 @@ void draw_cell(Board& b, const Frame& at, uint32_t rgb, bool lit, bool chosen) {
     } else b.frame(at.x, at.y, at.w, at.h, 2, 1, {WHITE, lit ? 0.85 : 0.22});
 }
 
-// A line of text that is being typed, in a box.
-void draw_line(Board& b, const Line& l, const Frame& at, const Font& font) {
-    constexpr double size = 12.5;
-    const double room = at.w - 8, x = at.x + 4;
-    const std::string_view text = l.text;
-    box(b, at, 2, {0x202020});
-    b.frame(at.x, at.y, at.w, at.h, 2, 1, {WHITE, 0.55});
-    // If it does not fit, the part before the caret is shown.
-    size_t from = 0, to = text.size();
-    while (font.width(text.substr(from, l.caret - from), size) > room) from = right_of(text, from);
-    while (font.width(text.substr(from, to - from), size) > room) to = left_of(text, to);
-    const std::string_view seen = text.substr(from, to - from);
-    if (l.marked) b.rect(x - 1, at.y + 3, font.width(seen, size) + 2, at.h - 6, 1, {0x5a5ad8});
-    b.text(font, seen, x, at.y + 15.5, size, {TEXT});
-    if (!l.marked) b.rect(x + font.width(text.substr(from, l.caret - from), size), at.y + 3, 1 / b.scale, at.h - 6, 0, {WHITE});
+// The two colors, the first one in front. A rim of the panel's own color keeps them apart even if they are alike.
+void draw_pair(Board& b, const Frame& at, uint32_t first, uint32_t second, bool lit) {
+    constexpr double SIDE = 20, STEP = 7;
+    auto square = [&](double x, double y, uint32_t rgb) {
+        b.rect(x - 1.5, y - 1.5, SIDE + 3, SIDE + 3, 3, {PANEL});
+        b.rect(x, y, SIDE, SIDE, 2, {rgb});
+        b.frame(x, y, SIDE, SIDE, 2, 1, {WHITE, lit ? 0.9 : 0.45});
+    };
+    square(at.x + 2 + STEP, at.y + 2 + STEP, second);
+    square(at.x + 2, at.y + 2, first);
+}
+
+// Words about what is in the title of a panel, on a strip over what is right below it.
+void draw_hint(Board& b, const Font& font, const char* words) {
+    const Frame at{4, TITLE_H + 3, PANEL_W - 8, 21};
+    box(b, at, 3, {0x202020});
+    b.frame(at.x, at.y, at.w, at.h, 3, 1, {WHITE, 0.3});
+    b.text_mid(font, words, middle(at), at.y + 14.5, 11.5, {TEXT});
 }
 
 // The spots of a row, and whether it can be deleted.
@@ -143,65 +103,16 @@ void draw_row(Board& b, const RowFace& r, double y, const std::optional<Spot>& h
     b.text(font, font.fit(r.name, 12.5, room), 36 + in, y + 19.5, 12.5, ink);
 }
 
-// What the pointer is on, if that is a part of this panel.
-std::optional<Spot> on(const App& a, Panel p) { return a.hover && a.hover->panel() == p ? a.hover : std::nullopt; }
-
 std::vector<uint64_t> ids_of(const std::vector<RowFace>& rows) {
     std::vector<uint64_t> out;
     for (const RowFace& r : rows) out.push_back(r.id);
     return out;
 }
 
-// Draws a wave across a row, or only a part of it, pressing harder in its middle.
-void sweep(paint::Drawing& d, const paint::Brush& brush, uint32_t color, double high, double top, double k, double from = 0, double to = 1) {
-    uint64_t at = 1'000'000'000;
-    for (int i = 0; i <= 36; i++) {
-        const double t = from + (to - from) * i / 36, press = 0.25 + 0.75 * std::sin(t * 3.1416);
-        const paint::Touch touch{.x = (11 + t * 70) * k, .y = top + (TOOL_H / 2 - std::sin((t - 0.5) * 6.2832) * high * 1.6) * k, .pressure = float(press), .at_ns = at};
-        if (i == 0) d.press(brush, color, 1, touch);
-        else d.follow(touch);
-        at += 8'000'000;
-    }
-    d.lift();
-}
-
 }  // namespace
 
-double Samples::scale_for(double scale) { return std::clamp(scale, 0.5, 2.6); }
-
-Samples Samples::make(double window_scale) {
-    using paint::Brush;
-    using paint::Tool;
-    const double k = scale_for(window_scale);
-    const int w = int(92 * k), h = int(TOOL_H * k);
-    constexpr uint32_t LIGHT = 0xe4e4e4, BLUE = 0xe09f3f;  // the way the engine writes them
-    constexpr double sizes[] = {6, 5, 9, 15, 5, 14};
-    constexpr float opacities[] = {1, 1, 0.6f, 1, 1, 0.8f};
-    Samples out{k, w, {}};
-    paint::Drawing d;
-    for (int i = 0; i < paint::TOOLS; i++) {
-        // Each on a tile of its own, so that no two meet.
-        const double top = i * 256.0;
-        const Brush& fresh = paint::FRESH[size_t(i)];
-        const Brush brush{.tool = Tool(i), .size = float(sizes[i] * k), .opacity = opacities[i], .hard = fresh.hard, .flow = fresh.flow};
-        // There has to be something to rub out, or two colors to mix.
-        if (brush.tool == Tool::Eraser) sweep(d, {.tool = Tool::Marker, .size = float(15 * k), .opacity = 0.55f}, LIGHT, 0, top, k);
-        if (brush.tool == Tool::Blend) {
-            sweep(d, {.tool = Tool::Marker, .size = float(9 * k)}, LIGHT, 2.5, top, k, 0, 0.45);
-            sweep(d, {.tool = Tool::Marker, .size = float(9 * k)}, BLUE, 2.5, top, k, 0.55, 1);
-        }
-        sweep(d, brush, LIGHT, brush.tool == Tool::Eraser ? 1.8 : 2.5, top, k);
-        std::vector<uint32_t> stroke;
-        stroke.reserve(size_t(w * h));
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++) stroke.push_back(d.pixel(x, int64_t(top) + y));
-        out.strokes.push_back(std::move(stroke));
-    }
-    return out;
-}
-
 BarFace BarFace::of(const App& a) {
-    return {.w = a.w, .scale = a.scale, .hover = on(a, Panel::Bar), .brush = a.brush(), .draws = a.draws, .rgb = a.color.rgb(),
+    return {.w = a.w, .scale = a.scale, .hover = on(a, Panel::Bar), .brush = a.wielded(), .draws = a.draws, .rgb = a.color.rgb(),
             .percent = int(std::lround(a.camera.zoom * 100)), .degrees = int(std::lround(a.camera.turn * 180 / std::numbers::pi)),
             .flipped = a.camera.flipped, .upright = a.camera.is_upright(), .cutting = a.cutting,
             .can_undo = a.drawing.can_undo(), .can_redo = a.drawing.can_redo(),
@@ -214,14 +125,14 @@ std::string BarFace::label(What what) const {
     switch (what) {
         case What::Brush:
             // These do not take a brush.
-            if (draws == Draws::Fill) return brush.tool == paint::Tool::Eraser ? "Clear" : "Fill";
-            return draws == Draws::Select ? "Select" : paint::name_of(brush.tool);
+            if (draws == Draws::Fill) return brush.make->does == paint::Does::Erase ? "Clear" : "Fill";
+            return draws == Draws::Select ? "Select" : brush.make->name;
         case What::Color: return "Color";
         case What::Layers: return "Layers";
         case What::Refs: return "Refs";
         case What::Size: return std::to_string(int(brush.size)) + " px";
         case What::Opacity: return in_percent(brush.opacity);
-        case What::Smooth: return "Smooth " + in_percent(brush.smooth);
+        case What::Smooth: return "Smoothing " + in_percent(brush.smooth);
         case What::Zoom: return degrees != 0 ? std::to_string(degrees) + "°" : std::to_string(percent) + "%";
         case What::Undo: return "Undo";
         case What::Redo: return "Redo";
@@ -254,7 +165,8 @@ Board BarFace::draw(const Font& font) const {
         switch (what) {
             case What::Brush:
                 if (draws != Draws::Free) icon(icon_of(draws), 1.8);
-                else if (brush.tool == paint::Tool::Eraser) icon(icons::ERASER, 1.7);
+                else if (brush.make->does == paint::Does::Erase) icon(icons::ERASER, 1.7);
+                else if (brush.make->does == paint::Does::Blend) icon(icons::SMUDGE, 1.8);
                 else {
                     icon(icons::BRUSH, 2.4);
                     b.shape(icons::HAIRS, left, top, 22, ink);
@@ -269,8 +181,8 @@ Board BarFace::draw(const Font& font) const {
                 b.shape(icons::SHEET, left, top, 22, ink);
                 break;
             case What::Refs: icon(icons::PIN, 1.7); break;
-            case What::Size: draw_slider(b, p.at, 17, place_of_size(brush.size), lit); break;
-            case What::Opacity: draw_slider(b, p.at, 17, double(brush.opacity), lit); break;
+            case What::Size: draw_slider(b, p.at, 17, place_of_size(*brush.make, brush.size), lit); break;
+            case What::Opacity: draw_slider(b, p.at, 17, place_of_opacity(*brush.make, brush.opacity), lit); break;
             case What::Smooth: draw_slider(b, p.at, 17, double(brush.smooth), lit); break;
             case What::Zoom: icon(flipped ? icons::MIRROR : icons::ZOOM, 1.8); break;
             case What::Undo: icon(icons::UNDO, 1.8); break;
@@ -281,7 +193,7 @@ Board BarFace::draw(const Font& font) const {
             case What::Export: icon(icons::EXPORT, 1.7); break;
             default: break;
         }
-        b.text_mid(font, label(what), mid, 40.5, 10.5, ink);
+        b.text_mid(font, font.fit(label(what), 10.5, p.at.w - 4), mid, 40.5, 10.5, ink);
     }
     const Frame free = bar_middle(w);
     if (free.w > 120) b.text_mid(font, font.fit(unsaved ? name + " *" : name, 12, free.w - 24), middle(free), BAR_H / 2 + 4, 12, {SOFT});
@@ -289,29 +201,70 @@ Board BarFace::draw(const Font& font) const {
 }
 
 BrushesFace BrushesFace::of(const App& a) {
-    return {a.scale, a.tool, a.draws, a.brush().hard, a.brush().flow, on(a, Panel::Brushes)};
+    std::vector<Row> rows;
+    size_t chosen = 0;
+    for (const std::string& id : a.brush_rows()) {
+        const paint::Make& make = a.library.find(id)->brush.make;
+        if (id == a.in_hand) chosen = rows.size();
+        rows.push_back({make->name, a.previews.find({make, SAMPLE_W, TOOL_H, a.scale})});
+    }
+    const paint::Brush wielded = a.wielded();
+    const bool rubs = a.does_already(paint::Does::Erase), smears = a.does_already(paint::Does::Blend);
+    const auto borrowed = wielded.make->does != a.brush().make->does ? a.borrowed : std::nullopt;
+    return {a.scale, std::move(rows), chosen, paint::has_hardness(*wielded.make), paint::has_flow(*wielded.make), borrowed, rubs, smears, a.draws,
+            a.brush().hard, a.brush().flow, a.frame(Panel::Library).has_value(), on(a, Panel::Brushes)};
 }
 
-Board BrushesFace::draw(const Font& font, const Samples& samples) const {
-    Board b = titled(BRUSHES_H, scale, "Brush", hover, font);
+// What the icon in the title that is under the pointer is for, or nullptr.
+const char* BrushesFace::words_for_title() const {
+    if (!hover) return nullptr;
+    if (hover->what == What::Library) return library_open ? "Close the library (Shift+B)" : "Open the library (Shift+B)";
+    if (hover->what == What::Studio) return "Change the brush (Ctrl+B)";
+    if (*hover == Spot::borrow(paint::Does::Erase)) {
+        if (rubs) return "This brush erases already";
+        return borrowed == paint::Does::Erase ? "Stop erasing (Shift+E)" : "Erase with this brush (Shift+E)";
+    }
+    if (*hover == Spot::borrow(paint::Does::Blend)) {
+        if (smears) return "This brush blends already";
+        return borrowed == paint::Does::Blend ? "Stop blending (U)" : "Blend with this brush (U)";
+    }
+    return nullptr;
+}
+
+Board BrushesFace::draw(const Font& font) const {
+    const double high = brushes_h(rows.size());
+    const char* const title = borrowed == paint::Does::Erase ? "Erasing" : borrowed == paint::Does::Blend ? "Blending" : "Brush";
+    Board b = titled(high, scale, title, hover, font);
     const double line = 1 / scale, wide = PANEL_W - 2 * line;
-    const int chosen = int(tool);
-    for (int i = 0; i < paint::TOOLS; i++) {
-        const double y = TITLE_H + i * TOOL_H;
+    for (size_t i = 0; i < rows.size(); i++) {
+        const double y = TITLE_H + double(i) * TOOL_H;
         if (i == chosen) b.rect(line, y, wide, TOOL_H, 0, {CHOSEN});
         else {
-            if (hover == Spot{What::Row, uint64_t(i)}) b.rect(line, y, wide, TOOL_H, 0, {WHITE, 0.08});
+            if (hover == Spot{What::Row, i}) b.rect(line, y, wide, TOOL_H, 0, {WHITE, 0.08});
             if (i > 0 && i != chosen + 1) b.rule(line, y, wide, {PANEL_LINE});
         }
-        b.text(font, paint::name_of(paint::Tool(i)), 14, y + 17, 12.5, {TEXT});
-        b.stamp(samples.strokes[size_t(i)], samples.w, PANEL_W - 98, y);
+        b.text(font, font.fit(rows[i].name, 12.5, STROKE_X - 16), 14, y + 17, 12.5, {TEXT});
+        if (rows[i].stroke) b.stamp(rows[i].stroke->pixels, rows[i].stroke->w, STROKE_X, y);
     }
-    b.rule(line, BRUSHES_H - DRAWS_H - TIPS_H, wide, {EDGE});
-    b.rule(line, BRUSHES_H - DRAWS_H, wide, {EDGE});
-    for (const Part& p : brush_parts()) {
+    b.rule(line, high - DRAWS_H - TIPS_H, wide, {EDGE});
+    b.rule(line, high - DRAWS_H, wide, {EDGE});
+    for (const Part& p : brush_parts(rows.size())) {
+        if (p.spot.what == What::Library || p.spot.what == What::Studio) {
+            const bool books = p.spot.what == What::Library;
+            const uint32_t color = hover == p.spot ? WHITE : books && library_open ? TEXT : SOFT;
+            b.icon(books ? icons::LIBRARY : icons::SLIDERS, p.at.x + 4.5, 6.5, 15, 2.1, {color});
+        }
+        if (p.spot.what == What::Borrow) {
+            const paint::Does does = paint::Does(p.spot.n);
+            const bool erase = does == paint::Does::Erase, on_it = borrowed == does, works = !(erase ? rubs : smears);
+            if (on_it) box(b, {p.at.x + 1, 4, p.at.w - 2, 20}, 3, {CHOSEN});
+            else if (works && hover == p.spot) box(b, {p.at.x + 1, 4, p.at.w - 2, 20}, 3, {WHITE, 0.12});
+            const uint32_t color = on_it || (works && hover == p.spot) ? WHITE : SOFT;
+            b.icon(erase ? icons::ERASER : icons::SMUDGE, p.at.x + 3.5, 6.5, 15, 2.1, {color, works ? 1 : 0.35});
+        }
         if (p.spot.what == What::Hard || p.spot.what == What::Flow) {
             const bool hardness = p.spot.what == What::Hard;
-            const bool works = hardness || paint::has_flow(tool);
+            const bool works = hardness ? hardens : flows;
             const float value = hardness ? hard : flow;
             draw_slider(b, p.at, p.at.y + 12, double(value), hover == p.spot, works);
             b.text_mid(font, (hardness ? "Hard " : "Flow ") + in_percent(value), middle(p.at), p.at.y + 29, 11.5, {TEXT, works ? 1 : 0.35});
@@ -325,13 +278,16 @@ Board BrushesFace::draw(const Font& font, const Samples& samples) const {
         b.icon(icon_of(d), left, top, 18, 1.9, {TEXT});
         if (d == Draws::Fill) b.shape(icons::DROP, left, top, 18, {TEXT});
     }
+    if (const char* const words = words_for_title()) draw_hint(b, font, words);
     return b;
 }
 
-ColorsFace ColorsFace::of(const App& a) { return {a.scale, a.color, a.recent, on(a, Panel::Colors), a.tool == paint::Tool::Eraser, a.picking}; }
+ColorsFace ColorsFace::of(const App& a) {
+    return {a.scale, a.color, a.second.rgb(), a.recent, on(a, Panel::Colors), a.brush().make->does == paint::Does::Erase, a.picking};
+}
 
 Board ColorsFace::draw(const Font& font) const {
-    Board b = titled(COLORS_H, scale, "Color", hover, font);
+    Board b = titled(COLORS_H, scale, hover == Spot{What::Swap} ? "Swap the two colors (X)" : "Color", hover, font);
     WHEEL.draw(b, color.h);
     draw_marker(b, WHEEL.place_of_hue(color.h));
     draw_marker(b, WHEEL.place_of(color));
@@ -341,6 +297,7 @@ Board ColorsFace::draw(const Font& font) const {
         const size_t i = p.spot.n;
         const double x = p.at.x + 4, y = p.at.y + 4;
         switch (p.spot.what) {
+            case What::Swap: draw_pair(b, p.at, rgb, second, lit); break;
             case What::Eraser:
             case What::Dropper: {
                 const bool rubs = p.spot.what == What::Eraser;
@@ -453,15 +410,27 @@ Board RefsFace::draw(const Font& font) const {
     return b;
 }
 
-QuestionFace QuestionFace::of(const App& a) { return {a.scale, !a.question || a.question->exports, a.name(), a.bare, on(a, Panel::Question)}; }
+QuestionFace QuestionFace::of(const App& a) {
+    const Question q = a.question.value_or(Question{true});
+    return {a.scale, q.exports, a.name(), q.fault, a.bare, on(a, Panel::Question)};
+}
 
 Board QuestionFace::draw(const Font& font) const {
     Board b = body(QUESTION_W, QUESTION_H, ROUND, scale);
     b.frame(0, 0, QUESTION_W, QUESTION_H, ROUND, 1, {EDGE});
-    const std::string title = exports ? "What should be in the picture?" : "Save the changes to " + name + "?";
-    b.text(font, font.fit(title, 15, QUESTION_W - 32), 16, 36, 15, {TEXT});
-    if (!exports) b.text(font, "If you don't, what you have drawn since is lost.", 16, 62, 12.5, {SOFT});
+    constexpr double room = QUESTION_W - 32;
+    const bool ends = !fault.empty();
+    const std::string leaves = ends ? "Close without saving your brushes?" : "Save the changes to " + name + "?";
+    const std::string title = exports ? "What should be in the picture?" : leaves;
+    b.text(font, font.fit(title, 15, room), 16, 36, 15, {TEXT});
+    if (!exports) {
+        // There is room for two lines.
+        std::vector<std::string> lines = font.wrap(ends ? fault : "If you don't, what you have drawn since is lost.", 12.5, room);
+        if (lines.size() > 2) lines[1] = font.fit(lines[1] + " " + lines[2], 12.5, room);
+        for (size_t i = 0; i < std::min<size_t>(lines.size(), 2); i++) b.text(font, lines[i], 16, 62 + 17 * double(i), 12.5, {SOFT});
+    }
     const char* const leaving[] = {"Save", "Don't save", "Cancel"};
+    const char* const ending[] = {"Try again", "Close anyway", "Cancel"};
     const char* const exporting[] = {"Everything", "Choose an area", "Cancel"};
     for (const Part& p : question_parts(exports)) {
         const bool lit = hover == p.spot;
@@ -475,7 +444,7 @@ Board QuestionFace::draw(const Font& font) const {
         const size_t i = p.spot.n;
         box(b, p.at, 4, {i == 0 ? CHOSEN : 0x555555});
         if (lit) box(b, p.at, 4, {WHITE, 0.12});
-        b.text_mid(font, exports ? exporting[i] : leaving[i], middle(p.at), p.at.y + 20.5, 12.5, {TEXT});
+        b.text_mid(font, (exports ? exporting : ends ? ending : leaving)[i], middle(p.at), p.at.y + 20.5, 12.5, {TEXT});
     }
     return b;
 }
@@ -518,13 +487,16 @@ Board AreaFace::draw(const Font& font) const {
     return b;
 }
 
-NoteFace NoteFace::of(const App& a) { return {a.scale, a.note}; }
+NoteFace NoteFace::of(const App& a) { return {a.scale, a.w, a.note}; }
 
 Board NoteFace::draw(const Font& font) const {
-    const double w = font.width(text, 13) + 32;
-    Board b = body(w, NOTE_H, 6, scale);
-    b.frame(0, 0, w, NOTE_H, 6, 1, {EDGE});
-    b.text(font, text, 16, 21.5, 13, {TEXT});
+    const std::vector<std::string> lines = font.wrap(text, 13, std::max(room - 64, 100.0));
+    double w = 0;
+    for (const std::string& line : lines) w = std::max(w, font.width(line, 13) + 32);
+    const double h = NOTE_H + 18 * double(lines.size() - 1);
+    Board b = body(w, h, 6, scale);
+    b.frame(0, 0, w, h, 6, 1, {EDGE});
+    for (size_t i = 0; i < lines.size(); i++) b.text(font, lines[i], 16, 21.5 + 18 * double(i), 13, {TEXT});
     return b;
 }
 

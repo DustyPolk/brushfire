@@ -77,7 +77,8 @@ uint32_t key_of(const std::string& name) {
 }
 
 const char* name_of(Wish w) {
-    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit"};
+    static const char* const NAMES[] = {"Nothing", "Open", "Save", "SaveAs", "Export", "Paste", "AddRef", "StopPicking", "FullScreen", "Quit",
+                                        "QuitAnyway", "ImportBrushes", "ExportBrushes", "OpenPicture", "CutPicture"};
     return NAMES[size_t(w)];
 }
 
@@ -114,6 +115,7 @@ private:
     void wheel(const Words& words);
     void look_at(const Words& words);
     void take_brush(const Words& words);
+    void open_studio(const std::string& id);
     void choose_layer(const std::string& name);
     void go_to_corner(const Words& words);
     void key(const Words& words);
@@ -125,11 +127,13 @@ private:
     void dump(const std::string& path) { files::save(d_.app.drawing, d_.app.upright(), path); }
     [[noreturn]] void leave(const std::string& path);
     void tell();
+    void listen();
     void turn();
     void frame();
 
     Desk d_;
     uint64_t now_ = 1'000'000'000, drawn_ = 1'000'000'000;  // and when the last picture was drawn
+    bool quick_ = false;  // draws the window only for `film` and `shot`
     double x_ = 0, y_ = 0;
     bool pen_ = false, eraser_ = false;
     double tilt_ = 0;  // of the pen to the right, in degrees
@@ -158,6 +162,7 @@ void Driver::act(const Words& words) {
         }
     } else if (what == "shot") shot(name_in(words));
     else if (what == "film") film();
+    else if (what == "quick") quick_ = name_in(words) != "off";
     else if (what == "at") {
         const paint::Point p = d_.app.camera.to_window(number(words, 1), number(words, 2));
         go(p.x, p.y, words.size() > 3 ? number(words, 3) : 0);
@@ -166,6 +171,7 @@ void Driver::act(const Words& words) {
     else if (what == "gone") d_.app.pointer.reset();
     else if (what == "look") look_at(words);
     else if (what == "brush") take_brush(words);
+    else if (what == "studio") open_studio(name_in(words));
     else if (what == "color") d_.app.choose(color_in(words));
     else if (what == "layer") {
         d_.app.drawing.add_layer();
@@ -179,6 +185,19 @@ void Driver::act(const Words& words) {
     } else if (what == "export") export_to(words);
     else if (what == "ref") {
         d_.add_ref_file(name_in(words));
+        frame();
+    } else if (what == "library") {
+        d_.open_library(name_in(words));
+        frame();
+    } else if (what == "import") {
+        std::string files = name_in(words);
+        for (size_t i = 2; i < words.size(); i++) files += "\n" + words[i];
+        d_.picked(Picking::ImportBrushes, files);
+        d_.wait_for_brushes();
+        frame();
+    } else if (what == "pack") {
+        d_.picked(Picking::ExportBrushes, name_in(words));
+        d_.wait_for_brushes();
         frame();
     } else if (what == "dump") dump(name_in(words));
     else if (what == "rescue") {
@@ -195,6 +214,10 @@ void Driver::act(const Words& words) {
         job->run();
         d_.take_copy(std::move(*job));
     }
+    // And so are the brushes kept, if there is a folder for them.
+    d_.keeper.wait();
+    d_.keep_brushes(now_);
+    d_.keeper.wait();
 }
 
 // The pointer goes to a place. `press` is how hard a pen presses there.
@@ -283,15 +306,26 @@ void Driver::look_at(const Words& words) {
 }
 
 void Driver::take_brush(const Words& words) {
-    const int tool = whole_number<int>(number(words, 1));
-    if (tool < 1 || tool > paint::TOOLS) throw BadScript("there is no tool " + words[1]);
-    d_.app.use_tool(paint::Tool(tool - 1));
-    paint::Brush& b = d_.app.brushes[size_t(tool - 1)];
+    // By its number on the panel, or by its id.
+    const std::vector<std::string>& pins = d_.app.library.pins();
+    const bool counted = words[1].size() == 1 && words[1][0] >= '1' && size_t(words[1][0] - '1') < pins.size();
+    const std::string id = counted ? pins[size_t(words[1][0] - '1')] : words[1];
+    if (!d_.app.library.find(id)) throw BadScript("there is no brush " + id);
+    d_.app.take(id);
+    paint::Brush& b = *d_.app.library.sliders(id);
     b.size = float(number(words, 2));
     b.opacity = float(number(words, 3));
     b.smooth = float(number(words, 4));
     b.hard = float(number(words, 5));
     b.flow = float(number(words, 6));
+}
+
+void Driver::open_studio(const std::string& id) {
+    App& a = d_.app;
+    if (id == "new") a.make_brush(a.library.sets().front().id);
+    else if (a.library.find(id)) a.change_brush(id);
+    else throw BadScript("there is no brush " + id);
+    frame();
 }
 
 void Driver::choose_layer(const std::string& name) {
@@ -360,15 +394,25 @@ void Driver::leave(const std::string& path) {
     std::_Exit(0);
 }
 
-// One picture, as the app makes it.
-void Driver::turn() {
+// What the app does before every picture.
+void Driver::listen() {
     for (SDL_Event e; SDL_PollEvent(&e);) d_.take(e);
     d_.app.tick(now_);
+}
+
+// One picture, as the app makes it.
+void Driver::turn() {
+    listen();
     d_.view.draw(d_.app);
 }
 
 // The same, shown, and how long that took.
 void Driver::frame() {
+    if (quick_) {
+        listen();
+        drawn_ = now_;
+        return;
+    }
     const uint64_t start = SDL_GetTicksNS();
     turn();
     d_.view.present();
@@ -379,9 +423,11 @@ void Driver::frame() {
     longest_ns_ = std::max(longest_ns_, spent);
 }
 
-// A new picture of the window, before it is shown.
+// A new picture of the window, before it is shown. The strokes in the library come a few at a time, so it waits for all of
+// them. None come while something is drawn.
 Surface Driver::seen() {
-    turn();
+    do turn();
+    while (d_.app.is_behind() && !d_.app.drawing.is_drawing());
     Surface s(SDL_RenderReadPixels(d_.view.renderer(), nullptr));
     if (!s) throw BadScript("the window cannot be read");
     return s;
