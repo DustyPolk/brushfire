@@ -2,10 +2,11 @@
 
 A small, fast drawing and painting app for Linux, on a canvas that has no edges.
 
-[![The Mona Lisa in front of a full moon and burning hills, painted in Brushfire from the first pencil line to the last hair](docs/mona-lisa.webp)](docs/mona-lisa.mp4)
+[![The Mona Lisa in front of a full moon and burning hills, painted in Brushfire from the first pencil line to the last hair](docs/mona-lisa.avif)](docs/mona-lisa.avif?raw=true)
 
-A script painted this Mona Lisa with about 413,000 strokes of the app's own brushes, after a scan of Leonardo's painting. Here is
-[the whole portrait](docs/portrait.jpg). [The first trailer](docs/trailer.mp4) shows how a burning hillside is painted.
+A script painted this Mona Lisa with about 413,000 strokes of the app's own brushes, after a scan of Leonardo's painting. Here are
+[the whole portrait](docs/portrait.jpg) and [the film as a file](docs/mona-lisa.mp4?raw=true). [The first trailer](docs/trailer.mp4) shows how a
+burning hillside is painted.
 
 - **Brushes:** 102 of them in eleven sets, from 1 to 500 pixels wide: for inking, sketching, painting, wet paint, spraying and effects, and
   metal, stone, grass and leaves with their own light and shade. They follow the pressure and the tilt of a pen, many make up a pressure from the
