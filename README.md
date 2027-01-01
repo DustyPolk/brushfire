@@ -19,12 +19,22 @@ A script painted this Mona Lisa with about 413,000 strokes of the app's own brus
 - **Reference images** beside, behind or above the drawing. They are never part of the exported picture.
 - **Nothing gets lost:** what was not saved comes back after a crash.
 
-Brushfire is young (version 0.1). It runs on Wayland and X11.
+Brushfire is young (version 0.2). It runs on Wayland and X11.
 
-## Build and start
+## Get it
 
-It needs a processor with AVX2 (most since 2013), GCC or Clang with C++20, CMake 3.25, Ninja, SDL 3.4, libpng, libwebp, zlib and zstd. While it runs,
-`zenity` picks the files, and the letters come from Noto Sans or another usual font. On Arch Linux:
+Download the file that ends with `.AppImage` from [the latest release](https://github.com/DustyPolk/brushfire/releases/latest). It runs on Debian 12,
+Ubuntu 24.04, Fedora and what is newer. Make it executable, and start it:
+
+    chmod +x Brushfire-*.AppImage
+    ./Brushfire-*.AppImage [FILE...]
+
+It needs a processor with AVX2 (most since 2013), and `zenity` to pick files.
+
+## Build it yourself
+
+That takes GCC or Clang with C++20, CMake 3.25, Ninja, SDL 3.4, libpng, libwebp, zlib and zstd. Without the AppImage, the letters come from Noto Sans
+or another usual font. On Arch Linux:
 
     sudo pacman -S --needed base-devel cmake ninja sdl3 libpng libwebp zlib zstd zenity noto-fonts
 
