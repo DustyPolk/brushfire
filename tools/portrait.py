@@ -3,7 +3,7 @@
 
 No hand drew her. This works like a painter who looks at a model: it looks at what is on the canvas, plans strokes where that differs from the
 model, and the app paints them with its own brushes. Wide ones come first, then the Blend brush, soft layers of the airbrush, and at last single
-lines for lashes and hair (portrait_lines.py). Without a folder, all of it goes to out/portrait/. Copy mona-lisa.mp4, mona-lisa.webp and
+lines for lashes and hair (portrait_lines.py). Without a folder, all of it goes to out/portrait/. Copy mona-lisa.mp4, mona-lisa.avif and
 portrait.jpg from there to docs/. Stages that are painted already are used again. Delete stages/ in the folder to paint them anew.
 
 The model is tools/portrait/model.webp. It was made from a scan of Leonardo's painting, which is in the public domain: without the cracks, in other
@@ -601,8 +601,8 @@ def shoot(easel, number, folder):
 
 
 def finish(scenes, folder):
-    """The film in its frame with the words, and the pictures for the web. The last view comes first as well: where only one picture is shown, it is
-    the one with her."""
+    """The film in its frame with the words, the same as a picture that moves, for a web page, and her portrait. The last view comes first as
+    well: where only one picture is shown, it is the one with her."""
     trailer.draw_frame(folder)
     captions, pictures = [(0, "Meet Brushfire", "A fast painting app for Linux")], 0
     for f in scenes:
@@ -611,12 +611,14 @@ def finish(scenes, folder):
     names = [f"scene-{i:02d}/raw.mkv" for i in range(len(scenes))]
     (folder / "scenes.txt").write_text("".join(f"file '{name}'\n" for name in names))
     steps = (f"[0:v]settb=AVTB,fps={FPS}[a];[1:v]settb=AVTB,fps={FPS}[b];[a][b]xfade=duration={FADE}:offset={HOOK},pad=1920:1080:160:32[v];"
-             "[v][2:v]overlay=format=gbrp" + trailer.words(captions, HOOK + pictures / FPS + 9, folder))
+             "[v][2:v]overlay=format=gbrp" + trailer.words(captions, HOOK + pictures / FPS + 9, folder) +
+             f",split[all][half];[all]{trailer.film_colors('yuv420p')}[film];[half]fps=30,{trailer.film_colors('yuv420p10le')}[page]")
+    # GitHub serves a picture of 15 MB as a plain file, and one below 10 MB as a picture.
     run("ffmpeg", "-v", "error", "-y", "-sseof", -(HOOK + FADE), "-i", names[-1], "-f", "concat", "-i", "scenes.txt", "-i", "frame.png",
-        "-filter_complex", steps + ",format=yuv420p[out]", "-map", "[out]", "-c:v", "libx264", "-preset", "slow", "-crf", 25,
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", "mona-lisa.mp4", cwd=folder)
-    run("ffmpeg", "-v", "error", "-y", "-i", "mona-lisa.mp4", "-vf", "fps=15,scale=880:-2:flags=lanczos",
-        "-c:v", "libwebp_anim", "-q:v", 55, "-compression_level", 4, "-loop", 0, "-an", "mona-lisa.webp", cwd=folder)
+        "-filter_complex", steps,
+        "-map", "[film]", *trailer.COLORS, "-c:v", "libx264", "-preset", "slow", "-crf", 17, "-movflags", "+faststart", "mona-lisa.mp4",
+        "-map", "[page]", *trailer.COLORS, "-c:v", "libsvtav1", "-preset", 5, "-crf", 27, "-svtav1-params", "tune=0", "-loop", 0, "mona-lisa.avif",
+        cwd=folder)
     run("magick", f"scene-{len(scenes) - 1:02d}/portrait.png", "-filter", "Lanczos", "-resize", "2560x", "-quality", 92, "portrait.jpg", cwd=folder)
     return HOOK + pictures / FPS
 
@@ -628,4 +630,4 @@ if __name__ == "__main__":
     print(f"{sum(map(len, easel.strokes.values())):,} strokes")
     with ThreadPoolExecutor(3) as crew:
         scenes = list(crew.map(lambda number: shoot(easel, number, folder), range(len(SCENES))))
-    print(f"{finish(scenes, folder):.1f} s: {folder / 'mona-lisa.mp4'}, and mona-lisa.webp and portrait.jpg beside it")
+    print(f"{finish(scenes, folder):.1f} s: {folder / 'mona-lisa.mp4'}, and mona-lisa.avif and portrait.jpg beside it")
