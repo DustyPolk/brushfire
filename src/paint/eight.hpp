@@ -28,9 +28,23 @@ inline U8 load(const uint32_t* p) { U8 v; std::memcpy(&v, p, sizeof v); return v
 inline void store(float* p, F8 v) { std::memcpy(p, &v, sizeof v); }
 inline void store(uint32_t* p, U8 v) { std::memcpy(p, &v, sizeof v); }
 
-inline F8 least(F8 a, F8 b) { return b < a ? b : a; }
-inline F8 most(F8 a, F8 b) { return a < b ? b : a; }
-inline F8 within(F8 x, F8 lo, F8 hi) { return x < lo ? lo : (x > hi ? hi : x); }
+// The processor has one step for each of these that does just that, also with zeros and with what is no number. The compilers make
+// three steps of some. `lo` must not be above `hi`.
+inline F8 least(F8 a, F8 b) {
+#ifdef __AVX__
+    return F8(_mm256_min_ps(__m256(b), __m256(a)));
+#else
+    return b < a ? b : a;
+#endif
+}
+inline F8 most(F8 a, F8 b) {
+#ifdef __AVX__
+    return F8(_mm256_max_ps(__m256(b), __m256(a)));
+#else
+    return a < b ? b : a;
+#endif
+}
+inline F8 within(F8 x, F8 lo, F8 hi) { return most(least(x, hi), lo); }
 inline I8 least(I8 a, I8 b) { return b < a ? b : a; }
 inline I8 most(I8 a, I8 b) { return a < b ? b : a; }
 inline F8 root(F8 x) {
@@ -49,6 +63,13 @@ inline bool is_zero(U8 x) {  // all of them
 #endif
 }
 inline bool is_zero(F8 x) { return is_zero(U8(x)); }
+inline bool is_all(I8 yes) {  // what comparing two of them gives
+#ifdef __AVX__
+    return _mm256_movemask_ps(__m256(yes)) == 255;
+#else
+    return is_zero(U8(~yes));
+#endif
+}
 inline bool any_above(F8 x, float than) {
     bool any = false;
     for (int i = 0; i < 8; i++) any |= x[i] > than;

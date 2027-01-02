@@ -15,17 +15,17 @@ constexpr int64_t APART = 2;   // the places whose mean a pixel gets are about s
 constexpr int64_t ASIDE = 16;  // and there are at most so many of them on each side
 }
 
-void refine(float* fine, const Pixels& from, Patch on) {
-    for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
+void refine(float* fine, const Pixels& from, const Blocks& on) {
+    on.each_run([&](int y, int x0, int x1) { for (int x = x0; x < x1; x += 8) {
         const int at = y * SIDE + x;
         U8 p = from.empty() ? all(0u) : load(from.data() + at);
         for (int i = 0; i < 4; i++) store(fine + at + i * AREA, channel8(p, i * 8));
-    }
+    } });
 }
 
-void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bool keeps, const uint32_t* beside) {
+void coarsen(uint32_t* to, const float* fine, const Pixels& before, const Blocks& on, bool keeps, const uint32_t* beside) {
     if (keeps && before.empty()) return;
-    for (int y = on.y0; y < on.y1; y++) for (int x = on.x0 & 0xf8; x < on.x1; x += 8) {
+    on.each_run([&](int y, int x0, int x1) { for (int x = x0; x < x1; x += 8) {
         const int at = y * SIDE + x;
         F8 r = load(fine + at), g = load(fine + at + AREA), b = load(fine + at + 2 * AREA), a = load(fine + at + 3 * AREA);
         if (keeps) {
@@ -42,7 +42,7 @@ void coarsen(uint32_t* to, const float* fine, const Pixels& before, Patch on, bo
             r = held(r, 0), g = held(g, 8), b = held(b, 16), a = held(a, 24);
         }
         store(to + at, whole8(r, g, b, a));
-    }
+    } });
 }
 
 Finger finger_of(const Tip& tip) {
@@ -234,10 +234,11 @@ void smudge(const Planes& to, const Pixels& before, Patch on, const Kit& kit, co
             for (int i = 0; i < 4; i++) comes[i] = lies[i] = load(carried + i * plane), laid[i] = load(to.color + at + i * AREA);
             const F8 there = around.mean(comes, carried, plane, x), stays = there * keeps;
             const F8 covers = load(to.amount + at), k = load(much + x) * flow * there;
-            store(to.amount + at, covers + (1.0f - covers) * k);
+            const bool lays = to.touch(at, !is_zero(k));  // where there is nothing of the tip, it only takes up
+            if (lays) store(to.amount + at, covers + (1.0f - covers) * k);
             for (int i = 0; i < 4; i++) {
                 const F8 now = channel8(old, i * 8) * (i < 3 ? 1 : 1.0f / 255) * (1.0f - covers) + laid[i], after = now + (lies[i] - now) * stays;
-                store(to.color + at + i * AREA, laid[i] + (comes[i] - laid[i]) * k);
+                if (lays) store(to.color + at + i * AREA, laid[i] + (comes[i] - laid[i]) * k);
                 // It would never get to 0, but to numbers so small that they take the processor many times as long.
                 store(next.colors.data() + place + i * plane, after > 1.0e-20f ? after : all(0.0f));
             }

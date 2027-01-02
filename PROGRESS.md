@@ -155,6 +155,34 @@ The longest pause between two pictures of the real program, with Pooling waterco
 
 With 120 brushes whose grains are 2048 px wide the window is there 0.4 s after the start. Without brushes of the user it takes 0.06 s.
 
+## Painting only what changes
+
+The engine painted the whole box around each change anew for every picture: with ink at 500 px 154,000 pixels, of which 9,500 came out different.
+Now it knows which blocks of eight pixels have changed, and only those are painted. Work is shared out to the cores in bands of 32 rows, not in
+whole tiles. Stamps leave out blocks that are as full as they can make them, and the empty corners of the picture of a tip. Of a tile that the
+graphics card has already, only the part that changed goes there. "Before" is commit `c367701`.
+
+- No pixel has changed: 612 strokes with all brushes, also while they were drawn and in the smaller copies, and 2000 made-up drawings. Eight
+  pictures of the window, in two zooms and after undoing, are the same as well.
+- `./check.sh`: 1021 test cases with GCC and Clang, and 1020 with the sanitizers.
+- An ink stroke of two seconds at 2560x1440 sends 10 MB of tiles to the graphics card instead of 72.
+- The graphics card itself was not measured, as there was none. The canvas in sight is still put together from all layers for each picture.
+
+`pace`, in milliseconds, on 4 cores of a rented Xeon. Median of 5 runs that took turns, and the picture that one in fifty is slower than:
+
+| | Before | Now | One in 50, before | Now |
+| --- | --- | --- | --- | --- |
+| All 102 brushes in both sizes, added up | 131 | 79 | 263 | 159 |
+| Dry brush pen, 500 px | 6.21 | 4.92 | 8.6 | 7.1 |
+| Wood plank, 300 px | 4.38 | 2.35 | 7.6 | 3.4 |
+| Pooling watercolor, 500 px | 3.75 | 3.48 | 5.6 | 4.6 |
+| Steady lettering, 500 px | 2.38 | 0.84 | 3.3 | 1.3 |
+| Dusty pastel, 500 px | 1.86 | 0.48 | 2.4 | 1.1 |
+| Blend, 500 px | 1.67 | 1.70 | 2.5 | 2.7 |
+
+Some small brushes take 0.01 to 0.02 ms longer, for the bookkeeping. What is left is mostly the reading of pictures for stamps, and laying those
+on the way to the hand again for each picture.
+
 ## Open
 
 - Nobody has painted with these brushes with a real pen, or on a computer with a graphics card.

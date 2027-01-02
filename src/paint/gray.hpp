@@ -4,6 +4,7 @@
 // are first asked for, and kept as long as the picture is. Several threads may ask at the same time.
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -31,6 +32,9 @@ struct Copies {
         std::vector<uint16_t> texels;  // with one more texel on every side: empty around a tip, the other side of a grain
         // Where the first texel of the picture is.
         const uint16_t* first() const { return texels.data() + stride + 1; }
+        // Only of a tip: how far one can go `ALL_AROUND` and still see anything of the picture, which has much empty space around
+        // it or in its corners. In texels of the first copy, from its corner.
+        std::array<double, 16> ends = {};
     };
     std::vector<Level> levels;
 };

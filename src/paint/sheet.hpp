@@ -4,12 +4,13 @@
 // the one before at half the size. A copy is brought up to date only when it is looked at.
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace paint {
@@ -29,11 +30,34 @@ struct KeyHash {
     }
 };
 
+// A part of a tile.
+// port: coverage
+struct Patch {
+    int x0, y0, x1, y1;
+    bool operator==(const Patch&) const = default;
+};
+constexpr Patch NOTHING{SIDE, SIDE, 0, 0}, ALL{0, 0, SIDE, SIDE};
+inline Patch joined(Patch a, Patch b) {
+    return {std::min(a.x0, b.x0), std::min(a.y0, b.y0), std::max(a.x1, b.x1), std::max(a.y1, b.y1)};
+}
+inline Patch common(Patch a, Patch b) {  // what is in both
+    const Patch p{std::max(a.x0, b.x0), std::max(a.y0, b.y0), std::min(a.x1, b.x1), std::min(a.y1, b.y1)};
+    return p.x0 < p.x1 && p.y0 < p.y1 ? p : NOTHING;
+}
+
 using Pixels = std::vector<uint32_t>;  // AREA pixels, row by row, or empty for "no tile"
 
 struct Tile {
-    Pixels pixels;
+    Pixels pixels = {};
     uint64_t rev = 0;  // new whenever the pixels change
+    // What may be different from how it was at an earlier `rev`, so that whoever has a copy need not take all of it again. All of it if that
+    // is not known, as for a tile that was gone in between.
+    Patch since(uint64_t earlier) const;
+    void note(uint64_t now, Patch on);  // that the pixels have changed there
+
+private:
+    struct Change { uint64_t rev = 0; Patch on = ALL; };
+    std::array<Change, 4> last_ = {};  // the newest first. Whoever looks less often takes all
 };
 struct Old {  // what a tile held, to put it back
     Key key;
@@ -65,8 +89,11 @@ public:
     // Lets `change(uint32_t*)` paint on a tile, which is made first if there is none.
     template <class F> void edit(Key key, F&& change) {
         change(open(key));
-        mark(key);
+        mark(key, ALL);
     }
+    // The same in two steps: gives the tile to paint on, and is told afterwards where that has changed it.
+    uint32_t* open(Key key);
+    void mark(Key key, Patch on);
     // Puts other pixels in a tile's place and gives back the ones that were there. No pixels means no tile.
     Pixels exchange(Key key, Pixels pixels);
     // What a tile holds now, to put it back later.
@@ -79,11 +106,10 @@ public:
     size_t weight() const;               // the tiles of all levels together
 
 private:
-    uint32_t* open(Key key);
-    void mark(Key key);
+    void fall_behind(Key key, Patch on);
 
     std::unordered_map<Key, Tile, KeyHash> levels_[LEVELS];
-    std::unordered_set<Key, KeyHash> stale_[LEVELS];  // the tiles that have fallen behind the level below
+    std::unordered_map<Key, Patch, KeyHash> stale_[LEVELS];  // the tiles that have fallen behind the level below, and where
     uint64_t clock_ = 0;
 };
 

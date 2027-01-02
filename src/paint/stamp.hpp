@@ -69,6 +69,15 @@ struct Planes {
     float* amount = nullptr;  // how much of each pixel is covered
     float* color = nullptr;   // four of them: red, green and blue times the fourth, which says how much color is there
     float* rim = nullptr;     // how far inside of the stroke a pixel is: 0 at its rim, and 1 in the middle of a stamp
+    Marks* marks = nullptr;   // of wet paint and of brushes that blend: where something changes. Then the planes are `many` in a row
+    int many = 1;
+
+    // Before a block is written in which something is `different`. Says whether it has to be.
+    bool touch(int at, bool different) const {
+        if (!marks) return true;
+        if (different) marks->touch(amount, many, at);
+        return different;
+    }
 };
 
 // Lays a stamp on a tile whose corner is at `ox`, `oy` on the canvas. Says whether it is on it at all.

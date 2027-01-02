@@ -29,8 +29,9 @@ struct Finish {
     const Noise* noise = nullptr; // see `blend`
 };
 
-// Paints a patch of a tile. `before` is empty if there was no tile, and `second` is null if there is no second brush. The
+// Paints some blocks of a tile. `before` is empty if there was no tile, and `second` is null if there is no second brush. The
 // alpha of `beside` holds paint off, all of it at 255.
-void finish(uint32_t* to, const Pixels& before, const Planes& planes, const float* second, Patch on, const Finish& how, const uint32_t* beside = nullptr);
+void finish(uint32_t* to, const Pixels& before, const Planes& planes, const float* second, const Blocks& on, const Finish& how,
+            const uint32_t* beside = nullptr);
 
 }  // namespace paint

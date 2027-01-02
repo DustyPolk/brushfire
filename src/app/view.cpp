@@ -280,7 +280,7 @@ void View::draw_layer(paint::Drawing& d, size_t i, const Sight& s, float opacity
     const uint64_t id = d.layers()[i].id;
     s.each_tile([&](paint::Key key, SDL_FRect to) {
         const paint::Tile* tile = d.shown_tile(i, s.level, key);
-        SDL_Texture* const t = tile ? upload({id, s.level, key}, tile->pixels, tile->rev) : nullptr;
+        SDL_Texture* const t = tile ? upload({id, s.level, key}, *tile) : nullptr;
         if (!t) return;
         if (!atop) return put(t, nullptr, to, opacity, mix);
         set_opacity(t, opacity);
@@ -412,20 +412,36 @@ SDL_Texture* View::ground_for(Ground& g, int64_t wide, int64_t high) {
     return g.texture.get();
 }
 
-// A tile on the graphics card, the way it is now.
-SDL_Texture* View::upload(const Site& at, const paint::Pixels& pixels, uint64_t rev) {
+// The place of a tile on the graphics card, whose `rev` is 0 if nothing is there yet.
+View::Slot* View::slot_for(const Site& at) {
     auto it = tiles_.find(at);
     if (it == tiles_.end()) {
         Texture t = blank_tile();
         if (!t) return nullptr;
-        it = tiles_.emplace(at, Slot{std::move(t), rev, now_}).first;
-    } else {
-        it->second.seen = now_;
-        if (it->second.rev == rev) return it->second.texture.get();
-        it->second.rev = rev;
+        it = tiles_.emplace(at, Slot{std::move(t), 0, now_}).first;
     }
-    SDL_UpdateTexture(it->second.texture.get(), nullptr, pixels.data(), paint::SIDE * 4);
-    return it->second.texture.get();
+    it->second.seen = now_;
+    return &it->second;
+}
+
+// A tile on the graphics card, the way it is now. Only what has changed goes there.
+SDL_Texture* View::upload(const Site& at, const paint::Tile& tile) {
+    Slot* const slot = slot_for(at);
+    if (!slot) return nullptr;
+    if (const paint::Patch p = tile.since(slot->rev); p != paint::NOTHING) {
+        const SDL_Rect on{p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0};
+        SDL_UpdateTexture(slot->texture.get(), &on, tile.pixels.data() + p.y0 * paint::SIDE + p.x0, paint::SIDE * 4);
+    }
+    slot->rev = tile.rev;
+    return slot->texture.get();
+}
+
+SDL_Texture* View::upload(const Site& at, const paint::Pixels& pixels, uint64_t rev) {
+    Slot* const slot = slot_for(at);
+    if (!slot) return nullptr;
+    if (slot->rev != rev) SDL_UpdateTexture(slot->texture.get(), nullptr, pixels.data(), paint::SIDE * 4);
+    slot->rev = rev;
+    return slot->texture.get();
 }
 
 SDL_Texture* View::upload_ref(const paint::Reference& r) {
