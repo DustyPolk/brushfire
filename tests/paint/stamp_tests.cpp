@@ -135,7 +135,12 @@ TEST_CASE("a stamp leaves on each pixel what the formulas say") {
 TEST_CASE("a picture is read as it lies: as large, as flat and as far turned as the stamp") {
     Any any;
     for (int turn = 0; turn < 60; turn++) {
-        const Picture tip = any.picture(any.whole(1, 300), any.whole(1, 300)), grain = any.picture(any.whole(1, 300), any.whole(1, 300));
+        // Some tips have only a spot somewhere, and nothing around it.
+        const Point spot{double(any.real(-1, 1)), double(any.real(-1, 1))};
+        const double much = double(any.real(0.02f, 0.5f));
+        const Picture tip = turn % 6 == 1 ? plain::picture(any.whole(20, 300), [&](double x, double y) { return length({x - spot.x, y - spot.y}) < much; })
+                                          : any.picture(any.whole(1, 300), any.whole(1, 300));
+        const Picture grain = any.picture(any.whole(1, 300), any.whole(1, 300));
         const double wide = std::exp(any.real(-1.5f, 6.5f)), high = wide * std::exp(double(any.real(-4, 0)));
         Stamp s = picture_at(any.real(-60, 316), any.real(-60, 316), wide, high, any.real(-1, 1));
         const Copies& of = turn % 2 ? tip->tip() : grain->grain();
@@ -411,6 +416,28 @@ TEST_CASE("what is full already can be left alone, and comes out the same") {
         s.done = {full.x, full.y, double(full.round.core) - 0.5};
         lay_stamp(there.planes(more, more), ALL, kit, s, 0, 0);
         CHECK((here == there));
+    }
+}
+
+TEST_CASE("it makes no difference that a stamp passes over what is full") {
+    Any any;
+    const Picture tip = any.picture(200, 200), grain = any.picture(256, 256);
+    const std::vector<float> parts = any.parts(2 * AREA);
+    for (int turn = 0; turn < 60; turn++) {
+        Kit kit{GLAZES[turn % 6], turn % 4 > 1 ? &tip->tip() : nullptr, nullptr, turn % 3 ? &grain->grain() : nullptr, Cut(turn % 15)};
+        Stamp s = turn % 4 > 1 ? picture_at(any.real(0, 256), any.real(0, 256), 300, any.real(60, 300), any.part())
+                               : round_at(any.real(0, 256), any.real(0, 256), tip_of(any.real(40, 200), any.part()));
+        s.flow = any.one_in(3) ? 1 : any.real(0.01f, 1), s.opacity = any.one_in(3) ? 1 : any.real(0.01f, 1);
+        s.gain = any.one_in(2) ? 1 : any.real(1, 20), s.depth = any.part(), s.grain = {1, 0, 0, 1};
+        Gathered here{any.some(parts)};
+        // Here and there is as much as the stamp could give, a little less, or more.
+        const float most = s.opacity * (kit.glaze == Glaze::Light ? s.flow : 1);
+        for (int y = 0; y < SIDE; y++) for (int x = 0; x < SIDE; x += 8)
+            if (any.one_in(2)) std::fill_n(here.amount.begin() + y * SIDE + x, 8, std::min(most * (1 + float(any.whole(-1, 1)) * 1e-4f), 1.0f));
+        Gathered there = here;
+        lay_stamp(here.planes(), ALL, kit, s, 0, 0);
+        lay_stamp(there.planes(true), ALL, kit, s, 0, 0);  // goes over all of it, for the colors
+        CHECK((here.amount == there.amount));
     }
 }
 

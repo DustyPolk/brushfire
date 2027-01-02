@@ -180,6 +180,7 @@ inline void mix(const Planes& to, int at, const F8 (&color)[4], F8 much, float g
     const F8 was = load(to.amount + at);
     F8 old[4];
     for (int c = 0; c < 4; c++) old[c] = load(to.color + at + c * AREA);
+    if (!to.touch(at, !is_zero(much))) return;
     const F8 up_to = goal < 1 ? most(was, all(goal)) : all(1.0f), share = goal < 1 ? goal / up_to : all(1.0f);
     store(to.amount + at, was + (up_to - was) * much);
     for (int c = 0; c < 4; c++) store(to.color + at + c * AREA, old[c] + (color[c] * goal - old[c] * share) * much);
@@ -242,7 +243,9 @@ bool lay_ink(const Planes& to, Patch on, const Kit& kit, const Stamp& stamp, con
         F8 color[4];
         for (int c = 0; c < 4; c++) color[c] = lane.of(ink.row.of[c]);
         mix(to, at, color, v, goal);
-        if (to.rim) store(to.rim + at, most(load(to.rim + at), deep));
+        if (!to.rim) return;
+        const F8 was = load(to.rim + at), now = most(was, deep);
+        if (to.touch(at, !is_zero(U8(now) ^ U8(was)))) store(to.rim + at, now);
     });
 }
 

@@ -150,7 +150,8 @@ constexpr auto BURN_ROW = []<size_t... i>(std::index_sequence<i...>) { return st
 
 }  // namespace
 
-void finish(uint32_t* to, const Pixels& before, const Planes& planes, const float* second, Patch on, const Finish& how, const uint32_t* beside) {
+void finish(uint32_t* to, const Pixels& before, const Planes& planes, const float* second, const Blocks& on, const Finish& how,
+            const uint32_t* beside) {
     const bool rubs = !planes.color && how.paint == 0, burns = planes.rim && how.burnt > 0 && !rubs, shades = how.grain && how.light > 0 && !rubs;
     const Cutter cut_second = cutter(how.second), cut_grain = cutter(how.cut);
     // Where there was nothing, every tone leaves the paint itself.
@@ -167,8 +168,7 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
     fill_ink(0, SIDE);
     std::fill(alpha, alpha + SIDE, planes.color ? 255.0f : channel(how.paint, 24));
 
-    const int x0 = on.x0 & ~7, x1 = (on.x1 + 7) & ~7;
-    for (int y = on.y0; y < on.y1; y++) {
+    on.each_run([&](int y, int x0, int x1) {
         const int at = y * SIDE;
         const float* const amount = planes.amount + at;
         const uint32_t* const old = before.empty() ? nullptr : before.data() + at;
@@ -180,7 +180,7 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
             if (old) std::copy(old + a, old + b, to + at + a);
             else std::fill(to + at + a, to + at + b, 0u);
         }
-        if (from == end) continue;
+        if (from == end) return;
 
         std::copy(amount + from, amount + end, much + from);
         auto change = [&](auto f) {
@@ -224,7 +224,7 @@ void finish(uint32_t* to, const Pixels& before, const Planes& planes, const floa
                 for (int i = 0; i < 3; i++) store(ink[i] + x, load(ink[i] + x) * solid);
             }
         lay({to + at, old, much, ink, alpha, how.keeps, how.noise, uint32_t(y)}, from, end);
-    }
+    });
 }
 
 }  // namespace paint

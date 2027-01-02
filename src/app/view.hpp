@@ -131,7 +131,9 @@ private:
         int too_big = 0;  // for so many pictures already
     };
     SDL_Texture* ground_for(Ground& g, int64_t w, int64_t h);
+    SDL_Texture* upload(const Site& at, const paint::Tile& tile);
     SDL_Texture* upload(const Site& at, const paint::Pixels& pixels, uint64_t rev);
+    Slot* slot_for(const Site& at);
     SDL_Texture* upload_ref(const paint::Reference& r);
     Texture blank_tile();
     void keep_spare(Texture t);

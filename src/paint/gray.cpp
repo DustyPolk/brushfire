@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "paint/numbers.hpp"
+#include "paint/point.hpp"
 
 namespace paint {
 
@@ -84,6 +86,26 @@ int next_power(int n) {
     return out;
 }
 
+// Finds the `ends` of all copies of a tip.
+void measure(Copies& of) {
+    for (Copies::Level& l : of.levels) {
+        const double size = double(of.levels.front().w) / l.w;
+        l.ends.fill(-std::numeric_limits<double>::infinity());
+        for (int y = 0; y < l.h; y++) {
+            const uint16_t* const row = l.first() + y * l.stride;
+            auto is_any = [](uint16_t t) { return t != 0; };
+            const uint16_t *const from = std::find_if(row, row + l.w, is_any), *to = row + l.w;
+            if (from == to) continue;
+            while (to[-1] == 0) to--;
+            // Whoever reads less than a texel from the middle of one sees something of it.
+            for (size_t i = 0; i < l.ends.size(); i++) {
+                const Point way = ALL_AROUND[i];
+                const double x = double((way.x > 0 ? to - 1 : from) - row) + 0.5, room = std::abs(way.x) + std::abs(way.y);
+                l.ends[i] = std::max(l.ends[i], (way.x * x + way.y * (y + 0.5) + room) * size);
+            }
+        }
+    }
+}
 Copies tip_of(const Gray& g) {
     Copies out;
     // The square is 2^n texels wide where the picture is not much smaller, so that each half of it is exact.
@@ -103,6 +125,7 @@ Copies tip_of(const Gray& g) {
         }));
     }
     while (out.levels.back().w > 1) out.levels.push_back(half_of(out.levels.back()));
+    measure(out);
     return out;
 }
 
@@ -171,6 +194,7 @@ template <class F> Copies changed(const Copies& all, F f) {
     Copies out;
     out.levels.push_back(level(from.w, from.h, [&](int x, int y) { return uint16_t(f(uint32_t(from.first()[y * from.stride + x]))); }));
     while (out.levels.back().w > 1) out.levels.push_back(half_of(out.levels.back()));
+    measure(out);
     return out;
 }
 

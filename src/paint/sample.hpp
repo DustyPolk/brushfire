@@ -6,10 +6,12 @@
 #pragma once
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <optional>
 #include <span>
 
+#include "paint/cover.hpp"
 #include "paint/eight.hpp"
 #include "paint/point.hpp"
 #include "paint/stamp.hpp"
@@ -33,6 +35,9 @@ public:
     // Eight pixels at a time, each from 0 to 1.
     void read(int y, int from, int to, float* out) const;
 
+    // What a pixel gets that only sees white. It may be a little more than 1 for how the parts are rounded, but none gets more than that.
+    float most_of_it() const;
+
     // A place in a pixel, from its middle, and how much of the pixel it stands for.
     struct Spot {
         Point at;
@@ -49,8 +54,10 @@ private:
     };
     static constexpr int MOST = 8;  // places in a row across a pixel
 
-    // Every pixel sees these places too, `spots` from its middle and about so many texels `apart`: `much` of what it gets.
-    void add(const Copies& of, std::span<const Spot> spots, double apart, double much);
+    void find_lines(const std::array<double, 16>& ends);
+    // Every pixel sees these places too, `spots` from its middle and about so many texels `apart`: `much` of what it gets. Makes the
+    // `ends` of the tip wider, so that no pixel that sees any of it is beyond them.
+    void add(const Copies& of, std::span<const Spot> spots, double apart, double much, std::array<double, 16>& ends);
 
     std::array<Place, 4 * MOST> places_;
     int count_ = 0;
@@ -58,7 +65,11 @@ private:
     int64_t x_, y_;      // the pixel that `Place::u` and `v` are for
     double u_, v_;       // the texel in its middle
     double xx_, xy_, yx_, yy_;
-    double w_, h_, room_u_ = 0, room_v_ = 0;  // the size of a tip, and how far beyond its sides a pixel still sees something of it
+    double w_, h_;
+    // Straight lines around all that there is to see of a tip: where each is in the row of `y_`, and how far it goes along that from one row
+    // to the next. Pixels see nothing right of those on the right or left of the others, nor beside the rows from `top_` to `end_`.
+    std::array<double, 8> left_, right_, steps_;
+    double top_ = -1e18, end_ = 1e18;
 };
 
 // How a grain or a second brush acts on paint, see `Cut`: eight pixels at a time, `from` to `to` of a row. Each number of the
@@ -77,6 +88,22 @@ inline F8 on_hills(F8 k, F8 height, float deep) {
 inline float half_width(float radius, float dy) {
     const float room = radius * radius - dy * dy;
     return room > 0 ? std::sqrt(room) : -1;
+}
+
+// The blocks of a row that lie as a whole between two places, by the middles of their pixels.
+inline uint32_t within_row(float from, float to) {
+    const int first = (int(std::ceil(std::min(std::max(from - 0.5f, 0.0f), float(SIDE)))) + 7) / 8;
+    const int last = int(std::max(std::min(to + 0.5f, float(SIDE)), 0.0f)) / 8;
+    return first < last ? Blocks::between(first * 8, last * 8) : 0;
+}
+
+// Those of some blocks of a row that are not `goal` or more everywhere.
+inline uint32_t below(float goal, const float* row, uint32_t of) {
+    uint32_t out = 0;
+    Blocks::each_run(of, [&](int from, int to) {
+        for (int x = from; x < to; x += Blocks::WIDE) out |= uint32_t(!is_all(load(row + x) >= goal)) << (x / Blocks::WIDE);
+    });
+    return out;
 }
 
 // What a half, a quarter ... of a stamp leaves where the whole one would leave `v`. Below 0 it is what two, four ... of them do.
@@ -105,6 +132,12 @@ inline F8 mean(const Tip& tip, F8 ux, float uy) {
 inline F8 shade_of(F8 m, float much) { return (2.0f * within(m, all(0.0f), all(1.0f)) - 1.0f) * much; }
 inline F8 shaded(F8 ink, F8 shade) { return shade > 0.0f ? ink + (255.0f - ink) * shade : ink + ink * shade; }
 
+// The paint that is on a tile already, if stamps are left out on blocks that have `goal` of it everywhere.
+struct Lies {
+    const float* amount = nullptr;
+    float goal = 0;
+};
+
 // How strong a stamp is at the pixels of a tile: its tip, cut by the grain that goes along with it, times `Stamp::gain`.
 class Strength {
 public:
@@ -117,24 +150,31 @@ public:
 
     // Goes through the pixels that the stamp is on, eight at a time and row by row. `f(at, much, deep)` gets where the first of them
     // is on the tile, and two numbers from 0 to 1 for each: how strong the stamp is, and how deep. Says whether there were any.
-    template <class F> bool each(F f) {
+    template <class F> bool each(F f, const Lies& lies = {}) {
         bool any = false;
         for (int y = on_.y0; y < on_.y1; y++) {
-            if (!row(y)) continue;
-            any = true;
-            for (int x = from_; x < to_; x += 8)
-                if (const F8 much = load(much_ + x), deep = load(deep_ + x); !is_zero(U8(much) | U8(deep))) f(y * SIDE + x, much, deep);
+            const uint32_t blocks = row(y, lies, any);
+            Blocks::each_run(blocks, [&](int from, int to) {
+                for (int x = from; x < to; x += 8)
+                    if (const F8 much = load(much_ + x), deep = load(deep_ + x); !is_zero(U8(much) | U8(deep))) f(y * SIDE + x, much, deep);
+            });
         }
         return any;
+    }
+    // No pixel gets more than this.
+    float most_of_it() const {
+        const float tip = tip_ ? tip_->most_of_it() : 1;
+        return grain_ || gain_ != 1 ? std::max(tip, 1.0f) : tip;
     }
     // How strong it is at each pixel of one row, also where it is not at all.
     const float* all_of(int y);
 
 private:
-    bool row(int y);
-    void round(int y, int from, int to);
+    // Works out the blocks of a row that the stamp does something to, and gives them. Tells if it is on `any` at all.
+    uint32_t row(int y, const Lies& lies, bool& any);
+    void round(int y, uint32_t blocks);
     void rim_of_round();
-    void light_up(int y);
+    void light_up(int y, int from, int to);
 
     Patch on_;
     std::optional<Reader> tip_, light_, depth_, grain_;
@@ -145,7 +185,6 @@ private:
     Cutter cut_;
     float grain_depth_, grain_gain_, grain_lift_, gain_, tip_light_, grain_light_;
     bool rim_;
-    int from_ = 0, to_ = 0;                  // the part of the row that the stamp is on
     alignas(32) float much_[SIDE], deep_[SIDE] = {}, shade_[SIDE];
 };
 

@@ -34,12 +34,11 @@ struct Cover {  // a tile that the stroke is on
     std::vector<float> fine;            // for Blend, see `refine`
     std::vector<float> planes, second;  // for the others: `Planes` in a row, and how much the second brush covers. Empty until something is laid
     Pixels before;                      // empty if there was no tile
-    Patch dirty = NOTHING, touched = NOTHING;
+    Blocks dirty = {}, touched = {};    // what has changed since the tile was painted, and all that ever did
+    Marks marks = {};                   // of the stamps that are laid by `lay_in_turn`
     bool hit = false;                       // the stroke has been here, and not only ahead of the hand
     const Stencil::Part* within = nullptr;  // the part that paint may go on, if it may not go everywhere
     std::vector<uint32_t> waiting[2] = {};  // the stamps on it that are not laid yet, of the brush and of its second one
-    void set_aside(Patch p, std::vector<float>& to) const;  // before it is painted ahead
-    void put_back(Patch p, const std::vector<float>& from);
 };
 
 // What all chance in a stroke comes from, so that each has its own: it is told by where and when it began.
@@ -112,9 +111,9 @@ private:
     Cover* cover(Key k);
 
     struct Job;
+    struct Band;
     void work_off(bool paints);
-    void lay_waiting(Job& job) const;
-    void paint_tile(Job& job) const;
+    void work_on(Band& b) const;
     bool in_turn() const { return walker().is_wet() || walker().smudges(); }
     void lay_in_turn(size_t from, size_t to);
     void rub(size_t i);
@@ -123,7 +122,7 @@ private:
     Canvas canvas() const;
     bool lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const;
     Planes planes_of(Cover& c, size_t side) const;
-    void color(Key k, Cover& c, uint32_t* to) const;
+    void color(Key k, Cover& c, const Blocks& on, uint32_t* to) const;
 
     Brush brush_;
     Colors colors_;
@@ -150,7 +149,6 @@ private:
     bool soft_;       // there is paint that needs `Noise`
     size_t planes_;   // how many there are of each tile
     Finish how_;      // for all tiles, but for where the grain and the noise are there
-    std::vector<std::vector<float>> spare_;  // room to set tiles aside, to use again
     Load load_;       // what a brush with wet paint carries
     std::array<Carried, 3> carried_;  // and one that blends, see `rub`
     size_t holds_ = 0, kept_ = 0;     // which of them it has now, and which one before it was painted ahead

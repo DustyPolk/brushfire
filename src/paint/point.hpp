@@ -1,6 +1,7 @@
 // Places on the canvas, and ways from one to another.
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -25,5 +26,14 @@ inline Point rotate(Point a, double r) {
 
 constexpr double STEP = std::numbers::pi / 12;  // exact angles go in steps of 15 degrees
 inline double in_steps(double a) { return std::round(a / STEP) * STEP; }
+
+// As many ways all around, each of length 1. The one that is 8 further goes back.
+constexpr std::array<Point, 16> ALL_AROUND = [] {
+    constexpr double A = 0.9238795325112867, B = 0.7071067811865476, C = 0.3826834323650898;
+    constexpr Point HALF[] = {{1, 0}, {A, C}, {B, B}, {C, A}, {0, 1}, {-C, A}, {-B, B}, {-A, C}};
+    std::array<Point, 16> out;
+    for (size_t i = 0; i < 8; i++) out[i] = HALF[i], out[i + 8] = {-HALF[i].x, -HALF[i].y};
+    return out;
+}();
 
 }  // namespace paint

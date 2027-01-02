@@ -1,6 +1,7 @@
 #include "paint/stroke.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <utility>
 
@@ -18,7 +19,7 @@ namespace {
 constexpr uint64_t SPRAY_NS = 100'000'000;
 constexpr size_t STILL = 1000;    // places after which a pen that only trembles is drawing
 constexpr int PILE = 300;         // stamps of a resting airbrush that wait for the end of the stroke
-constexpr double MUCH = 1'000'000;  // pixels to go over. With less it takes longer to wake the other threads
+constexpr double MUCH = 200'000;  // pixels to go over. With less it takes longer to wake the other threads
 constexpr double MUCH_WET = 100'000, MUCH_RUBBED = 30'000;  // the same for a single stamp that has more to do for each of them
 // What takes about 10 ms, see `work_of`. So much is laid before the next picture comes, that a move of the hand which is taken after it
 // need not wait for it.
@@ -40,12 +41,6 @@ Patch box_of(const Stamp& s, Key k) {
 
 // How far from its middle a stamp has anything to do.
 double reach_of(const Stamp& s) { return double(std::max(s.extent, s.takes)) + 1; }
-
-// Calls f with the part of each row of all planes that is in a patch.
-template <class Floats, class F> void each_row(Floats& planes, Patch p, F f) {
-    for (size_t plane = 0; plane < planes.size(); plane += AREA)
-        for (int y = p.y0; y < p.y1; y++) f(planes.begin() + std::ptrdiff_t(plane) + y * SIDE + p.x0);
-}
 
 }  // namespace
 
@@ -251,11 +246,11 @@ double Stroke::radius_of(Held h) const { return double(walker().nib(h.pressure, 
 // Takes away what the stroke has covered so far. `hit` and `touched` stay, as the tiles have to be looked at again.
 void Stroke::wipe() {
     for (auto& [k, c] : covers_) {
-        const Patch all{c.touched.x0 & ~7, c.touched.y0, (c.touched.x1 + 7) & ~7, c.touched.y1};
-        if (!c.fine.empty()) refine(c.fine.data(), c.before, c.touched);
+        c.dirty |= c.touched;
+        if (!c.fine.empty()) refine(c.fine.data(), c.before, c.dirty);
         for (std::vector<float>* planes : {&c.planes, &c.second})
-            each_row(*planes, all, [&](auto row) { std::fill(row, row + (all.x1 - all.x0), 0.0f); });
-        c.dirty = joined(c.dirty, c.touched);
+            for (size_t plane = 0; plane < planes->size(); plane += AREA)
+                c.dirty.each_run([&](int y, int from, int to) { std::fill_n(planes->data() + plane + y * SIDE + from, to - from, 0.0f); });
         for (std::vector<uint32_t>& stamps : c.waiting) stamps.clear();
     }
     for (Side& s : sides_) s.walker.restart(), s.stamps.clear();
@@ -268,7 +263,7 @@ void Stroke::wipe() {
 
 void Stroke::redraw(const std::vector<Point>& way, Held h) {
     wipe();
-    for (auto& [k, c] : covers_) c.touched = NOTHING, c.hit = false;
+    for (auto& [k, c] : covers_) c.touched = {}, c.hit = false;
     finger_.reset();
     rubs_.clear();
     loaded_ = false;
@@ -333,7 +328,7 @@ void Stroke::mix(const Stamp& s) {
         const Patch on = box_of(s, k);
         rubs_.push_back({c.fine.data(), on, int64_t(k.x) * SIDE, int64_t(k.y) * SIDE, x, y, strength, first});
         if (first) return;
-        c.dirty = joined(c.dirty, on), c.touched = joined(c.touched, on);
+        c.dirty.add(on);
         c.hit = true;
     });
 }
@@ -386,9 +381,16 @@ void Stroke::show(bool up_to_the_hand) {
 struct Stroke::Job {  // a tile that something happens to for one picture
     Key key;
     Cover* cover;
-    uint32_t* to = nullptr;         // its pixels, if they are painted
-    std::vector<float> aside = {};  // how it was before it was painted ahead
-    Patch ahead = NOTHING;          // and where
+    uint32_t* to = nullptr;  // its pixels, if they are painted
+};
+
+// Some rows of such a tile. Threads only read what belongs to all of it, and write to these rows and in here.
+struct Stroke::Band {
+    static constexpr int ROWS = 32;
+    const Job* job;
+    int top;
+    bool hit = false;
+    uint32_t dirty[ROWS], ahead[ROWS];  // what has to be painted, and what will be taken back after that
 };
 
 // Lays all stamps that wait, and paints the tiles that change with that.
@@ -396,71 +398,120 @@ void Stroke::work_off(bool paints) {
     if (finger_) smear(*finger_, rubs_);
     rubs_.clear();
     if (!paints) for (Side& s : sides_) s.settled = s.stamps.size();
-    if (in_turn()) lay_in_turn(0, sides_[0].settled);
+    if (in_turn()) {
+        const size_t ahead = sides_[0].settled, all = sides_[0].stamps.size();
+        lay_in_turn(0, ahead);
+        for (auto& [k, c] : covers_) c.dirty |= c.marks.changed, c.marks.go_ahead();
+        const Load kept = load_;
+        lay_in_turn(ahead, all);
+        load_ = kept, holds_ = kept_;
+    }
     std::vector<Job> jobs;
-    double much = in_turn() || has_finger() ? 0 : work_, largest = 0;  // stamps that go in turn are laid already
-    for (const Side& s : sides_) for (const Stamp& stamp : s.stamps) largest = std::max(largest, 4 * double(stamp.extent) * double(stamp.extent));
+    jobs.reserve(covers_.size());
+    std::vector<Band> bands;
+    const size_t first = in_turn() ? 1 : 0;  // of the sides whose stamps are not laid yet
+    double much = in_turn() || has_finger() ? 0 : work_;
     for (auto& [k, c] : covers_) {
         const bool shut = c.within && c.within->much == Stencil::Much::None;  // what lies there is only taken up
-        if (shut) c.dirty = NOTHING;
+        if (shut) c.dirty = {};
         const bool waits = !c.waiting[0].empty(), other_waits = !c.waiting[1].empty();
-        if (!waits && !other_waits && (c.dirty == NOTHING || !paints)) continue;
-        if (paints && c.dirty != NOTHING) much += double(c.dirty.x1 - c.dirty.x0) * (c.dirty.y1 - c.dirty.y0);
-        // What is set aside must have the same planes when it is put back, and a tip that blends takes up paint beside itself, too.
+        const bool lacks = c.hit && !sheet_.tile(0, k);  // the stroke is on it, if only with paint that nobody sees
+        if (!waits && !other_waits && ((c.dirty.none() && !lacks) || !paints)) continue;
+        // A tip that blends takes up paint beside itself, too.
         if ((waits || in_turn()) && c.planes.empty()) c.planes.assign(planes_ * AREA, 0);
         if (other_waits && c.second.empty()) c.second.assign(AREA, 0);
-        Job job{k, &c};
-        if (!spare_.empty()) job.aside = std::move(spare_.back()), spare_.pop_back();
+        Job& job = jobs.emplace_back(k, &c);
         // The second brush alone paints nothing.
-        if (paints && !shut && !(c.planes.empty() && c.fine.empty())) sheet_.edit(k, [&](uint32_t* to) { job.to = to; });
-        jobs.push_back(std::move(job));
-    }
-    auto each_job = [&](auto f) {
-        auto one = [&](size_t i) { f(jobs[i]); };
-        // Stamps that go in turn are not laid here. So there is only one time to go over all that is under them.
-        if (much > MUCH || (in_turn() && largest > MUCH_WET)) share_out(jobs.size(), one);
-        else for (size_t i = 0; i < jobs.size(); i++) one(i);
-    };
-    if (in_turn()) {
-        each_job([&](Job& job) { lay_waiting(job); });
-        if (const size_t ahead = sides_[0].settled, all = sides_[0].stamps.size(); ahead < all) {
-            const Load kept = load_;
-            lay_in_turn(ahead, all);
-            load_ = kept, holds_ = kept_;
+        if (paints && !shut && !(c.planes.empty() && c.fine.empty())) job.to = sheet_.open(k);
+
+        uint32_t on = 0;  // a bit for each band
+        auto add = [&](int top, int end) { if (top < end) on |= ~0u << top / Band::ROWS & ~0u >> (31 - (end - 1) / Band::ROWS); };
+        for (size_t side = first; side < sides_.size(); side++)
+            for (uint32_t i : c.waiting[side]) {
+                const Patch box = box_of(sides_[side].stamps[i], k);
+                add(box.y0, box.y1);
+            }
+        if (job.to) {
+            add(c.dirty.top(), c.dirty.end()), add(c.marks.changed.top(), c.marks.changed.end());
+            // Finishing wet paint takes longer.
+            much += (c.dirty.count() + c.marks.changed.count()) * Blocks::WIDE * (in_turn() ? 4 : 1);
         }
-        each_job([&](Job& job) { paint_tile(job); });
-    } else each_job([&](Job& job) { lay_waiting(job), paint_tile(job); });
-    for (Job& job : jobs) if (!job.aside.empty()) spare_.push_back(std::move(job.aside));
+        for (; on != 0; on &= on - 1) {
+            Band& b = bands.emplace_back(&job, std::countr_zero(on) * Band::ROWS);
+            for (int i = 0; i < Band::ROWS; i++) b.dirty[i] = c.dirty.row(b.top + i), b.ahead[i] = c.marks.changed.row(b.top + i);
+        }
+    }
+    auto each = [&](size_t many, auto f) {
+        if (much > MUCH) share_out(many, f);
+        else for (size_t i = 0; i < many; i++) f(i);
+    };
+    each(bands.size(), [&](size_t i) { work_on(bands[i]); });
+
+    auto band = bands.begin();
+    for (const Job& job : jobs) {
+        Cover& c = *job.cover;
+        Blocks all, ahead;
+        for (; band != bands.end() && band->job == &job; ++band) {
+            c.hit |= band->hit;
+            for (int i = 0; i < Band::ROWS; i++) {
+                const int y = band->top + i;
+                all.add(y, band->dirty[i] | band->ahead[i]), ahead.add(y, band->ahead[i]);
+            }
+        }
+        c.touched |= all;
+        if (job.to) sheet_.mark(job.key, all.box()), c.dirty = ahead;  // what is taken back has to be painted once more
+        else c.dirty |= all;
+        for (std::vector<uint32_t>& stamps : c.waiting) stamps.clear();
+    }
+    if (in_turn()) {
+        std::vector<Cover*> all;
+        for (auto& [k, c] : covers_) all.push_back(&c);
+        each(all.size(), [&](size_t i) { all[i]->marks.take_back(all[i]->planes.data()); });
+    }
     for (Side& s : sides_) s.stamps.clear(), s.settled = 0;
     laid_ += std::exchange(work_, 0);
 }
 
-// Lays the stamps on a tile, and sets aside what is only painted ahead. This and `paint_tile` only touch what belongs to the tile, as
-// other threads are at others. Some stamps have their own order, see `lay_in_turn`.
-void Stroke::lay_waiting(Job& job) const {
-    Cover& c = *job.cover;
-    auto each = [&](bool settled, auto f) {
-        for (size_t side = 0; side < sides_.size(); side++)
-            for (uint32_t i : c.waiting[side])
-                if ((i < sides_[side].settled) == settled) f(side, sides_[side].stamps[i], box_of(sides_[side].stamps[i], job.key));
+// Lays the stamps on some rows, paints them, and takes back what was only painted ahead. All of this goes on in as little memory as the
+// processor has at hand.
+void Stroke::work_on(Band& b) const {
+    constexpr size_t MOST_PLANES = 7;
+    Cover& c = *b.job->cover;
+    std::array<float*, MOST_PLANES> planes;
+    size_t many = 0;
+    for (std::vector<float>* all : {&c.planes, &c.second}) for (size_t at = 0; at < all->size(); at += AREA) planes[many++] = all->data() + at;
+    alignas(64) float were[MOST_PLANES][Band::ROWS * SIDE];
+    auto each_row = [&](Patch p, auto f) {
+        for (size_t i = 0; i < many; i++) for (int y = p.y0; y < p.y1; y++) f(planes[i] + y * SIDE + p.x0, were[i] + (y - b.top) * SIDE + p.x0);
     };
-    each(true, [&](size_t side, const Stamp& s, Patch on) {
-        if (!lay(side, s, job.key, c, on)) return;
-        c.dirty = joined(c.dirty, on), c.touched = joined(c.touched, on);
-        c.hit = true;
-    });
-    each(false, [&](size_t, const Stamp&, Patch on) { job.ahead = joined(job.ahead, on); });
-    if (job.ahead != NOTHING) c.set_aside(job.ahead, job.aside);
-    each(false, [&](size_t side, const Stamp& s, Patch on) {
-        if (lay(side, s, job.key, c, on)) c.dirty = joined(c.dirty, on);
-    });
-    for (std::vector<uint32_t>& stamps : c.waiting) stamps.clear();
-}
-
-void Stroke::paint_tile(Job& job) const {
-    Cover& c = *job.cover;
-    if (job.to && c.dirty != NOTHING) color(job.key, c, job.to), c.dirty = job.ahead;
-    if (job.ahead != NOTHING) c.put_back(job.ahead, job.aside);
+    // Lays those that are settled, or the others. Gives the patch of which `were` has a copy from before that.
+    auto lay_all = [&](bool settled, uint32_t* changed) {
+        const Patch rows{0, b.top, SIDE, b.top + Band::ROWS};
+        auto each = [&](auto f) {
+            for (size_t side = in_turn() ? 1 : 0; side < sides_.size(); side++) for (uint32_t i : c.waiting[side]) {
+                if ((i < sides_[side].settled) != settled) continue;
+                const Stamp& s = sides_[side].stamps[i];
+                if (const Patch on = common(box_of(s, b.job->key), rows); on != NOTHING) f(side, s, on);
+            }
+        };
+        Patch all = NOTHING;
+        each([&](size_t, const Stamp&, Patch on) { all = joined(all, on); });
+        if (all == NOTHING) return all;
+        all.x0 &= ~7, all.x1 = (all.x1 + 7) & ~7;
+        each_row(all, [&](const float* now, float* was) { std::copy(now, now + (all.x1 - all.x0), was); });
+        each([&](size_t side, const Stamp& s, Patch on) { b.hit |= lay(side, s, b.job->key, c, on) && settled; });
+        for (size_t i = 0; i < many; i++) for (int y = all.y0; y < all.y1; y++)
+            changed[y - b.top] |= different(planes[i] + y * SIDE, were[i] + (y - b.top) * SIDE, all.x0, all.x1);
+        return all;
+    };
+    lay_all(true, b.dirty);
+    const Patch ahead = lay_all(false, b.ahead);
+    if (b.job->to) {
+        Blocks on;
+        for (int i = 0; i < Band::ROWS; i++) on.add(b.top + i, b.dirty[i] | b.ahead[i]);
+        color(b.job->key, c, on, b.job->to);
+    }
+    if (ahead != NOTHING) each_row(ahead, [&](float* now, const float* was) { std::copy(was, was + (ahead.x1 - ahead.x0), now); });
 }
 
 // Lays stamps one after the other, as each of them takes up what the ones before have left: those of wet paint, or of a brush that
@@ -512,9 +563,8 @@ template <class F> void Stroke::change(size_t i, double many, F f) {
         const auto& [k, c] = on[n];
         const Patch patch = box_of(s, k);
         if (c->planes.empty()) c->planes.assign(planes_ * AREA, 0);
-        if (!f(*c, planes_of(*c, 0), patch, double(k.x) * SIDE, double(k.y) * SIDE) || patch == NOTHING) return;
-        c->dirty = joined(c->dirty, patch);
-        if (i < sides_[0].settled) c->touched = joined(c->touched, patch), c->hit = true;
+        const bool laid = f(*c, planes_of(*c, 0), patch, double(k.x) * SIDE, double(k.y) * SIDE) && patch != NOTHING;
+        if (i < sides_[0].settled) c->hit |= laid;
     };
     if (4 * reach_of(s) * reach_of(s) > many) share_out(on.size(), one);
     else for (size_t n = 0; n < on.size(); n++) one(n);
@@ -557,15 +607,15 @@ bool Stroke::lay(size_t side, const Stamp& s, Key k, Cover& c, Patch on) const {
 Planes Stroke::planes_of(Cover& c, size_t side) const {
     if (side == 1) return {c.second.data()};
     float* const at = c.planes.data();
-    return {at, walker().has_inks() ? at + AREA : nullptr, walker().has_rim() ? at + (planes_ - 1) * AREA : nullptr};
+    return {at, walker().has_inks() ? at + AREA : nullptr, walker().has_rim() ? at + (planes_ - 1) * AREA : nullptr, &c.marks, int(planes_)};
 }
 
-void Stroke::color(Key k, Cover& c, uint32_t* to) const {
+void Stroke::color(Key k, Cover& c, const Blocks& on, uint32_t* to) const {
     const uint32_t* const beside = c.within && c.within->much == Stencil::Much::Some ? c.within->pixels.data() : nullptr;
-    if (!c.fine.empty()) return coarsen(to, c.fine.data(), c.before, c.dirty, how_.keeps, beside);
+    if (!c.fine.empty()) return coarsen(to, c.fine.data(), c.before, on, how_.keeps, beside);
     const Noise noise{uint32_t(k.x) * SIDE, uint32_t(k.y) * SIDE, seed_};
     if (plain_)
-        return blend(to, c.before, c.planes.data(), c.dirty, how_.paint, how_.opacity, how_.keeps, how_.paper, soft_ ? &noise : nullptr, beside);
+        return blend(to, c.before, c.planes.data(), on, how_.paint, how_.opacity, how_.keeps, how_.paper, soft_ ? &noise : nullptr, beside);
     Finish how = how_;
     how.noise = &noise;
     if (how.grain) {
@@ -575,18 +625,7 @@ void Stroke::color(Key k, Cover& c, uint32_t* to) const {
     }
     static const std::vector<float> none(AREA, 0);
     const float* const second = sides_.size() == 1 ? nullptr : c.second.empty() ? none.data() : c.second.data();
-    paint::finish(to, c.before, planes_of(c, 0), second, c.dirty, how, beside);
-}
-
-void Cover::set_aside(Patch p, std::vector<float>& to) const {
-    to.clear();
-    for (const std::vector<float>* all : {&planes, &second}) each_row(*all, p, [&](auto row) { to.insert(to.end(), row, row + (p.x1 - p.x0)); });
-}
-
-void Cover::put_back(Patch p, const std::vector<float>& from) {
-    auto next = from.begin();
-    for (std::vector<float>* all : {&planes, &second})
-        each_row(*all, p, [&](auto row) { std::copy(next, next + (p.x1 - p.x0), row), next += p.x1 - p.x0; });
+    paint::finish(to, c.before, planes_of(c, 0), second, on, how, beside);
 }
 
 std::vector<Old> Stroke::finish() {

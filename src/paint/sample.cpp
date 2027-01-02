@@ -1,6 +1,7 @@
 #include "paint/sample.hpp"
 
 #include <cmath>
+#include <limits>
 
 #include "paint/numbers.hpp"
 
@@ -131,11 +132,31 @@ Reader::Reader(const Copies& of, bool repeats, const Turned& way, double scale, 
     most *= thin, least *= small;
     const double strong = thin * small;
     // A smaller copy is blurred the long way of the tip, too, so it looks better to stay with the larger one for a while.
-    if (tiny < 1) add(of, {in_a_row.data(), size_t(reads)}, std::max(most * across * 0.7, least), strong * (1 - tiny));
-    if (tiny > 0) add(of, ALL_OVER, std::max(most * 0.25, least * 0.35), strong * tiny);
+    std::array<double, 16> ends;
+    ends.fill(-std::numeric_limits<double>::infinity());
+    if (tiny < 1) add(of, {in_a_row.data(), size_t(reads)}, std::max(most * across * 0.7, least), strong * (1 - tiny), ends);
+    if (tiny > 0) add(of, ALL_OVER, std::max(most * 0.25, least * 0.35), strong * tiny, ends);
+    if (!repeats) find_lines(ends);
 }
 
-void Reader::add(const Copies& of, std::span<const Spot> spots, double apart, double much) {
+void Reader::find_lines(const std::array<double, 16>& ends) {
+    for (size_t i = 0; i < left_.size(); i++) {
+        // A pixel that is `x`, `y` from the first one goes `along * x + down * y` that way.
+        const Point way = ALL_AROUND[i];
+        const double along = way.x * xx_ + way.y * yx_, down = way.x * xy_ + way.y * yy_, at = way.x * u_ + way.y * v_;
+        double least = -ends[i + ends.size() / 2] - at, most = ends[i] - at;
+        left_[i] = -1e18, right_[i] = 1e18, steps_[i] = 0;
+        if (std::abs(along) < 1e-9) {
+            if (down < 0) std::swap(least, most);
+            if (std::abs(down) > 0) top_ = std::max(top_, least / down), end_ = std::min(end_, most / down);
+            continue;
+        }
+        if (along < 0) std::swap(least, most);
+        left_[i] = double(x_) + least / along, right_[i] = double(x_) + most / along, steps_[i] = -down / along;
+    }
+}
+
+void Reader::add(const Copies& of, std::span<const Spot> spots, double apart, double much, std::array<double, 16>& ends) {
     size_t level = 0;
     for (; level + 1 < of.levels.size() && apart >= 2; level++) apart /= 2;
     const double next = level + 1 < of.levels.size() ? clamp((apart - 1.6) / 0.4, 0.0, 1.0) : 0;
@@ -148,29 +169,29 @@ void Reader::add(const Copies& of, std::span<const Spot> spots, double apart, do
             places_[size_t(count_++)] = {&l, in_parts((u_ + off.x) * right - 0.5), in_parts((v_ + off.y) * down - 0.5),
                                          in_parts(xx_ * right), in_parts(yx_ * down), in_parts(xy_ * right), in_parts(yy_ * down),
                                          float(much * part * s.much) * OF_WHOLE};
-            // Half a texel around each place, and a little more for what is rounded.
-            room_u_ = std::max(room_u_, 0.51 / right + std::abs(off.x));
-            room_v_ = std::max(room_v_, 0.51 / down + std::abs(off.y));
+            // A little more for what is rounded.
+            if (!repeats_)
+                for (size_t k = 0; k < ends.size(); k++) ends[k] = std::max(ends[k], l.ends[k] - dot(ALL_AROUND[k], off) + 0.02 / right);
         }
     }
 }
 
 void Reader::narrow(int y, int& from, int& to) const {
-    double first = from, last = to - 1;
     const double below = double(y) - double(y_);
-    auto between = [&](double at, double step, double room, double size) {  // where `at + step * x` is on the picture
-        const double least = -room - at, most = size + room - at;
-        if (std::abs(step) < 1e-9) {
-            if (least > 0 || most < 0) first = 1, last = 0;  // none at all
-            return;
-        }
-        first = std::max(first, std::min(least / step, most / step));
-        last = std::min(last, std::max(least / step, most / step));
-    };
-    between(u_ + xy_ * below - xx_ * double(x_), xx_, room_u_, w_);
-    between(v_ + yy_ * below - yx_ * double(x_), yx_, room_v_, h_);
+    double first = from, last = to - 1;
+    if (below < top_ || below > end_) last = first - 1;
+    for (size_t i = 0; i < left_.size(); i++) {
+        const double step = steps_[i] * below;
+        first = std::max(first, left_[i] + step), last = std::min(last, right_[i] + step);
+    }
     if (first <= last) from = int(std::ceil(first)), to = int(std::floor(last)) + 1;
     else to = from;
+}
+
+float Reader::most_of_it() const {
+    float all = 0;
+    for (int i = 0; i < count_; i++) all += WHOLE * places_[size_t(i)].share;
+    return all;
 }
 
 void Reader::read(int y, int from, int to, float* out) const {
@@ -273,81 +294,84 @@ void Strength::rim_of_round() {
 }
 
 // A round tip as in `lay_dab`.
-void Strength::round(int y, int from, int to) {
-    const float uy = float(y) + 0.5f - y_;
-    for (int x = from; x < to; x += 8) {
-        const F8 ux = (float(x) - x_) + MIDDLES, far = root(ux * ux + uy * uy);
-        const F8 much = round_.tiny ? mean(round_, ux, uy) : falloff(round_, far);
-        store(much_ + x, much);
-        if (rim_) store(deep_ + x, (far < touch_ ? line_ - far : much * deepest_) / line_);
-    }
+void Strength::round(int y, uint32_t blocks) {
+    const float uy = float(y) + 0.5f - y_, core = round_.tiny || rim_ ? -1 : half_width(round_.core, uy);
+    // Blocks that are all in the core need no root.
+    const uint32_t inside = core < 0 ? 0 : blocks & within_row(x_ - core, x_ + core);
+    Blocks::each_run(inside, [&](int from, int to) { std::fill(much_ + from, much_ + to, 1.0f); });
+    Blocks::each_run(blocks & ~inside, [&](int from, int to) {
+        for (int x = from; x < to; x += 8) {
+            const F8 ux = (float(x) - x_) + MIDDLES, far = root(ux * ux + uy * uy);
+            const F8 much = round_.tiny ? mean(round_, ux, uy) : falloff(round_, far);
+            store(much_ + x, much);
+            if (rim_) store(deep_ + x, (far < touch_ ? line_ - far : much * deepest_) / line_);
+        }
+    });
 }
 
 // The tip is its two parts so far. Without light it covers as much as its numbers say. A quarter of the light makes all of it cover that is
 // solid, and between them it goes over evenly.
-void Strength::light_up(int y) {
+void Strength::light_up(int y, int from, int to) {
     alignas(32) float light[SIDE];
     const float whole = std::min(4 * tip_light_, 1.0f);
-    light_->read(y, from_, to_, light);
-    for (int x = from_; x < to_; x += 8) {
+    light_->read(y, from, to, light);
+    for (int x = from; x < to; x += 8) {
         const F8 solid = load(much_ + x), white = load(light + x), much = 0.25f * solid + 0.75f * white;
         store(shade_ + x, shade_of(white / most(solid, all(1.0e-6f)), tip_light_));
         store(much_ + x, much + (solid - much) * whole);
     }
 }
 
-bool Strength::row(int y) {
-    from_ = on_.x0, to_ = on_.x1;
-    if (tip_) tip_->narrow(y, from_, to_);
+uint32_t Strength::row(int y, const Lies& lies, bool& any) {
+    int first = on_.x0, end = on_.x1;
+    if (tip_) tip_->narrow(y, first, end);
     else {
         const float half = half_width(round_.tiny ? round_.extent + 0.75f : round_.extent, float(y) + 0.5f - y_);
-        if (half < 0) return false;
-        from_ = std::max(from_, whole_number<int>(double(std::floor(x_ - half))));
-        to_ = std::min(to_, whole_number<int>(double(std::ceil(x_ + half))));
+        if (half < 0) return 0;
+        first = std::max(first, whole_number<int>(double(std::floor(x_ - half))));
+        end = std::min(end, whole_number<int>(double(std::ceil(x_ + half))));
     }
-    if (from_ >= to_) return false;
-    from_ &= ~7, to_ = (to_ + 7) & ~7;
-
-    // Blocks that need no more are left out.
-    int hole = to_, on = to_;
-    if (const float past = done_.radius > 0 ? half_width(done_.radius, float(y) + 0.5f - done_.y) : -1; past >= 0) {
-        hole = (clamp(whole_number<int>(double(std::ceil(done_.x - past - 0.5f))), from_, to_) + 7) & ~7;
-        on = std::max(hole, (clamp(whole_number<int>(double(std::floor(done_.x + past - 7.5f))), from_ - 8, to_ - 8) & ~7) + 8);
-        std::fill(much_ + hole, much_ + on, 0.0f);
-    }
-    for (const auto& [a, b] : {std::pair{from_, hole}, std::pair{on, to_}})
-        if (a < b) tip_ ? tip_->read(y, a, b, much_) : round(y, a, b);
+    if (first >= end) return 0;
+    uint32_t blocks = Blocks::between(first, end);
+    if (const float past = done_.radius > 0 ? half_width(done_.radius, float(y) + 0.5f - done_.y) : -1; past >= 0)
+        blocks &= ~within_row(done_.x - past, done_.x + past);
+    if (lies.amount)
+        if (const uint32_t left = below(lies.goal, lies.amount + y * SIDE, blocks); left != blocks) blocks = left, any = true;
+    if (tip_) Blocks::each_run(blocks, [&](int from, int to) { tip_->read(y, from, to, much_); });
+    else round(y, blocks);
 
     // Whole blocks go through the loops, but nothing beside the patch may change.
-    for (int x = from_; x < on_.x0; x++) much_[x] = 0;
-    for (int x = on_.x1; x < to_; x++) much_[x] = 0;
-    while (from_ < to_ && is_zero(load(much_ + from_))) from_ += 8;
-    while (from_ < to_ && is_zero(load(much_ + to_ - 8))) to_ -= 8;
-    if (from_ == to_) return false;
+    for (int x = on_.x0 & ~7; x < on_.x0; x++) much_[x] = 0;
+    for (int x = on_.x1; x % 8 != 0; x++) much_[x] = 0;
+    while (blocks != 0 && is_zero(load(much_ + std::countr_zero(blocks) * 8))) blocks &= blocks - 1;
+    while (blocks != 0 && is_zero(load(much_ + (31 - std::countl_zero(blocks)) * 8))) blocks &= ~(1u << (31 - std::countl_zero(blocks)));
+    any |= blocks != 0;
 
-    if (light_) light_up(y);
-    else if (grain_light_ > 0) std::fill(shade_ + from_, shade_ + to_, 0.0f);
-    if (depth_) depth_->read(y, from_, to_, deep_);
-    if (rim_)
-        for (int x = from_; x < to_; x += 8) store(deep_ + x, load(much_ + x) > 0.0f ? load(deep_ + x) : all(0.0f));
-    if (grain_) {
-        alignas(32) float grain[SIDE];
-        grain_->read(y, from_, to_, grain);
-        if (grain_light_ > 0)
-            for (int x = from_; x < to_; x += 8) {
-                const F8 more = shade_of(load(grain + x) * grain_gain_ + grain_lift_, grain_light_);
-                store(shade_ + x, within(load(shade_ + x) + more, all(-1.0f), all(1.0f)));
-            }
-        if (grain_depth_ > 0) cut_(much_, grain, from_, to_, grain_depth_, grain_gain_, grain_lift_);
-    }
-    if (gain_ != 1)
-        for (int x = from_; x < to_; x += 8) store(much_ + x, least(load(much_ + x) * gain_, all(1.0f)));
-    return true;
+    Blocks::each_run(blocks, [&](int from, int to) {
+        if (light_) light_up(y, from, to);
+        else if (grain_light_ > 0) std::fill(shade_ + from, shade_ + to, 0.0f);
+        if (depth_) depth_->read(y, from, to, deep_);
+        if (rim_)
+            for (int x = from; x < to; x += 8) store(deep_ + x, load(much_ + x) > 0.0f ? load(deep_ + x) : all(0.0f));
+        if (grain_) {
+            alignas(32) float grain[SIDE];
+            grain_->read(y, from, to, grain);
+            if (grain_light_ > 0)
+                for (int x = from; x < to; x += 8) {
+                    const F8 more = shade_of(load(grain + x) * grain_gain_ + grain_lift_, grain_light_);
+                    store(shade_ + x, within(load(shade_ + x) + more, all(-1.0f), all(1.0f)));
+                }
+            if (grain_depth_ > 0) cut_(much_, grain, from, to, grain_depth_, grain_gain_, grain_lift_);
+        }
+        if (gain_ != 1)
+            for (int x = from; x < to; x += 8) store(much_ + x, least(load(much_ + x) * gain_, all(1.0f)));
+    });
+    return blocks;
 }
 
 const float* Strength::all_of(int y) {
-    if (y < on_.y0 || y >= on_.y1 || !row(y)) from_ = to_ = SIDE;
-    std::fill(much_, much_ + from_, 0.0f), std::fill(much_ + to_, much_ + SIDE, 0.0f);
+    std::fill(much_, much_ + SIDE, 0.0f);
+    if (bool any = false; y >= on_.y0 && y < on_.y1) row(y, {}, any);
     return much_;
 }
 
